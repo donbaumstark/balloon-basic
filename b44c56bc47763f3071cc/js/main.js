@@ -5,14 +5,14 @@ import {
   COLORS,
   player as P,
   debugEnabled,
-} from './config.js';
-import { bus } from './events.js';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js';
-import { createPlayer } from './player.js';
-import { bindInput } from './input.js';
-import { createScoring } from './scoring.js';
-import { createRoundManager, balloonSlot } from './rounds.js';
-import { applyArcadeBody } from './physics.js';
+} from './config.js?v=20261129j';
+import { bus } from './events.js?v=20261129j';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129j';
+import { createPlayer } from './player.js?v=20261129j';
+import { bindInput } from './input.js?v=20261129j';
+import { createScoring } from './scoring.js?v=20261129j';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261129j';
+import { applyArcadeBody } from './physics.js?v=20261129j';
 import {
   DEFAULTS,
   SLIDERS,
@@ -20,7 +20,11 @@ import {
   setSetting,
   resetSettings,
   onSettingsChange,
-} from './settings.js';
+  uiFromReal,
+  realFromUi,
+  snapUi,
+  displayUi,
+} from './settings.js?v=20261129j';
 
 class GameScene extends Phaser.Scene {
   constructor() {
@@ -170,10 +174,9 @@ class GameScene extends Phaser.Scene {
   }
 
   formatValue(key, value) {
-    if (key === 'drag' || key === 'bounce') return Number(value).toFixed(key === 'drag' ? 3 : 2);
-    if (key === 'cooldownMs') return `${value} ms`;
-    if (key === 'runSpeed') return `${value} px/s`;
-    return String(value);
+    const meta = SLIDERS.find((s) => s.key === key);
+    if (!meta) return String(value);
+    return displayUi(meta, value);
   }
 
   bindSettings() {
@@ -197,13 +200,16 @@ class GameScene extends Phaser.Scene {
       value.dataset.key = meta.key;
       const input = document.createElement('input');
       input.type = 'range';
-      input.min = String(meta.min);
-      input.max = String(meta.max);
-      input.step = String(meta.step);
+      input.min = '0';
+      input.max = '10';
+      // 0.1 lets an unsnapped default sit on its one-decimal mark (e.g. 4.2).
+      // Moving the slider snaps to uiStep (0.5, or 1 for Balloons).
+      input.step = meta.key === 'balloons' ? '1' : '0.1';
       input.id = `setting-${meta.key}`;
       input.setAttribute('aria-label', meta.label);
       input.addEventListener('input', () => {
-        setSetting(meta.key, input.value);
+        const ui = snapUi(meta, input.value);
+        setSetting(meta.key, realFromUi(meta, ui));
         this.syncSettingsUI();
       });
       // Stop the control itself from falling through; overlay is outside the canvas.
@@ -256,7 +262,7 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     const rows = this.settingRows || {};
     for (const [key, row] of Object.entries(rows)) {
-      row.input.value = String(s[key]);
+      row.input.value = this.formatValue(key, s[key]);
       row.value.textContent = this.formatValue(key, s[key]);
     }
   }
@@ -302,6 +308,19 @@ class GameScene extends Phaser.Scene {
         frame: this.game.loop.frame,
         settings: getSettings(),
         defaults: { ...DEFAULTS },
+        sliderUi: Object.fromEntries(SLIDERS.map((meta) => {
+          const real = getSettings()[meta.key];
+          return [meta.key, {
+            label: meta.label,
+            real,
+            ui: displayUi(meta, real),
+            uiExact: uiFromReal(meta, real),
+            realAt0: realFromUi(meta, 0),
+            realAt5: realFromUi(meta, 5),
+            realAt10: realFromUi(meta, 10),
+            invert: !!meta.invert,
+          }];
+        })),
         balloons: this.balloons.filter((s) => s.active).map((s) => ({
           index: s.getData('index'),
           x: s.x,
