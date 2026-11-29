@@ -1,5 +1,5 @@
-import { COLORS, balloon as B } from './config.js?v=20261129f';
-import { applyArcadeBody } from './physics.js?v=20261129f';
+import { COLORS, balloon as B } from './config.js?v=20261129g';
+import { applyArcadeBody } from './physics.js?v=20261129g';
 
 function ensureTexture(scene) {
   if (scene.textures.exists('balloon-shape')) return;

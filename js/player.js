@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129f';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129g';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground until a free arm is within reach. Both arms
@@ -49,6 +49,7 @@ export function createPlayer(scene) {
     pursuit: [],
     log: [],
     walk: null,
+    lastHitArm: null,
   };
 
   const armList = () => [state.arms.left, state.arms.right];
@@ -139,9 +140,92 @@ export function createPlayer(scene) {
     return Math.hypot(sprite.x - h.x, sprite.y - h.y);
   }
 
-  function pairFreeArms(now, cooldownMs, balloons) {
+  function timeUntilLost(sprite) {
+    const lostY = Math.min(pivot().y, P.groundY - B.radius);
+    const y = sprite.y;
+    const vy = sprite.body ? sprite.body.velocity.y : 0;
+    const gy = sprite.body ? sprite.body.gravity.y : 0;
+    if (y >= lostY) return 0;
+    const a = 0.5 * gy;
+    const b = vy;
+    const c = y - lostY;
+    if (Math.abs(a) < 1e-6) {
+      if (b <= 0) return Infinity;
+      return ((lostY - y) / b) * 1000;
+    }
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) return Infinity;
+    const t1 = (-b + Math.sqrt(disc)) / (2 * a);
+    const t2 = (-b - Math.sqrt(disc)) / (2 * a);
+    const ts = [t1, t2].filter((t) => t > 0);
+    if (!ts.length) return Infinity;
+    return Math.min(...ts) * 1000;
+  }
+
+  function timeUntilUsable(arm, sprite, now, cooldownMs, runSpeed) {
+    let readyMs = 0;
+    if (arm.swing === 1 || arm.swing === 2) return Infinity;
+    if (arm.swing === 3) {
+      const dropLeft = Math.max(0, P.swingMs - (now - arm.swingAt));
+      const sinceHit = arm.lastHitAt > 0 ? now - arm.lastHitAt : 0;
+      const afterDrop = Math.max(0, cooldownMs - (sinceHit + dropLeft));
+      readyMs = dropLeft + afterDrop;
+    } else if (arm.swing === 0) {
+      readyMs = arm.lastHitAt > 0 ? Math.max(0, cooldownMs - (now - arm.lastHitAt)) : 0;
+    }
+    const speed = Math.max(runSpeed || 0, 1);
+    const walkMs = (Math.abs(goalXFor(arm, sprite) - root.x) / speed) * 1000;
+    return Math.max(readyMs, walkMs);
+  }
+
+  function armCanMakeHit(arm, sprite, now, cooldownMs, runSpeed) {
+    if (!arm || !sprite || !sprite.active) return false;
+    if (arm.swing === 1 || arm.swing === 2) return false;
+    const need = timeUntilUsable(arm, sprite, now, cooldownMs, runSpeed);
+    const have = timeUntilLost(sprite);
+    return need <= have - 40;
+  }
+
+  function assignArm(arm, sprite, reason, candidates) {
+    arm.target = sprite;
+    log('pair', {
+      order: reason === 'alternate' ? 1 : reason === 'nearest' ? 1 : 2,
+      arm: arm.name,
+      balloon: balloonId(sprite),
+      dist: Math.round(handDist(arm, sprite) * 10) / 10,
+      reason,
+      lastHitArm: state.lastHitArm,
+      candidates: candidates.map((s) => ({
+        balloon: balloonId(s),
+        left: Math.round(handDist(state.arms.left, s) * 10) / 10,
+        right: Math.round(handDist(state.arms.right, s) * 10) / 10,
+      })),
+    });
+  }
+
+  function pairByClosest(free, candidates) {
+    const pairs = [];
+    for (const arm of free) {
+      for (const sprite of candidates) {
+        pairs.push({ arm, sprite, dist: handDist(arm, sprite) });
+      }
+    }
+    pairs.sort((a, b) => a.dist - b.dist);
+    const usedArms = new Set();
+    const usedSprites = new Set();
+    let order = 0;
+    for (const pair of pairs) {
+      if (usedArms.has(pair.arm) || usedSprites.has(pair.sprite)) continue;
+      order += 1;
+      assignArm(pair.arm, pair.sprite, order === 1 ? 'nearest' : 'other-arm-next', candidates);
+      usedArms.add(pair.arm);
+      usedSprites.add(pair.sprite);
+      if (usedArms.size === free.length) break;
+    }
+  }
+
+  function pairFreeArms(now, cooldownMs, balloons, runSpeed) {
     const free = armList().filter((a) => a.swing === 0 && !a.target);
-    if (!free.length) return;
     const taken = new Set(
       armList().filter((a) => a.target && a.target.active).map((a) => a.target),
     );
@@ -162,36 +246,25 @@ export function createPlayer(scene) {
     }
     if (!candidates.length) return;
 
-    const pairs = [];
-    for (const arm of free) {
-      for (const sprite of candidates) {
-        pairs.push({ arm, sprite, dist: handDist(arm, sprite) });
-      }
+    // Two balloons at once: both arms still hit via closest-arm pairing.
+    if (free.length >= 2 && candidates.length >= 2) {
+      pairByClosest(free, candidates);
+      return;
     }
-    pairs.sort((a, b) => a.dist - b.dist);
-    let order = 0;
-    const usedArms = new Set();
-    const usedSprites = new Set();
-    for (const pair of pairs) {
-      if (usedArms.has(pair.arm) || usedSprites.has(pair.sprite)) continue;
-      pair.arm.target = pair.sprite;
-      usedArms.add(pair.arm);
-      usedSprites.add(pair.sprite);
-      order += 1;
-      log('pair', {
-        order,
-        arm: pair.arm.name,
-        balloon: balloonId(pair.sprite),
-        dist: Math.round(pair.dist * 10) / 10,
-        reason: order === 1 ? 'nearest' : 'other-arm-next',
-        candidates: candidates.map((s) => ({
-          balloon: balloonId(s),
-          left: Math.round(handDist(state.arms.left, s) * 10) / 10,
-          right: Math.round(handDist(state.arms.right, s) * 10) / 10,
-        })),
-      });
-      if (usedArms.size === free.length) break;
+
+    // Consecutive hits: prefer the other arm when it can make the hit.
+    const sprite = candidates[0];
+    const alt = state.lastHitArm === 'left'
+      ? state.arms.right
+      : state.lastHitArm === 'right'
+        ? state.arms.left
+        : null;
+    if (alt && armCanMakeHit(alt, sprite, now, cooldownMs, runSpeed)) {
+      if (free.includes(alt)) assignArm(alt, sprite, 'alternate', candidates);
+      return;
     }
+    if (!free.length) return;
+    pairByClosest(free, candidates);
   }
 
   function draw() {
@@ -254,6 +327,7 @@ export function createPlayer(scene) {
     cancel() {
       state.pursuit = [];
       state.walk = null;
+      state.lastHitArm = null;
       for (const arm of armList()) resetArm(arm);
       state.running = false;
       draw();
@@ -273,7 +347,8 @@ export function createPlayer(scene) {
         arm.target = null;
         arm._readyLogged = false;
         startDrop(arm, now);
-        log('hit', { arm: arm.name, lastHitAt: Math.round(now) });
+        state.lastHitArm = arm.name;
+        log('hit', { arm: arm.name, lastHitAt: Math.round(now), lastHitArm: state.lastHitArm });
       }
       draw();
     },
@@ -296,7 +371,7 @@ export function createPlayer(scene) {
         if (arm.target && !arm.target.active) arm.target = null;
       }
 
-      pairFreeArms(now, cooldownMs, balloons);
+      pairFreeArms(now, cooldownMs, balloons, runSpeed);
 
       // Walk until a free arm's hand can physically reach its balloon.
       // Do not walk while another arm is mid-swing and already able
@@ -465,6 +540,7 @@ export function createPlayer(scene) {
         running: state.running,
         walk: state.walk,
         pursuit: state.pursuit.map(balloonId),
+        lastHitArm: state.lastHitArm,
         arms,
         // keep a compact single-arm style snapshot for older readers
         swing: state.arms.right.swing || state.arms.left.swing,
