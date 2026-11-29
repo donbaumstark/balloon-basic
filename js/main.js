@@ -6,21 +6,21 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js?v=20261129c';
-import { bus } from './events.js?v=20261129c';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129c';
-import { createPlayer } from './player.js?v=20261129c';
-import { bindInput } from './input.js?v=20261129c';
-import { createScoring } from './scoring.js?v=20261129c';
-import { createRoundManager } from './rounds.js?v=20261129c';
-import { applyArcadeBody } from './physics.js?v=20261129c';
+} from './config.js?v=20261129d';
+import { bus } from './events.js?v=20261129d';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129d';
+import { createPlayer } from './player.js?v=20261129d';
+import { bindInput } from './input.js?v=20261129d';
+import { createScoring } from './scoring.js?v=20261129d';
+import { createRoundManager } from './rounds.js?v=20261129d';
+import { applyArcadeBody } from './physics.js?v=20261129d';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js?v=20261129c';
+} from './difficulty.js?v=20261129d';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
@@ -142,11 +142,11 @@ class GameScene extends Phaser.Scene {
     this.balloons.length = 0;
   }
 
-  hitBalloon(sprite, offset) {
+  hitBalloon(sprite, offset, armName) {
     const s = getPreset();
     sprite.body.setVelocity(offset * s.sideMax, s.speedY);
     this.lastHitAt = this.time.now;
-    this.player.playHit(this.time.now);
+    this.player.playHit(this.time.now, armName);
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
     this.scoring.registerHit();
@@ -245,15 +245,36 @@ class GameScene extends Phaser.Scene {
     this.refreshHud();
   }
 
+  applyPins() {
+    const pins = this._pins;
+    if (!pins) return;
+    for (const sprite of this.balloons) {
+      if (!sprite.active) continue;
+      const pin = pins[sprite.getData('index')];
+      if (!pin) continue;
+      sprite.setPosition(pin.x, pin.y);
+      if (sprite.body) {
+        sprite.body.reset(pin.x, pin.y);
+        sprite.body.setVelocity(0, 0);
+        sprite.body.setGravityY(0);
+      }
+    }
+  }
+
   update(time, delta) {
     const now = this.time.now;
     const s = getPreset();
-    const contact = this.player.update(now, delta, s.runSpeed);
-    if (contact && now - this.lastHitAt >= s.cooldownMs) {
-      this.hitBalloon(contact.sprite, contact.offset);
+    this.applyPins();
+    const live = this.balloons.filter((sp) => sp.active);
+    const contacts = this.player.update(now, delta, s.runSpeed, live, s.cooldownMs) || [];
+    const seen = new Set();
+    for (const contact of contacts) {
+      if (!contact.sprite || !contact.sprite.active || seen.has(contact.sprite)) continue;
+      seen.add(contact.sprite);
+      this.hitBalloon(contact.sprite, contact.offset, contact.arm);
     }
+    this.applyPins();
 
-    const live = this.balloons.filter((s) => s.active);
 
     if (this.bannerUntil && now > this.bannerUntil) {
       this.banner.setAlpha(0);
@@ -332,6 +353,31 @@ class GameScene extends Phaser.Scene {
         const sprite = live.find((s) => s.getData('index') === index) || live[index] || live[0];
         if (sprite) resetBalloon(sprite, x, y);
       },
+      spawnAt: (x, y) => {
+        const live = this.balloons.filter((s) => s.active);
+        if (live.length >= MAX_LIVE_BALLOONS) return null;
+        const nextIndex = live.reduce((m, s) => Math.max(m, Number(s.getData('index')) || 0), 0) + 1;
+        this.spawnBalloon({ index: nextIndex, round: this.rounds.getRound(), x, y });
+        return nextIndex;
+      },
+      pin: (index, x, y) => {
+        this._pins = this._pins || {};
+        this._pins[index] = { x, y };
+        this.applyPins();
+      },
+      unpin: (index) => {
+        if (index == null) this._pins = {};
+        else if (this._pins) delete this._pins[index];
+        this.applyPhysicsToAll();
+      },
+      setPlayerX: (x) => this.player.setX(x),
+      runTo: (index) => {
+        const live = this.balloons.filter((s) => s.active);
+        const sprite = live.find((s) => s.getData('index') === index) || live[index] || live[0];
+        if (sprite) this.player.runTo(sprite);
+      },
+      log: () => this.player.getLog(),
+      clearLog: () => this.player.clearLog(),
     };
   }
 }

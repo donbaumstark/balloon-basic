@@ -1,4 +1,4 @@
-import { getDifficulty, readBest, writeBest } from './difficulty.js?v=20261129c';
+import { getDifficulty, readBest, writeBest } from './difficulty.js?v=20261129d';
 
 export function createScoring() {
   let hits = 0;

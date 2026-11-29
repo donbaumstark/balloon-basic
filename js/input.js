@@ -1,16 +1,14 @@
-import { getPreset } from './difficulty.js?v=20261129c';
-import { isTapNearBalloon } from './balloon.js?v=20261129c';
+import { getPreset } from './difficulty.js?v=20261129d';
+import { isTapNearBalloon } from './balloon.js?v=20261129d';
 
 // Tap near/at a balloon to send the stick figure after it. The hit
-// itself happens when his hand touches the balloon (see player.js).
+// itself happens when a hand touches the balloon (see player.js).
+// Per-arm cooldown lives on the swing, so a second balloon can be
+// chosen while the other arm is still busy.
 
 export function bindInput(scene, { balloons, onTap }) {
-  let lastHitAt = 0;
-
   scene.input.on('pointerdown', (pointer) => {
     const hit = getPreset();
-    const now = scene.time.now;
-    if (now - lastHitAt < hit.cooldownMs) return;
     const x = pointer.worldX;
     const y = pointer.worldY;
     let best = null;
@@ -27,7 +25,6 @@ export function bindInput(scene, { balloons, onTap }) {
       }
     }
     if (!best) return;
-    lastHitAt = now;
     onTap(best);
   });
 }

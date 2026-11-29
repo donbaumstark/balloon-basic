@@ -9,7 +9,7 @@ import {
   player as PLAYER,
   balloon as B,
   storageKey,
-} from './config.js?v=20261129c';
+} from './config.js?v=20261129d';
 
 export const LEVELS = ['easy', 'normal', 'hard'];
 export const LABELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };

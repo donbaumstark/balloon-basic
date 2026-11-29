@@ -1,9 +1,9 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129c';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129d';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
-// running along the ground toward the x under it at a set speed
-// (px/s). Once the balloon is within reach his arm swings up; only
-// his hand touching the balloon counts as a hit.
+// running along the ground until a free arm is within reach. Both arms
+// are attached at fixed shoulders and move with the body. A hit counts
+// only when that arm's hand is physically on the balloon.
 
 const DEG = Math.PI / 180;
 const ARM_DOWN = 42 * DEG; // idle arm angle, matches the old idle pose
@@ -20,36 +20,184 @@ export function createPlayer(scene) {
   const g = scene.add.graphics();
   root.add(g);
 
+  function makeArm(side, name) {
+    return {
+      name,
+      side,
+      angle: ARM_DOWN,
+      swing: 0, // 0 idle, 1 swinging up, 2 holding up, 3 dropping
+      swingAt: 0,
+      target: null,
+      lastHitAt: -Infinity,
+      restAt: 0,
+      lastContact: null,
+      _readyLogged: true,
+    };
+  }
+
   const state = {
     root,
     pose: 0, // 0 idle, 1 just hit
     hop: 0,
     until: 0,
-    target: null, // balloon sprite he is going for
-    side: 1, // which arm swings: 1 right, -1 left
-    swing: 0, // 0 idle, 1 swinging up, 2 holding up, 3 dropping
-    swingAt: 0,
-    angle: ARM_DOWN, // right-side angle of the swinging arm
     stride: 0,
     running: false,
+    arms: {
+      left: makeArm(-1, 'left'),
+      right: makeArm(1, 'right'),
+    },
+    pursuit: [],
+    log: [],
+    walk: null,
   };
+
+  const armList = () => [state.arms.left, state.arms.right];
 
   const shoulderY = () => -58 - state.hop;
   const pivot = () => ({ x: root.x, y: root.y + shoulderY() + 8 });
 
-  function hand() {
+  function log(type, data) {
+    const entry = { t: Math.round(scene.time.now), type, bodyX: Math.round(root.x * 10) / 10, ...data };
+    state.log.push(entry);
+    if (state.log.length > 300) state.log.splice(0, state.log.length - 300);
+  }
+
+  function handOf(arm) {
     const p = pivot();
     return {
-      x: p.x + state.side * Math.cos(state.angle) * P.armLength,
-      y: p.y + Math.sin(state.angle) * P.armLength,
+      x: p.x + arm.side * Math.cos(arm.angle) * P.armLength,
+      y: p.y + Math.sin(arm.angle) * P.armLength,
     };
+  }
+
+  function balloonId(sprite) {
+    if (!sprite) return null;
+    const n = sprite.getData('index');
+    return n == null ? null : n;
+  }
+
+  function dropPursuit(sprite) {
+    state.pursuit = state.pursuit.filter((s) => s !== sprite && s && s.active);
+  }
+
+  function aimAngle(arm, sprite) {
+    const p = pivot();
+    const dx = arm.side * (sprite.x - p.x);
+    const dy = sprite.y - p.y;
+    return Math.max(ARM_MIN, Math.min(ARM_MAX, Math.atan2(dy, dx)));
+  }
+
+  // True when this arm's hand can physically get to the balloon from
+  // where the body now stands (armLength, hand hitbox, reachLead).
+  function armCanReach(arm, sprite) {
+    if (!sprite || !sprite.active) return false;
+    const p = pivot();
+    const dy = sprite.y - p.y;
+    if (dy >= 0) return false;
+    const theta = aimAngle(arm, sprite);
+    const hx = p.x + arm.side * Math.cos(theta) * P.armLength;
+    const hy = p.y + Math.sin(theta) * P.armLength;
+    const dist = Math.hypot(sprite.x - hx, sprite.y - hy);
+    const limit = B.radius + P.handRadius * P.handHitScale + P.reachLead;
+    return dist <= limit;
+  }
+
+  function canTouch(arm, sprite) {
+    if (!sprite || !sprite.active) return false;
+    const p = pivot();
+    const theta = aimAngle(arm, sprite);
+    const hx = p.x + arm.side * Math.cos(theta) * P.armLength;
+    const hy = p.y + Math.sin(theta) * P.armLength;
+    const r = B.radius + P.handRadius * P.handHitScale;
+    return Math.hypot(sprite.x - hx, sprite.y - hy) <= r;
+  }
+
+  function touching(arm, sprite) {
+    const h = handOf(arm);
+    const r = B.radius + P.handRadius * P.handHitScale;
+    const dx = sprite.x - h.x;
+    const dy = sprite.y - h.y;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  function readyToSwing(arm, now, cooldownMs) {
+    return arm.swing === 0 && now - arm.lastHitAt >= cooldownMs;
+  }
+
+  function startDrop(arm, now) {
+    arm.swing = 3;
+    arm.swingAt = now;
+  }
+
+  function goalXFor(arm, sprite) {
+    const comfort = Math.cos(ARM_MAX) * P.armLength;
+    return Math.max(MIN_X, Math.min(MAX_X, sprite.x - arm.side * comfort));
+  }
+
+  function handDist(arm, sprite) {
+    const h = handOf(arm);
+    return Math.hypot(sprite.x - h.x, sprite.y - h.y);
+  }
+
+  function pairFreeArms(now, cooldownMs, balloons) {
+    const free = armList().filter((a) => a.swing === 0 && !a.target);
+    if (!free.length) return;
+    const taken = new Set(
+      armList().filter((a) => a.target && a.target.active).map((a) => a.target),
+    );
+    const hunting =
+      state.pursuit.some((s) => s && s.active) || armList().some((a) => a.swing !== 0);
+    if (!hunting) return;
+
+    const candidates = [];
+    const add = (sprite) => {
+      if (sprite && sprite.active && !taken.has(sprite) && !candidates.includes(sprite)) {
+        candidates.push(sprite);
+      }
+    };
+    for (const sprite of state.pursuit) add(sprite);
+    for (const sprite of balloons) {
+      if (!sprite.active) continue;
+      if (state.pursuit.includes(sprite) || free.some((a) => armCanReach(a, sprite))) add(sprite);
+    }
+    if (!candidates.length) return;
+
+    const pairs = [];
+    for (const arm of free) {
+      for (const sprite of candidates) {
+        pairs.push({ arm, sprite, dist: handDist(arm, sprite) });
+      }
+    }
+    pairs.sort((a, b) => a.dist - b.dist);
+    let order = 0;
+    const usedArms = new Set();
+    const usedSprites = new Set();
+    for (const pair of pairs) {
+      if (usedArms.has(pair.arm) || usedSprites.has(pair.sprite)) continue;
+      pair.arm.target = pair.sprite;
+      usedArms.add(pair.arm);
+      usedSprites.add(pair.sprite);
+      order += 1;
+      log('pair', {
+        order,
+        arm: pair.arm.name,
+        balloon: balloonId(pair.sprite),
+        dist: Math.round(pair.dist * 10) / 10,
+        reason: order === 1 ? 'nearest' : 'other-arm-next',
+        candidates: candidates.map((s) => ({
+          balloon: balloonId(s),
+          left: Math.round(handDist(state.arms.left, s) * 10) / 10,
+          right: Math.round(handDist(state.arms.right, s) * 10) / 10,
+        })),
+      });
+      if (usedArms.size === free.length) break;
+    }
   }
 
   function draw() {
     g.clear();
     const shoulder = shoulderY();
     g.lineStyle(3, ink, 1);
-    // legs: a simple stride while running
     const step = state.running ? Math.sin(state.stride) * 10 : 0;
     g.beginPath();
     g.moveTo(0, -2);
@@ -62,20 +210,22 @@ export function createPlayer(scene) {
     g.moveTo(0, -2);
     g.lineTo(0, shoulder);
     g.strokePath();
-    // arms: the free arm stays out; the swing arm rotates about the shoulder
+    // arms: each is attached at the fixed shoulder and moves with the body
     const py = shoulder + 8;
-    const free = -state.side;
-    const hx = state.side * Math.cos(state.angle) * P.armLength;
-    const hy = py + Math.sin(state.angle) * P.armLength;
     g.beginPath();
-    g.moveTo(0, py);
-    g.lineTo(free * 22, shoulder + 28);
-    g.moveTo(0, py);
-    g.lineTo(hx, hy);
+    for (const arm of armList()) {
+      const hx = arm.side * Math.cos(arm.angle) * P.armLength;
+      const hy = py + Math.sin(arm.angle) * P.armLength;
+      g.moveTo(0, py);
+      g.lineTo(hx, hy);
+    }
     g.strokePath();
-    // hand
     g.fillStyle(ink, 1);
-    g.fillCircle(hx, hy, P.handRadius);
+    for (const arm of armList()) {
+      const hx = arm.side * Math.cos(arm.angle) * P.armLength;
+      const hy = py + Math.sin(arm.angle) * P.armLength;
+      g.fillCircle(hx, hy, P.handRadius);
+    }
     // head
     const headR = 11;
     const headY = shoulder - headR - 2;
@@ -83,73 +233,84 @@ export function createPlayer(scene) {
     g.strokeCircle(0, headY, headR);
   }
 
-  function aimAngle(sprite) {
-    const p = pivot();
-    const dx = Math.abs(sprite.x - p.x);
-    const dy = sprite.y - p.y;
-    return Math.max(ARM_MIN, Math.min(ARM_MAX, Math.atan2(dy, dx)));
-  }
-
-  function inReach(sprite) {
-    const p = pivot();
-    const reach = P.armLength + B.radius + P.handRadius * P.handHitScale + P.reachLead;
-    const dx = sprite.x - p.x;
-    const dy = sprite.y - p.y;
-    return dy < 0 && dx * dx + dy * dy <= reach * reach;
-  }
-
-  function touching(sprite) {
-    const h = hand();
-    const r = B.radius + P.handRadius * P.handHitScale;
-    const dx = sprite.x - h.x;
-    const dy = sprite.y - h.y;
-    return dx * dx + dy * dy <= r * r;
-  }
-
-  function startDrop(now) {
-    state.swing = 3;
-    state.swingAt = now;
+  function resetArm(arm) {
+    arm.target = null;
+    arm.swing = 0;
+    arm.swingAt = 0;
+    arm.angle = ARM_DOWN;
   }
 
   draw();
 
   return {
     root,
-    // A valid tap: go for this balloon.
+    // A valid tap: go for this balloon (other in-reach balloons may
+    // be paired to the free arm in the same swing).
     runTo(sprite) {
       if (!sprite || !sprite.active) return;
-      state.target = sprite;
+      if (!state.pursuit.includes(sprite)) state.pursuit.push(sprite);
+      log('runTo', { balloon: balloonId(sprite) });
     },
     cancel() {
-      state.target = null;
+      state.pursuit = [];
+      state.walk = null;
+      for (const arm of armList()) resetArm(arm);
       state.running = false;
-      state.swing = 0;
-      state.angle = ARM_DOWN;
       draw();
     },
-    playHit(now) {
+    setX(x) {
+      root.x = Math.max(MIN_X, Math.min(MAX_X, x));
+      draw();
+    },
+    playHit(now, armName) {
       state.pose = 1;
       state.hop = 8;
       state.until = now + 280;
-      state.target = null;
-      startDrop(now);
+      const arm = armName === 'left' || armName === 'right' ? state.arms[armName] : null;
+      if (arm) {
+        dropPursuit(arm.target);
+        arm.lastHitAt = now;
+        arm.target = null;
+        arm._readyLogged = false;
+        startDrop(arm, now);
+        log('hit', { arm: arm.name, lastHitAt: Math.round(now) });
+      }
       draw();
     },
-    // Returns { sprite, offset } when the hand touches the target.
-    update(now, deltaMs, runSpeed) {
+    clearLog() {
+      state.log = [];
+    },
+    getLog() {
+      return state.log.slice();
+    },
+    // Returns an array of { sprite, offset, arm } when a hand touches.
+    update(now, deltaMs, runSpeed, balloons = [], cooldownMs = 0) {
       const dt = Math.min(deltaMs || 0, 50) / 1000;
       if (state.pose && now >= state.until) {
         state.pose = 0;
         state.hop = 0;
       }
-      let contact = null;
-      const t = state.target;
-      if (t && !t.active) state.target = null;
 
-      // Run along the ground toward the x under the target.
+      state.pursuit = state.pursuit.filter((s) => s && s.active);
+      for (const arm of armList()) {
+        if (arm.target && !arm.target.active) arm.target = null;
+      }
+
+      pairFreeArms(now, cooldownMs, balloons);
+
+      // Walk until a free arm's hand can physically reach its balloon.
+      // Do not walk while another arm is mid-swing and already able
+      // to touch, so that hit is not pulled off the balloon.
+      const needWalk = armList().filter(
+        (a) => a.target && a.target.active && a.swing !== 3 && !canTouch(a, a.target),
+      );
+      const protect = armList().some(
+        (a) => (a.swing === 1 || a.swing === 2) && a.target && canTouch(a, a.target),
+      );
       state.running = false;
-      if (state.target) {
-        const goal = Math.max(MIN_X, Math.min(MAX_X, state.target.x));
+      if (!protect && needWalk.length) {
+        const arm = needWalk[0];
+        const goal = goalXFor(arm, arm.target);
         const dx = goal - root.x;
         const stepPx = runSpeed * dt;
         if (Math.abs(dx) > 0.5) {
@@ -157,65 +318,158 @@ export function createPlayer(scene) {
           state.running = true;
           state.stride += stepPx / 9;
         }
+        const reached = armCanReach(arm, arm.target);
+        const walkInfo = {
+          arm: arm.name,
+          balloon: balloonId(arm.target),
+          goal: Math.round(goal * 10) / 10,
+          inReach: reached,
+        };
+        if (!state.walk || state.walk.arm !== arm.name || state.walk.balloon !== walkInfo.balloon) {
+          log('walk-start', walkInfo);
+        } else if (reached && !state.walk.inReach) {
+          log('walk-arrive', walkInfo);
+        }
+        state.walk = walkInfo;
+      } else {
+        if (state.walk && state.walk.inReach === false && !needWalk.length) {
+          // walking stopped without arrival; leave the last start in the log
+        }
+        if (!needWalk.length) state.walk = null;
       }
 
-      // Arm: swing up when the balloon comes within reach.
-      if (state.target && state.swing === 0 && inReach(state.target)) {
-        state.side = state.target.x >= root.x ? 1 : -1;
-        state.swing = 1;
-        state.swingAt = now;
-      }
-      if (state.swing === 1 || state.swing === 2) {
-        const sprite = state.target;
-        const aim = sprite ? aimAngle(sprite) : ARM_MIN;
-        if (state.swing === 1) {
-          const k = Math.min(1, (now - state.swingAt) / P.swingMs);
-          const ease = 1 - (1 - k) * (1 - k);
-          state.angle = ARM_DOWN + (aim - ARM_DOWN) * ease;
-          if (k >= 1) {
-            state.swing = 2;
-            state.swingAt = now;
+      const contacts = [];
+      for (const arm of armList()) {
+        if (arm.swing === 0 && arm.lastHitAt > 0 && !arm._readyLogged && now - arm.lastHitAt >= cooldownMs) {
+          arm._readyLogged = true;
+          log('cooldown-ready', {
+            arm: arm.name,
+            sinceHit: Math.round(now - arm.lastHitAt),
+            restToReady: arm.restAt ? Math.round(now - arm.restAt) : null,
+            cooldownMs,
+          });
+        }
+        if (
+          arm.swing !== 0 &&
+          !arm.target &&
+          state.pursuit.some((s) => s && s.active)
+        ) {
+          const last = state.log[state.log.length - 1];
+          if (!last || last.type !== 'rearm-block' || last.arm !== arm.name || now - last.t > 50) {
+            log('rearm-block', {
+              arm: arm.name,
+              balloon: balloonId(state.pursuit.find((s) => s && s.active)),
+              swing: arm.swing,
+              sinceHit: arm.lastHitAt === -Infinity ? null : Math.round(now - arm.lastHitAt),
+              cooldownMs,
+              cooldownRemain: arm.lastHitAt === -Infinity ? 0 : Math.max(0, Math.round(cooldownMs - (now - arm.lastHitAt))),
+              reason: 'not-at-rest',
+            });
           }
-        } else {
-          state.angle = aim;
-          if (now - state.swingAt >= P.holdMs) startDrop(now);
         }
-        if (sprite && touching(sprite)) {
-          const h = hand();
-          const r = B.radius + P.handRadius * P.handHitScale;
-          const offset = Math.max(-1, Math.min(1, (sprite.x - h.x) / r));
-          contact = { sprite, offset };
-          state.lastContact = {
-            hand: { x: h.x, y: h.y },
-            balloon: { x: sprite.x, y: sprite.y },
-            dist: Math.hypot(sprite.x - h.x, sprite.y - h.y),
-            limit: r,
-            armDeg: state.angle / DEG,
-          };
+        if (arm.target && arm.swing === 0 && readyToSwing(arm, now, cooldownMs) && armCanReach(arm, arm.target)) {
+          arm.swing = 1;
+          arm.swingAt = now;
+          log('swing-start', { arm: arm.name, balloon: balloonId(arm.target) });
+        } else if (
+          arm.target &&
+          arm.swing === 0 &&
+          armCanReach(arm, arm.target) &&
+          !readyToSwing(arm, now, cooldownMs)
+        ) {
+          const remain = Math.max(0, cooldownMs - (now - arm.lastHitAt));
+          const last = state.log[state.log.length - 1];
+          if (!last || last.type !== 'rearm-block' || last.arm !== arm.name || now - last.t > 50) {
+            log('rearm-block', {
+              arm: arm.name,
+              balloon: balloonId(arm.target),
+              swing: arm.swing,
+              sinceHit: arm.lastHitAt === -Infinity ? null : Math.round(now - arm.lastHitAt),
+              cooldownMs,
+              cooldownRemain: Math.round(remain),
+              reason: arm.swing !== 0 ? 'not-at-rest' : 'cooldown',
+            });
+          }
         }
-      } else if (state.swing === 3) {
-        const k = Math.min(1, (now - state.swingAt) / P.swingMs);
-        state.angle = state.angle + (ARM_DOWN - state.angle) * k;
-        if (k >= 1) {
-          state.swing = 0;
-          state.angle = ARM_DOWN;
+
+        if (arm.swing === 1 || arm.swing === 2) {
+          const sprite = arm.target;
+          const aim = sprite ? aimAngle(arm, sprite) : ARM_MIN;
+          if (arm.swing === 1) {
+            const k = Math.min(1, (now - arm.swingAt) / P.swingMs);
+            const ease = 1 - (1 - k) * (1 - k);
+            arm.angle = ARM_DOWN + (aim - ARM_DOWN) * ease;
+            if (k >= 1) {
+              arm.swing = 2;
+              arm.swingAt = now;
+            }
+          } else {
+            arm.angle = aim;
+            if (now - arm.swingAt >= P.holdMs) startDrop(arm, now);
+          }
+          if (sprite && touching(arm, sprite)) {
+            const h = handOf(arm);
+            const r = B.radius + P.handRadius * P.handHitScale;
+            const offset = Math.max(-1, Math.min(1, (sprite.x - h.x) / r));
+            contacts.push({ sprite, offset, arm: arm.name });
+            arm.lastContact = {
+              arm: arm.name,
+              hand: { x: h.x, y: h.y },
+              balloon: { x: sprite.x, y: sprite.y },
+              dist: Math.hypot(sprite.x - h.x, sprite.y - h.y),
+              limit: r,
+              armDeg: arm.angle / DEG,
+            };
+          }
+        } else if (arm.swing === 3) {
+          const k = Math.min(1, (now - arm.swingAt) / P.swingMs);
+          arm.angle = arm.angle + (ARM_DOWN - arm.angle) * k;
+          if (k >= 1) {
+            const restAt = now;
+            const dropMs = arm.lastHitAt > 0 ? restAt - arm.lastHitAt : null;
+            arm.swing = 0;
+            arm.angle = ARM_DOWN;
+            arm.restAt = restAt;
+            log('rest', {
+              arm: arm.name,
+              dropMs: dropMs == null ? null : Math.round(dropMs),
+              cooldownMs,
+              cooldownRemain: arm.lastHitAt > 0 ? Math.max(0, Math.round(cooldownMs - (restAt - arm.lastHitAt))) : 0,
+            });
+          }
         }
       }
 
       draw();
-      return contact;
+      return contacts;
     },
     debugState() {
-      const h = hand();
+      const arms = {};
+      for (const arm of armList()) {
+        const h = handOf(arm);
+        arms[arm.name] = {
+          side: arm.side,
+          swing: arm.swing,
+          armDeg: Math.round((arm.angle / DEG) * 10) / 10,
+          hand: { x: h.x, y: h.y, r: P.handRadius, hitR: P.handRadius * P.handHitScale },
+          hasTarget: !!arm.target,
+          target: balloonId(arm.target),
+          lastHitAt: arm.lastHitAt === -Infinity ? null : arm.lastHitAt,
+          restAt: arm.restAt || 0,
+          lastContact: arm.lastContact || null,
+          canReachTarget: arm.target ? armCanReach(arm, arm.target) : null,
+        };
+      }
       return {
         x: root.x,
         running: state.running,
-        swing: state.swing,
-        armDeg: Math.round((state.angle / DEG) * 10) / 10,
-        side: state.side,
-        hand: { x: h.x, y: h.y, r: P.handRadius, hitR: P.handRadius * P.handHitScale },
-        hasTarget: !!state.target,
-        lastContact: state.lastContact || null,
+        walk: state.walk,
+        pursuit: state.pursuit.map(balloonId),
+        arms,
+        // keep a compact single-arm style snapshot for older readers
+        swing: state.arms.right.swing || state.arms.left.swing,
+        hand: handOf(state.arms.right),
+        lastContact: state.arms.right.lastContact || state.arms.left.lastContact || null,
       };
     },
   };

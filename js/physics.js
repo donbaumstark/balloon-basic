@@ -3,8 +3,8 @@
 // bounds, drag, max velocity, gravity) with setDamping(true) as specified.
 // https://github.com/phaserjs/examples/blob/master/public/src/physics/arcade/dragon%20movement.js
 
-import { physics as P } from './config.js?v=20261129c';
-import { getPreset } from './difficulty.js?v=20261129c';
+import { physics as P } from './config.js?v=20261129d';
+import { getPreset } from './difficulty.js?v=20261129d';
 
 export function applyArcadeBody(sprite) {
   const s = getPreset();
