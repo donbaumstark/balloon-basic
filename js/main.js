@@ -6,21 +6,21 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js?v=20261129h';
-import { bus } from './events.js?v=20261129h';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129h';
-import { createPlayer } from './player.js?v=20261129h';
-import { bindInput } from './input.js?v=20261129h';
-import { createScoring } from './scoring.js?v=20261129h';
-import { createRoundManager } from './rounds.js?v=20261129h';
-import { applyArcadeBody } from './physics.js?v=20261129h';
+} from './config.js?v=20261129i';
+import { bus } from './events.js?v=20261129i';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129i';
+import { createPlayer } from './player.js?v=20261129i';
+import { bindInput } from './input.js?v=20261129i';
+import { createScoring } from './scoring.js?v=20261129i';
+import { createRoundManager } from './rounds.js?v=20261129i';
+import { applyArcadeBody } from './physics.js?v=20261129i';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js?v=20261129h';
+} from './difficulty.js?v=20261129i';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
@@ -179,18 +179,26 @@ class GameScene extends Phaser.Scene {
     return sprite;
   }
 
-  resetBalloons() {
-    for (const sprite of this.balloons) {
-      if (sprite.body) {
-        sprite.body.stop();
-        sprite.disableBody(true, true);
-      } else {
-        sprite.setActive(false).setVisible(false);
-      }
-      sprite.setData('hits', 0);
-      hideHitLabel(sprite);
-      this.pool.push(sprite);
+  removeBalloon(sprite) {
+    if (!sprite) return;
+    const index = sprite.getData('index');
+    if (this._pins && index != null) delete this._pins[index];
+    if (sprite.body) {
+      sprite.body.stop();
+      sprite.body.setVelocity(0, 0);
+      sprite.disableBody(true, true);
+    } else {
+      sprite.setActive(false).setVisible(false);
     }
+    sprite.setData('hits', 0);
+    hideHitLabel(sprite);
+    const at = this.balloons.indexOf(sprite);
+    if (at >= 0) this.balloons.splice(at, 1);
+    if (!this.pool.includes(sprite)) this.pool.push(sprite);
+  }
+
+  resetBalloons() {
+    for (const sprite of [...this.balloons]) this.removeBalloon(sprite);
     this.balloons.length = 0;
   }
 
@@ -432,12 +440,13 @@ class GameScene extends Phaser.Scene {
       this.bannerUntil = 0;
     }
 
+    const fallen = [];
     for (const sprite of live) {
-      if (balloonHitsFloor(sprite, P.groundY)) {
-        this.gameOver();
-        break;
-      }
+      if (balloonHitsFloor(sprite, P.groundY)) fallen.push(sprite);
     }
+    for (const sprite of fallen) this.removeBalloon(sprite);
+    const remaining = this.balloons.filter((sp) => sp.active);
+    if (remaining.length === 0) this.gameOver();
     this.syncHitLabels();
   }
 
@@ -527,7 +536,18 @@ class GameScene extends Phaser.Scene {
           : live.find((s) => s.getData('index') === index) || live[index] || live[0];
         if (sprite) this.hitBalloon(sprite, offset);
       },
-      miss: () => this.gameOver(),
+      miss: () => {
+        const live = this.balloons.filter((s) => s.active);
+        if (live[0]) this.removeBalloon(live[0]);
+        if (!this.balloons.filter((s) => s.active).length) this.gameOver();
+      },
+      removeBalloon: (index) => {
+        const live = this.balloons.filter((s) => s.active);
+        const sprite = live.find((s) => s.getData('index') === index) || live[index] || live[0];
+        if (sprite) this.removeBalloon(sprite);
+        if (!this.balloons.filter((s) => s.active).length) this.gameOver();
+        return this.balloons.filter((s) => s.active).length;
+      },
       playAgain: () => this.playAgain(),
       isPaused: () => !!this.over,
       isOver: () => !!this.over,
