@@ -32,6 +32,7 @@ export function resetBalloon(sprite, x, y) {
   sprite.setPosition(x, y);
   sprite.body.reset(x, y);
   sprite.body.setVelocity(0, 0);
+  applyArcadeBody(sprite);
   sprite.setActive(true).setVisible(true);
 }
 

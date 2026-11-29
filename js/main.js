@@ -3,9 +3,7 @@ import {
   HEIGHT,
   BACKGROUND,
   COLORS,
-  hit as HIT,
   player as P,
-  balloon as B,
   debugEnabled,
 } from './config.js';
 import { bus } from './events.js';
@@ -14,6 +12,14 @@ import { createPlayer } from './player.js';
 import { bindInput } from './input.js';
 import { createScoring } from './scoring.js';
 import { createRoundManager } from './rounds.js';
+import { applyArcadeBody } from './physics.js';
+import {
+  LABELS,
+  getPreset,
+  getDifficulty,
+  setDifficulty,
+  bindDifficultyControl,
+} from './difficulty.js';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
@@ -88,6 +94,10 @@ class GameScene extends Phaser.Scene {
     });
     this.lastHitAt = -Infinity;
 
+    this.difficultyUi = bindDifficultyControl({
+      onChange: (level) => this.applyDifficulty(level),
+    });
+
     this.rounds.start(1);
     this.showBanner(`Round ${this.rounds.getRound()}`, 2000);
     this.refreshHud();
@@ -124,7 +134,8 @@ class GameScene extends Phaser.Scene {
   }
 
   hitBalloon(sprite, offset) {
-    sprite.body.setVelocity(offset * HIT.sideMax, HIT.speedY);
+    const s = getPreset();
+    sprite.body.setVelocity(offset * s.sideMax, s.speedY);
     this.lastHitAt = this.time.now;
     this.player.playHit(this.time.now);
     this.banner.setAlpha(0);
@@ -144,10 +155,28 @@ class GameScene extends Phaser.Scene {
     this.hudHits.setText(`Hits ${this.scoring.hits()}   Best ${this.scoring.best()}`);
   }
 
+  applyPhysicsToAll() {
+    for (const sprite of this.balloons) {
+      if (sprite.active && sprite.body) applyArcadeBody(sprite);
+    }
+  }
+
+  applyDifficulty(level) {
+    this.scoring.setLevel(level);
+    this.player.cancel();
+    this.lastHitAt = -Infinity;
+    this.resetBalloons();
+    this.rounds.start(this.rounds.getRound());
+    this.applyPhysicsToAll();
+    this.showBanner(LABELS[level] || 'Normal', 1200);
+    this.refreshHud();
+  }
+
   update(time, delta) {
     const now = this.time.now;
-    const contact = this.player.update(now, delta, P.runSpeed);
-    if (contact && now - this.lastHitAt >= HIT.cooldownMs) {
+    const s = getPreset();
+    const contact = this.player.update(now, delta, s.runSpeed);
+    if (contact && now - this.lastHitAt >= s.cooldownMs) {
       this.hitBalloon(contact.sprite, contact.offset);
     }
 
@@ -177,6 +206,8 @@ class GameScene extends Phaser.Scene {
         round: this.rounds.getRound(),
         hits: this.scoring.hits(),
         best: this.scoring.best(),
+        difficulty: getDifficulty(),
+        settings: getPreset(),
         player: this.player.debugState(),
         hud: this._hud,
         balloons: this.balloons.filter((s) => s.active).map((s) => ({
@@ -184,8 +215,19 @@ class GameScene extends Phaser.Scene {
           y: s.y,
           vx: s.body.velocity.x,
           vy: s.body.velocity.y,
+          gravityY: s.body.gravity.y,
+          dragX: s.body.drag.x,
+          bounceY: s.body.bounce.y,
+          maxVX: s.body.maxVelocity.x,
+          maxVY: s.body.maxVelocity.y,
         })),
       }),
+      setDifficulty: (level) => {
+        setDifficulty(level);
+        this.difficultyUi?.sync();
+        this.applyDifficulty(level);
+        return getPreset();
+      },
       hit: (offset = 0) => {
         const sprite = this.balloons.find((s) => s.active);
         if (sprite) this.hitBalloon(sprite, offset);
@@ -206,7 +248,12 @@ class GameScene extends Phaser.Scene {
 }
 
 function preventPageGestures() {
-  const block = (event) => event.preventDefault();
+  const inUi = (event) =>
+    event.target instanceof Element && event.target.closest('#difficulty');
+  const block = (event) => {
+    if (inUi(event)) return;
+    event.preventDefault();
+  };
   document.addEventListener('gesturestart', block, { passive: false });
   document.addEventListener('gesturechange', block, { passive: false });
   document.addEventListener('touchmove', block, { passive: false });
