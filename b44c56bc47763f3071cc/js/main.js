@@ -5,18 +5,21 @@ import {
   COLORS,
   player as P,
   debugEnabled,
-} from './config.js?v=20261129j';
-import { bus } from './events.js?v=20261129j';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129j';
-import { createPlayer } from './player.js?v=20261129j';
-import { bindInput } from './input.js?v=20261129j';
-import { createScoring } from './scoring.js?v=20261129j';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261129j';
-import { applyArcadeBody } from './physics.js?v=20261129j';
+} from './config.js?v=20261129k';
+import { bus } from './events.js?v=20261129k';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261129k';
+import { createPlayer } from './player.js?v=20261129k';
+import { bindInput } from './input.js?v=20261129k';
+import { createScoring } from './scoring.js?v=20261129k';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261129k';
+import { applyArcadeBody } from './physics.js?v=20261129k';
 import {
   DEFAULTS,
   SLIDERS,
   getSettings,
+  getPlayTuning,
+  colorPlan,
+  colorPhysics,
   setSetting,
   resetSettings,
   onSettingsChange,
@@ -24,7 +27,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261129j';
+} from './settings.js?v=20261129k';
 
 class GameScene extends Phaser.Scene {
   constructor() {
@@ -95,15 +98,19 @@ class GameScene extends Phaser.Scene {
     g.lineBetween(0, P.groundY, WIDTH, P.groundY);
   }
 
-  spawnBalloon({ x, y, index }) {
+  spawnBalloon({ x, y, index, color }) {
+    const plan = colorPlan();
+    const c = color || plan[index] || plan[0] || 'green';
     let sprite = this.pool.pop();
     if (!sprite) {
-      sprite = createBalloon(this, x, y);
+      sprite = createBalloon(this, x, y, c);
     } else {
-      resetBalloon(sprite, x, y);
+      resetBalloon(sprite, x, y, c);
     }
     sprite.setData('index', index);
+    applyBalloonColor(sprite, c);
     if (!this.balloons.includes(sprite)) this.balloons.push(sprite);
+    applyArcadeBody(sprite);
     return sprite;
   }
 
@@ -118,9 +125,10 @@ class GameScene extends Phaser.Scene {
 
   hitBalloon(sprite, offset) {
     const s = getSettings();
-    sprite.body.setVelocity(offset * s.sideMax, s.speedY);
+    const tune = getPlayTuning();
+    sprite.body.setVelocity(offset * tune.sideMax, tune.speedY);
     this.lastHitAt = this.time.now;
-    this.player.playHit(this.time.now);
+    this.player.playHit(this.time.now, tune);
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
     this.scoring.registerHit();
@@ -145,32 +153,45 @@ class GameScene extends Phaser.Scene {
   }
 
   syncBalloonCount() {
-    const want = getSettings().balloons;
+    const plan = colorPlan();
+    const want = plan.length;
     const live = this.balloons.filter((s) => s.active);
-    if (live.length === want) return;
-    if (want > live.length) {
-      for (let i = live.length; i < want; i += 1) {
-        const { x, y } = balloonSlot(i, want);
-        const payload = { index: i, round: this.rounds.getRound(), x, y };
-        bus.emit('spawnBalloon', payload);
-        this.spawnBalloon(payload);
+    const have = { green: [], yellow: [], red: [] };
+    for (const sprite of live) {
+      const c = sprite.getData('color') || 'green';
+      (have[c] || have.green).push(sprite);
+    }
+    const wantN = { green: 0, yellow: 0, red: 0 };
+    for (const c of plan) wantN[c] += 1;
+    for (const color of ['green', 'yellow', 'red']) {
+      while (have[color].length > wantN[color]) {
+        const sprite = have[color].pop();
+        sprite.setActive(false).setVisible(false);
+        sprite.body.stop();
+        this.pool.push(sprite);
+        const i = this.balloons.indexOf(sprite);
+        if (i >= 0) this.balloons.splice(i, 1);
       }
+    }
+    const liveNow = this.balloons.filter((s) => s.active);
+    if (liveNow.length === want) {
+      this.applyPhysicsToAll();
       return;
     }
-    const sorted = live.slice().sort((a, b) => (b.getData('index') ?? 0) - (a.getData('index') ?? 0));
-    const toRemove = sorted.slice(0, live.length - want);
-    for (const sprite of toRemove) {
-      sprite.setActive(false).setVisible(false);
-      sprite.body.stop();
-      this.pool.push(sprite);
-      const i = this.balloons.indexOf(sprite);
-      if (i >= 0) this.balloons.splice(i, 1);
+    for (let i = liveNow.length; i < want; i += 1) {
+      const { x, y } = balloonSlot(i, want);
+      const payload = { index: i, round: this.rounds.getRound(), x, y, color: plan[i] };
+      bus.emit('spawnBalloon', payload);
+      this.spawnBalloon(payload);
     }
+    this.applyPhysicsToAll();
   }
 
   onSettingChanged(key) {
-    if (key === 'balloons' || key === '*') this.syncBalloonCount();
-    if (key !== 'balloons') this.applyPhysicsToAll();
+    if (key === 'balloons' || key === 'greenCount' || key === 'yellowCount' || key === 'redCount' || key === '*') {
+      this.syncBalloonCount();
+    }
+    this.applyPhysicsToAll();
   }
 
   formatValue(key, value) {
@@ -189,7 +210,15 @@ class GameScene extends Phaser.Scene {
 
     mount.replaceChildren();
     const rows = {};
+    let lastGroup = null;
     for (const meta of SLIDERS) {
+      if (meta.group && meta.group !== lastGroup) {
+        const heading = document.createElement('h3');
+        heading.className = 'settings-group';
+        heading.textContent = meta.group;
+        mount.append(heading);
+        lastGroup = meta.group;
+      }
       const row = document.createElement('label');
       row.className = 'settings-row';
       const name = document.createElement('span');
@@ -204,7 +233,7 @@ class GameScene extends Phaser.Scene {
       input.max = '10';
       // 0.1 lets an unsnapped default sit on its one-decimal mark (e.g. 4.2).
       // Moving the slider snaps to uiStep (0.5, or 1 for Balloons).
-      input.step = meta.key === 'balloons' ? '1' : '0.1';
+      input.step = (meta.uiStep ?? 0.5) >= 1 ? '1' : '0.1';
       input.id = `setting-${meta.key}`;
       input.setAttribute('aria-label', meta.label);
       input.addEventListener('input', () => {
@@ -269,8 +298,9 @@ class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     const now = this.time.now;
-    const contact = this.player.update(now, delta, getSettings().runSpeed);
-    if (contact && now - this.lastHitAt >= getSettings().cooldownMs) {
+    const tune = getPlayTuning();
+    const contact = this.player.update(now, delta, getSettings().runSpeed, tune);
+    if (contact && now - this.lastHitAt >= tune.cooldownMs) {
       this.hitBalloon(contact.sprite, contact.offset);
     }
 
@@ -307,6 +337,8 @@ class GameScene extends Phaser.Scene {
         settingsOpen: !!(document.getElementById('settings') && !document.getElementById('settings').hidden),
         frame: this.game.loop.frame,
         settings: getSettings(),
+        playTuning: getPlayTuning(),
+        colorPlan: colorPlan(),
         defaults: { ...DEFAULTS },
         sliderUi: Object.fromEntries(SLIDERS.map((meta) => {
           const real = getSettings()[meta.key];
@@ -323,6 +355,7 @@ class GameScene extends Phaser.Scene {
         })),
         balloons: this.balloons.filter((s) => s.active).map((s) => ({
           index: s.getData('index'),
+          color: s.getData('color') || 'green',
           x: s.x,
           y: s.y,
           vx: s.body.velocity.x,

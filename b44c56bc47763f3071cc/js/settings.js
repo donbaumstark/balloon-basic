@@ -10,7 +10,7 @@ import {
   secondBalloonKey,
   balloonCountKey,
   settingsStorageKey,
-} from './config.js?v=20261129j';
+} from './config.js?v=20261129k';
 
 export const DEFAULTS = {
   balloons: 1,
@@ -23,7 +23,18 @@ export const DEFAULTS = {
   radius: HIT.radius,
   cooldownMs: HIT.cooldownMs,
   runSpeed: PLAYER.runSpeed,
+  greenCount: 1,
+  yellowCount: 0,
+  redCount: 0,
+  greenSpeed: P.gravityY,
+  yellowSpeed: 250,
+  redSpeed: 350,
+  armSpeed: 5,
+  hitStrength: 5,
+  intensity: 5,
+  fatigue: 0,
 };
+
 
 export const SLIDERS = [
   { key: 'balloons', label: 'Balloons', min: 0, max: MAX_BALLOONS, step: 1, uiStep: 1 },
@@ -36,7 +47,18 @@ export const SLIDERS = [
   { key: 'radius', label: 'Tap radius', min: 40, max: 200, step: 4, uiStep: 0.5 },
   { key: 'cooldownMs', label: 'Hit cooldown', min: 0, max: 800, step: 10, uiStep: 0.5 },
   { key: 'runSpeed', label: 'Run speed', min: 200, max: 900, step: 25, uiStep: 0.5 },
+  { key: 'greenCount', label: 'Green balloons', min: 0, max: MAX_BALLOONS, step: 1, uiStep: 1, group: 'Colors' },
+  { key: 'yellowCount', label: 'Yellow balloons', min: 0, max: MAX_BALLOONS, step: 1, uiStep: 1, group: 'Colors' },
+  { key: 'redCount', label: 'Red balloons', min: 0, max: MAX_BALLOONS, step: 1, uiStep: 1, group: 'Colors' },
+  { key: 'greenSpeed', label: 'Green speed', min: 20, max: 400, step: 5, uiStep: 0.5, group: 'Colors' },
+  { key: 'yellowSpeed', label: 'Yellow speed', min: 20, max: 400, step: 5, uiStep: 0.5, group: 'Colors' },
+  { key: 'redSpeed', label: 'Red speed', min: 20, max: 400, step: 5, uiStep: 0.5, group: 'Colors' },
+  { key: 'armSpeed', label: 'Arm speed', min: 0, max: 10, step: 0.5, uiStep: 0.5, group: 'Play' },
+  { key: 'hitStrength', label: 'Hit strength', min: 0, max: 10, step: 0.5, uiStep: 0.5, group: 'Play' },
+  { key: 'intensity', label: 'Intensity', min: 0, max: 10, step: 0.5, uiStep: 0.5, group: 'Play' },
+  { key: 'fatigue', label: 'Fatigue', min: 0, max: 10, step: 0.5, uiStep: 0.5, group: 'Play' },
 ];
+
 
 
 // UI is a 0–10 scale. Real values map linearly from min (at 0) to max
@@ -142,6 +164,15 @@ function load() {
       }
     }
     if (migrated != null && (raw == null)) current.balloons = migrated;
+    if (raw) {
+      const stored = JSON.parse(raw);
+      if (stored && stored.greenCount == null && stored.yellowCount == null && stored.redCount == null) {
+        current.greenCount = current.balloons;
+        current.yellowCount = 0;
+        current.redCount = 0;
+      }
+    }
+    capColorCounts();
     // Persist after migration so legacy keys stay gone.
     localStorage.setItem(settingsStorageKey, JSON.stringify(current));
   } catch {
@@ -158,6 +189,103 @@ function save() {
     // Private mode — keep the in-memory values only.
   }
 }
+
+
+export function scaleFromCenter(ui, low, mid, high) {
+  const u = Math.max(0, Math.min(10, Number(ui)));
+  if (u <= 5) return low + (u / 5) * (mid - low);
+  return mid + ((u - 5) / 5) * (high - mid);
+}
+
+export function colorPlan() {
+  const plan = [];
+  for (let i = 0; i < (Number(current.greenCount) || 0); i += 1) plan.push('green');
+  for (let i = 0; i < (Number(current.yellowCount) || 0); i += 1) plan.push('yellow');
+  for (let i = 0; i < (Number(current.redCount) || 0); i += 1) plan.push('red');
+  return plan.slice(0, MAX_BALLOONS);
+}
+
+export function balloonTotal() {
+  return colorPlan().length;
+}
+
+function syncBalloonTotal() {
+  current.balloons = balloonTotal();
+}
+
+function capColorCounts(changedKey) {
+  const keys = ['greenCount', 'yellowCount', 'redCount'];
+  let sum = keys.reduce((n, k) => n + (Number(current[k]) || 0), 0);
+  if (sum <= MAX_BALLOONS) {
+    syncBalloonTotal();
+    return;
+  }
+  if (changedKey && keys.includes(changedKey)) {
+    const others = keys.filter((k) => k !== changedKey).reduce((n, k) => n + (Number(current[k]) || 0), 0);
+    current[changedKey] = Math.max(0, MAX_BALLOONS - others);
+  }
+  syncBalloonTotal();
+}
+
+function applyBalloonTotal(total) {
+  const want = Math.max(0, Math.min(MAX_BALLOONS, Math.round(Number(total) || 0)));
+  let sum = balloonTotal();
+  if (sum === want) {
+    current.balloons = want;
+    return;
+  }
+  if (sum === 0) {
+    current.greenCount = want;
+    current.yellowCount = 0;
+    current.redCount = 0;
+    current.balloons = want;
+    return;
+  }
+  if (want > sum) {
+    current.greenCount = (Number(current.greenCount) || 0) + (want - sum);
+  } else {
+    let need = sum - want;
+    for (const key of ['redCount', 'yellowCount', 'greenCount']) {
+      const n = Math.min(Number(current[key]) || 0, need);
+      current[key] = (Number(current[key]) || 0) - n;
+      need -= n;
+    }
+  }
+  syncBalloonTotal();
+}
+
+export function colorPhysics(color) {
+  const s = current;
+  const key = color === 'yellow' ? 'yellowSpeed' : color === 'red' ? 'redSpeed' : 'greenSpeed';
+  const baseG = Number(s[key]);
+  const gRef = DEFAULTS.gravityY;
+  const master = (Number(s.gravityY) || gRef) / gRef;
+  const intense = scaleFromCenter(s.intensity, 0.5, 1, 1.5);
+  const gravityY = baseG * master * intense;
+  const maxVelocityY = (Number(s.maxVelocityY) || DEFAULTS.maxVelocityY) * (gravityY / gRef);
+  return { gravityY, maxVelocityY, color: color || 'green' };
+}
+
+export function getPlayTuning() {
+  const s = current;
+  const armUi = Number(s.armSpeed);
+  const hitUi = Number(s.hitStrength);
+  const strength = scaleFromCenter(hitUi, 0.25, 1, 1.75);
+  const coolMult = scaleFromCenter(armUi, 2, 1, 0.5);
+  return {
+    swingMs: scaleFromCenter(armUi, 280, 140, 70),
+    holdMs: scaleFromCenter(armUi, 700, 350, 100),
+    cooldownMs: (Number(s.cooldownMs) || 0) * coolMult,
+    speedY: (Number(s.speedY) || 0) * strength,
+    sideMax: (Number(s.sideMax) || 0) * strength,
+    intensity: Number(s.intensity),
+    intensityMult: scaleFromCenter(s.intensity, 0.5, 1, 1.5),
+    armSpeed: armUi,
+    hitStrength: hitUi,
+    fatigue: Number(s.fatigue) || 0,
+  };
+}
+
 
 load();
 
@@ -176,8 +304,11 @@ export function setSetting(key, value) {
   const next = clamp(key, value);
   if (current[key] === next) return getSettings();
   current[key] = next;
+  if (key === 'balloons') applyBalloonTotal(next);
+  if (key === 'greenCount' || key === 'yellowCount' || key === 'redCount') capColorCounts(key);
   save();
-  for (const fn of listeners) fn(key, next, getSettings());
+  const notify = (key === 'balloons' || key === 'greenCount' || key === 'yellowCount' || key === 'redCount') ? '*' : key;
+  for (const fn of listeners) fn(notify, next, getSettings());
   return getSettings();
 }
 

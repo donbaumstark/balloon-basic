@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129j';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129k';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground toward the x under it at a set speed
@@ -32,6 +32,12 @@ export function createPlayer(scene) {
     angle: ARM_DOWN, // right-side angle of the swinging arm
     stride: 0,
     running: false,
+    fatigueLeft: 0,
+    fatigueRight: 0,
+    lastHitLeft: -Infinity,
+    lastHitRight: -Infinity,
+    lastRearmMs: 0,
+    lastSwingMs: 0,
   };
 
   const shoulderY = () => -58 - state.hop;
@@ -127,17 +133,49 @@ export function createPlayer(scene) {
       state.angle = ARM_DOWN;
       draw();
     },
-    playHit(now) {
+    playHit(now, tune = {}) {
       state.pose = 1;
       state.hop = 8;
       state.until = now + 280;
       state.target = null;
+      if (state.side === 1) state.lastHitRight = now;
+      else state.lastHitLeft = now;
+      const f = Number(tune.fatigue) || 0;
+      if (f > 0) {
+        const add = (f / 10) * 0.25;
+        if (state.side === 1) state.fatigueRight = Math.min(1, state.fatigueRight + add);
+        else state.fatigueLeft = Math.min(1, state.fatigueLeft + add);
+      }
       startDrop(now);
       draw();
     },
     // Returns { sprite, offset } when the hand touches the target.
-    update(now, deltaMs, runSpeed) {
+    update(now, deltaMs, runSpeed, tune = {}) {
       const dt = Math.min(deltaMs || 0, 50) / 1000;
+      const fatigueAmount = Number(tune.fatigue) || 0;
+      const fatigueScale = (side) => {
+        if (fatigueAmount <= 0) return 1;
+        const f = side === 1 ? state.fatigueRight : state.fatigueLeft;
+        return 1 + f * (0.5 + 1.5 * (fatigueAmount / 10));
+      };
+      const swingMs = (tune.swingMs ?? P.swingMs) * fatigueScale(state.side);
+      const holdMs = (tune.holdMs ?? P.holdMs) * fatigueScale(state.side);
+      const cooldownMs = (tune.cooldownMs ?? 180) * fatigueScale(state.side);
+      state.lastSwingMs = swingMs;
+      state.lastHoldMs = holdMs;
+      state.lastCooldownMs = cooldownMs;
+      if (fatigueAmount > 0) {
+        const recover = 0.08 + 0.42 * (1 - fatigueAmount / 10);
+        if (state.swing === 0 || state.side !== 1) {
+          state.fatigueRight = Math.max(0, state.fatigueRight - recover * dt);
+        }
+        if (state.swing === 0 || state.side !== -1) {
+          state.fatigueLeft = Math.max(0, state.fatigueLeft - recover * dt);
+        }
+      } else {
+        state.fatigueLeft = 0;
+        state.fatigueRight = 0;
+      }
       if (state.pose && now >= state.until) {
         state.pose = 0;
         state.hop = 0;
@@ -161,15 +199,21 @@ export function createPlayer(scene) {
 
       // Arm: swing up when the balloon comes within reach.
       if (state.target && state.swing === 0 && inReach(state.target)) {
-        state.side = state.target.x >= root.x ? 1 : -1;
-        state.swing = 1;
-        state.swingAt = now;
+        const nextSide = state.target.x >= root.x ? 1 : -1;
+        const last = nextSide === 1 ? state.lastHitRight : state.lastHitLeft;
+        const wait = (tune.cooldownMs ?? 180) * fatigueScale(nextSide);
+        if (now - last >= wait) {
+          if (last > 0 && last !== -Infinity) state.lastRearmMs = now - last;
+          state.side = nextSide;
+          state.swing = 1;
+          state.swingAt = now;
+        }
       }
       if (state.swing === 1 || state.swing === 2) {
         const sprite = state.target;
         const aim = sprite ? aimAngle(sprite) : ARM_MIN;
         if (state.swing === 1) {
-          const k = Math.min(1, (now - state.swingAt) / P.swingMs);
+          const k = Math.min(1, (now - state.swingAt) / swingMs);
           const ease = 1 - (1 - k) * (1 - k);
           state.angle = ARM_DOWN + (aim - ARM_DOWN) * ease;
           if (k >= 1) {
@@ -178,7 +222,7 @@ export function createPlayer(scene) {
           }
         } else {
           state.angle = aim;
-          if (now - state.swingAt >= P.holdMs) startDrop(now);
+          if (now - state.swingAt >= holdMs) startDrop(now);
         }
         if (sprite && touching(sprite)) {
           const h = hand();
@@ -194,7 +238,7 @@ export function createPlayer(scene) {
           };
         }
       } else if (state.swing === 3) {
-        const k = Math.min(1, (now - state.swingAt) / P.swingMs);
+        const k = Math.min(1, (now - state.swingAt) / swingMs);
         state.angle = state.angle + (ARM_DOWN - state.angle) * k;
         if (k >= 1) {
           state.swing = 0;
@@ -213,6 +257,12 @@ export function createPlayer(scene) {
         swing: state.swing,
         armDeg: Math.round((state.angle / DEG) * 10) / 10,
         side: state.side,
+        fatigueLeft: +state.fatigueLeft.toFixed(3),
+        fatigueRight: +state.fatigueRight.toFixed(3),
+        lastRearmMs: state.lastRearmMs,
+        swingMs: state.lastSwingMs,
+        holdMs: state.lastHoldMs,
+        cooldownMs: state.lastCooldownMs,
         hand: { x: h.x, y: h.y, r: P.handRadius, hitR: P.handRadius * P.handHitScale },
         hasTarget: !!state.target,
         lastContact: state.lastContact || null,
