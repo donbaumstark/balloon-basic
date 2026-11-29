@@ -1,10 +1,10 @@
 import { hit as HIT } from './config.js';
-import { isTapNearBalloon, hitOffset } from './balloon.js';
+import { isTapNearBalloon } from './balloon.js';
 
-// Tap near/at a balloon to hit it up. Off-center taps add sideways
-// velocity proportional to the offset; a center tap is straight up.
+// Tap near/at a balloon to send the stick figure after it. The hit
+// itself happens when his hand touches the balloon (see player.js).
 
-export function bindInput(scene, { balloons, onHit }) {
+export function bindInput(scene, { balloons, onTap }) {
   let lastHitAt = 0;
 
   scene.input.on('pointerdown', (pointer) => {
@@ -16,8 +16,7 @@ export function bindInput(scene, { balloons, onHit }) {
       if (!sprite.active) continue;
       if (!isTapNearBalloon(sprite, x, y, HIT.radius)) continue;
       lastHitAt = now;
-      const offset = hitOffset(sprite, x, HIT.radius);
-      onHit(sprite, offset);
+      onTap(sprite);
       break;
     }
   });

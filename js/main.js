@@ -84,8 +84,9 @@ class GameScene extends Phaser.Scene {
 
     bindInput(this, {
       balloons: this.balloons,
-      onHit: (sprite, offset) => this.hitBalloon(sprite, offset),
+      onTap: (sprite) => this.player.runTo(sprite),
     });
+    this.lastHitAt = -Infinity;
 
     this.rounds.start(1);
     this.showBanner(`Round ${this.rounds.getRound()}`, 2000);
@@ -124,6 +125,7 @@ class GameScene extends Phaser.Scene {
 
   hitBalloon(sprite, offset) {
     sprite.body.setVelocity(offset * HIT.sideMax, HIT.speedY);
+    this.lastHitAt = this.time.now;
     this.player.playHit(this.time.now);
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
@@ -142,15 +144,14 @@ class GameScene extends Phaser.Scene {
     this.hudHits.setText(`Hits ${this.scoring.hits()}   Best ${this.scoring.best()}`);
   }
 
-  update() {
+  update(time, delta) {
     const now = this.time.now;
-    this.player.update(now);
+    const contact = this.player.update(now, delta, P.runSpeed);
+    if (contact && now - this.lastHitAt >= HIT.cooldownMs) {
+      this.hitBalloon(contact.sprite, contact.offset);
+    }
 
     const live = this.balloons.filter((s) => s.active);
-    if (live.length) {
-      const avgX = live.reduce((sum, s) => sum + s.x, 0) / live.length;
-      this.player.follow(avgX, P.followLerp);
-    }
 
     if (this.bannerUntil && now > this.bannerUntil) {
       this.banner.setAlpha(0);
@@ -159,6 +160,7 @@ class GameScene extends Phaser.Scene {
 
     for (const sprite of live) {
       if (balloonHitsFloor(sprite, P.groundY)) {
+        this.player.cancel();
         this.scoring.resetRound();
         this.rounds.miss({ x: sprite.x, y: sprite.y });
         this.showBanner('Miss', 700);
@@ -175,6 +177,7 @@ class GameScene extends Phaser.Scene {
         round: this.rounds.getRound(),
         hits: this.scoring.hits(),
         best: this.scoring.best(),
+        player: this.player.debugState(),
         hud: this._hud,
         balloons: this.balloons.filter((s) => s.active).map((s) => ({
           x: s.x,
@@ -188,6 +191,7 @@ class GameScene extends Phaser.Scene {
         if (sprite) this.hitBalloon(sprite, offset);
       },
       miss: () => {
+        this.player.cancel();
         this.scoring.resetRound();
         this.rounds.miss({ debug: true });
         this.showBanner('Miss', 700);

@@ -58,7 +58,19 @@ export const hit = {
 export const player = {
   groundY: HEIGHT - 28,
   height: 110,
-  followLerp: 0.18,
+  // Run speed along the ground (px/s) after a tap. Normal default;
+  // the admin build's Run speed slider spans 200-900.
+  runSpeed: 450,
+  // Swing arm: shoulder-to-hand length and the drawn hand circle (px).
+  armLength: 46,
+  handRadius: 6,
+  // Hand hitbox = handRadius * handHitScale (slightly generous).
+  handHitScale: 1.3,
+  // Start the swing this many px before the hand could touch.
+  reachLead: 40,
+  // Arm swing up / drop time, and how long the hand stays up (ms).
+  swingMs: 140,
+  holdMs: 350,
 };
 
 export const storageKey = 'balloon-basic-best';
