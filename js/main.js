@@ -6,21 +6,21 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js?v=20261129g';
-import { bus } from './events.js?v=20261129g';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129g';
-import { createPlayer } from './player.js?v=20261129g';
-import { bindInput } from './input.js?v=20261129g';
-import { createScoring } from './scoring.js?v=20261129g';
-import { createRoundManager } from './rounds.js?v=20261129g';
-import { applyArcadeBody } from './physics.js?v=20261129g';
+} from './config.js?v=20261129h';
+import { bus } from './events.js?v=20261129h';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129h';
+import { createPlayer } from './player.js?v=20261129h';
+import { bindInput } from './input.js?v=20261129h';
+import { createScoring } from './scoring.js?v=20261129h';
+import { createRoundManager } from './rounds.js?v=20261129h';
+import { applyArcadeBody } from './physics.js?v=20261129h';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js?v=20261129g';
+} from './difficulty.js?v=20261129h';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
@@ -137,9 +137,9 @@ class GameScene extends Phaser.Scene {
     bindInput(this, {
       balloons: this.balloons,
       onTap: (sprite) => this.player.runTo(sprite),
-      isPaused: () => this.paused,
+      isPaused: () => this.over,
     });
-    this.bindPlayButton();
+    this.bindGameOverUi();
     this.lastHitAt = -Infinity;
 
     this.difficultyUi = bindDifficultyControl({
@@ -154,7 +154,6 @@ class GameScene extends Phaser.Scene {
     this.events.on('postupdate', () => this.syncHitLabels());
     this.sys.events.on('prerender', () => this.syncHitLabels());
     this.bindDebug();
-    this.pauseGame();
   }
 
   drawGround() {
@@ -196,6 +195,7 @@ class GameScene extends Phaser.Scene {
   }
 
   hitBalloon(sprite, offset, armName) {
+    if (this.over) return;
     const s = getPreset();
     sprite.body.setVelocity(offset * s.sideMax, s.speedY);
     this.lastHitAt = this.time.now;
@@ -297,19 +297,24 @@ class GameScene extends Phaser.Scene {
 
   applyPhysicsToAll() {
     for (const sprite of this.balloons) {
-      if (sprite.active && sprite.body) applyArcadeBody(sprite);
+      if (sprite.active && sprite.body) {
+        sprite.body.allowGravity = true;
+        applyArcadeBody(sprite);
+      }
     }
   }
 
-  bindPlayButton() {
-    const wrap = document.getElementById('play-wrap');
-    const btn = document.getElementById('play-btn');
-    this.playWrap = wrap;
-    if (!btn || !wrap) return;
+  bindGameOverUi() {
+    const root = document.getElementById('game-over');
+    const btn = document.getElementById('play-again-btn');
+    this.gameOverEl = root;
+    this.gameOverHitsEl = document.getElementById('game-over-hits');
+    this.gameOverBestEl = document.getElementById('game-over-best');
+    if (!btn || !root) return;
     const go = (event) => {
       event.preventDefault();
       event.stopPropagation();
-      this.resumeGame();
+      this.playAgain();
     };
     btn.addEventListener('pointerdown', go);
     btn.addEventListener('click', (event) => {
@@ -319,37 +324,68 @@ class GameScene extends Phaser.Scene {
   }
 
   isPaused() {
-    return !!this.paused;
+    return !!this.over;
   }
 
-  pauseGame() {
-    this.paused = true;
+  freezeWorld() {
     this.player.cancel();
     if (this.physics && this.physics.world) this.physics.world.pause();
     for (const sprite of this.balloons) {
-      if (sprite.body) sprite.body.setVelocity(0, 0);
+      if (sprite.body) {
+        sprite.body.setVelocity(0, 0);
+        sprite.body.allowGravity = false;
+      }
     }
-    if (this.playWrap) this.playWrap.hidden = false;
   }
 
-  resumeGame() {
-    if (!this.paused) return;
-    this.paused = false;
-    if (this.playWrap) this.playWrap.hidden = true;
+  gameOver() {
+    if (this.over) return;
+    this.over = true;
+    this._pins = {};
+    this.freezeWorld();
+    this.banner.setAlpha(0);
+    this.bannerUntil = 0;
+    if (this.gameOverHitsEl) this.gameOverHitsEl.textContent = String(this.scoring.hits());
+    if (this.gameOverBestEl) this.gameOverBestEl.textContent = String(this.scoring.best());
+    if (this.gameOverEl) this.gameOverEl.hidden = false;
+    this.syncHitLabels();
+  }
+
+  playAgain() {
+    this.over = false;
+    if (this.gameOverEl) this.gameOverEl.hidden = true;
+    this._pins = {};
+    this.player.cancel();
+    this.player.setX(WIDTH / 2);
+    this.lastHitAt = -Infinity;
+    this.scoring.resetRound();
+    this.resetBalloons();
     if (this.physics && this.physics.world) this.physics.world.resume();
+    this.rounds.start(1);
     this.applyPhysicsToAll();
+    this.showBanner(`Round ${this.rounds.getRound()}`, 1200);
+    this.refreshHud();
+    this.syncHitLabels();
   }
 
   applyDifficulty(level) {
+    const wasOver = !!this.over;
+    this.over = false;
+    if (this.gameOverEl) this.gameOverEl.hidden = true;
+    if (this.physics && this.physics.world) this.physics.world.resume();
     this.scoring.setLevel(level);
     this.player.cancel();
+    this.player.setX(WIDTH / 2);
     this.lastHitAt = -Infinity;
     this.resetBalloons();
     this.rounds.start(this.rounds.getRound());
     this.applyPhysicsToAll();
     this.showBanner(LABELS[level] || 'Normal', 1200);
     this.refreshHud();
-    if (this.paused) this.pauseGame();
+    this.syncHitLabels();
+    if (wasOver) {
+      // Changing difficulty after Game Over starts a fresh unpaused game.
+    }
   }
 
   applyPins() {
@@ -373,7 +409,7 @@ class GameScene extends Phaser.Scene {
     const s = getPreset();
     this.applyPins();
     const live = this.balloons.filter((sp) => sp.active);
-    if (this.paused) {
+    if (this.over) {
       if (this.bannerUntil && now > this.bannerUntil) {
         this.banner.setAlpha(0);
         this.bannerUntil = 0;
@@ -398,12 +434,7 @@ class GameScene extends Phaser.Scene {
 
     for (const sprite of live) {
       if (balloonHitsFloor(sprite, P.groundY)) {
-        this.player.cancel();
-        this.scoring.resetRound();
-        this.rounds.miss({ x: sprite.x, y: sprite.y });
-        this.showBanner('Miss', 700);
-        this.refreshHud();
-        this.pauseGame();
+        this.gameOver();
         break;
       }
     }
@@ -416,7 +447,8 @@ class GameScene extends Phaser.Scene {
       state: () => {
         this.syncHitLabels();
         return {
-        paused: !!this.paused,
+        over: !!this.over,
+        paused: !!this.over,
         round: this.rounds.getRound(),
         hits: this.scoring.hits(),
         best: this.scoring.best(),
@@ -495,17 +527,10 @@ class GameScene extends Phaser.Scene {
           : live.find((s) => s.getData('index') === index) || live[index] || live[0];
         if (sprite) this.hitBalloon(sprite, offset);
       },
-      miss: () => {
-        this.player.cancel();
-        this.scoring.resetRound();
-        this.rounds.miss({ debug: true });
-        this.showBanner('Miss', 700);
-        this.refreshHud();
-        this.pauseGame();
-      },
-      play: () => this.resumeGame(),
-      pause: () => this.pauseGame(),
-      isPaused: () => !!this.paused,
+      miss: () => this.gameOver(),
+      playAgain: () => this.playAgain(),
+      isPaused: () => !!this.over,
+      isOver: () => !!this.over,
       setPos: (x, y, index = 0) => {
         const live = this.balloons.filter((s) => s.active);
         const sprite = live.find((s) => s.getData('index') === index) || live[index] || live[0];
@@ -542,7 +567,7 @@ class GameScene extends Phaser.Scene {
 
 function preventPageGestures() {
   const inUi = (event) =>
-    event.target instanceof Element && event.target.closest('#difficulty, #play-wrap');
+    event.target instanceof Element && event.target.closest('#difficulty, #game-over');
   const block = (event) => {
     if (inUi(event)) return;
     event.preventDefault();
