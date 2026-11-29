@@ -7,6 +7,7 @@
   <meta name="description" content="Balloon Bounce — keep the balloon up.">
   <meta name="theme-color" content="#0f1210">
   <meta name="robots" content="noindex">
+  <meta http-equiv="Cache-Control" content="no-cache">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,6 +25,21 @@
     }
     :root {
       --sat: env(safe-area-inset-top, 0px);
+    }
+    /* Probe only: read computed padding-top in JS. Hidden from layout. */
+    #sat-probe {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      margin: 0;
+      border: 0;
+      padding: 0;
+      padding-top: env(safe-area-inset-top, 0px);
+      overflow: hidden;
+      visibility: hidden;
+      pointer-events: none;
     }
     html, body {
       margin: 0;
@@ -114,10 +130,11 @@
       color: #c9a227;
     }
   </style>
-  <script src="phaser.min.js"></script>
-  <script type="module" src="js/main.js"></script>
+  <script src="phaser.min.js?v=20261129c"></script>
+  <script type="module" src="js/main.js?v=20261129c"></script>
 </head>
 <body>
+  <div id="sat-probe" aria-hidden="true"></div>
   <div id="difficulty">
     <button type="button" id="difficulty-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="difficulty-menu">Normal</button>
     <div id="difficulty-menu" hidden role="menu" aria-label="Difficulty">

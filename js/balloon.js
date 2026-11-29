@@ -1,5 +1,5 @@
-import { COLORS, balloon as B } from './config.js';
-import { applyArcadeBody } from './physics.js';
+import { COLORS, balloon as B } from './config.js?v=20261129c';
+import { applyArcadeBody } from './physics.js?v=20261129c';
 
 function ensureTexture(scene) {
   if (scene.textures.exists('balloon-shape')) return;
@@ -29,11 +29,15 @@ export function createBalloon(scene, x, y) {
 }
 
 export function resetBalloon(sprite, x, y) {
-  sprite.setPosition(x, y);
-  sprite.body.reset(x, y);
-  sprite.body.setVelocity(0, 0);
+  if (sprite.body) {
+    sprite.body.enable = true;
+    sprite.enableBody(true, x, y, true, true);
+    sprite.body.setVelocity(0, 0);
+  } else {
+    sprite.setPosition(x, y);
+    sprite.setActive(true).setVisible(true);
+  }
   applyArcadeBody(sprite);
-  sprite.setActive(true).setVisible(true);
 }
 
 export function balloonHitsFloor(sprite, floorY) {

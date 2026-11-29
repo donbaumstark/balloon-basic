@@ -6,29 +6,36 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js';
-import { bus } from './events.js';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js';
-import { createPlayer } from './player.js';
-import { bindInput } from './input.js';
-import { createScoring } from './scoring.js';
-import { createRoundManager } from './rounds.js';
-import { applyArcadeBody } from './physics.js';
+} from './config.js?v=20261129c';
+import { bus } from './events.js?v=20261129c';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129c';
+import { createPlayer } from './player.js?v=20261129c';
+import { bindInput } from './input.js?v=20261129c';
+import { createScoring } from './scoring.js?v=20261129c';
+import { createRoundManager } from './rounds.js?v=20261129c';
+import { applyArcadeBody } from './physics.js?v=20261129c';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js';
+} from './difficulty.js?v=20261129c';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
+const MAX_LIVE_BALLOONS = 10;
 
-// Read env(safe-area-inset-top) once from the :root --sat custom property.
-// Falls back to 0 when the env() value is missing (desktop / regular Safari).
-// No DOM is added to body, so Phaser FIT is not retriggered.
+// Read env(safe-area-inset-top) from a CSS probe's computed padding-top.
+// A registered custom property can stay at its initial 0px on iOS Safari;
+// padding-top: env() on a probe element is reliable in Safari and the
+// home-screen app. Falls back to 0 on desktop when the inset is missing.
 function readSafeAreaTopPx() {
+  const probe = document.getElementById('sat-probe');
+  if (probe) {
+    const n = parseFloat(getComputedStyle(probe).paddingTop);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--sat').trim();
   const n = parseFloat(raw);
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -64,14 +71,9 @@ class GameScene extends Phaser.Scene {
         color: '#eceae4',
       })
       .setDepth(20);
-    // One-time inset: CSS px * displayScale (game units per CSS pixel).
-    const insetPx = readSafeAreaTopPx();
-    const rawScale = this.scale.displayScale && this.scale.displayScale.y;
-    const displayScale = rawScale && Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1;
-    const insetGame = insetPx * displayScale;
-    this.hudRound.setY(HUD_ROUND_Y + insetGame);
-    this.hudHits.setY(HUD_HITS_Y + insetGame);
-    this._hud = { roundY: HUD_ROUND_Y + insetGame, hitsY: HUD_HITS_Y + insetGame, insetPx, displayScale };
+    this.layoutHud();
+    this.scale.on('resize', () => this.layoutHud());
+    this.time.delayedCall(0, () => this.layoutHud());
     this.banner = this.add
       .text(WIDTH / 2, HEIGHT * 0.28, '', {
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
@@ -121,14 +123,20 @@ class GameScene extends Phaser.Scene {
       resetBalloon(sprite, x, y);
     }
     sprite.setData('index', index);
+    sprite.setData('hits', 0);
     if (!this.balloons.includes(sprite)) this.balloons.push(sprite);
     return sprite;
   }
 
   resetBalloons() {
     for (const sprite of this.balloons) {
-      sprite.setActive(false).setVisible(false);
-      sprite.body.stop();
+      if (sprite.body) {
+        sprite.body.stop();
+        sprite.disableBody(true, true);
+      } else {
+        sprite.setActive(false).setVisible(false);
+      }
+      sprite.setData('hits', 0);
       this.pool.push(sprite);
     }
     this.balloons.length = 0;
@@ -142,30 +150,72 @@ class GameScene extends Phaser.Scene {
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
     this.scoring.registerHit();
-    this.maybeSpawnSecondBalloon();
+    const personal = (Number(sprite.getData('hits')) || 0) + 1;
+    if (personal >= 5) {
+      sprite.setData('hits', 0);
+      this.spawnFromPersonalHits();
+    } else {
+      sprite.setData('hits', personal);
+    }
     this.refreshHud();
     bus.emit('onHit', { offset, hits: this.scoring.hits(), round: this.rounds.getRound() });
   }
 
-  // After 5 hits in a run, add a second balloon. A miss or difficulty
-  // change resets the field through rounds.start(), which still
-  // begins with one balloon, so the rule starts over.
-  maybeSpawnSecondBalloon() {
-    if (this.scoring.hits() < 5) return;
+  // When one balloon's own hit counter reaches 5, add one more (cap 10)
+  // and reset that balloon's counter. The HUD Hits total is unchanged.
+  spawnFromPersonalHits() {
     const live = this.balloons.filter((s) => s.active);
-    if (live.length >= 2) return;
-    const preset = getPreset();
-    const spread = B.radius * 2.6;
-    const left = WIDTH / 2 - spread / 2;
-    const right = WIDTH / 2 + spread / 2;
-    const firstX = live[0] ? live[0].x : WIDTH / 2;
-    const x = Math.abs(firstX - right) >= Math.abs(firstX - left) ? right : left;
+    if (live.length >= MAX_LIVE_BALLOONS) return;
+    const { x, y } = this.placeNewBalloon(live);
+    const nextIndex = live.reduce((m, s) => Math.max(m, Number(s.getData('index')) || 0), 0) + 1;
     this.spawnBalloon({
-      index: 1,
+      index: nextIndex,
       round: this.rounds.getRound(),
       x,
-      y: preset.spawnY,
+      y,
     });
+  }
+
+  placeNewBalloon(live) {
+    const preset = getPreset();
+    const y0 = preset.spawnY;
+    const minDist = B.radius * 2.4;
+    const pad = B.radius + 8;
+    const xs = [];
+    for (let i = 0; i < MAX_LIVE_BALLOONS; i += 1) {
+      xs.push(pad + ((WIDTH - pad * 2) * i) / (MAX_LIVE_BALLOONS - 1));
+    }
+    const ys = [y0, y0 + 52, y0 - 52, y0 + 104];
+    let best = { x: WIDTH / 2, y: y0, score: -1 };
+    for (const y of ys) {
+      if (y < 80 || y > HEIGHT - 200) continue;
+      for (const x of xs) {
+        let minD = Infinity;
+        for (const s of live) {
+          const d = Math.hypot(s.x - x, s.y - y);
+          if (d < minD) minD = d;
+        }
+        if (!live.length) minD = 1000;
+        if (minD > best.score) best = { x, y, score: minD };
+        if (minD >= minDist && y === y0) return { x, y };
+      }
+    }
+    return { x: best.x, y: best.y };
+  }
+
+  layoutHud() {
+    if (!this.hudRound || !this.hudHits) return;
+    const insetPx = readSafeAreaTopPx();
+    const canvas = this.game.canvas;
+    const rect = canvas ? canvas.getBoundingClientRect() : { top: 0, height: HEIGHT };
+    const cssPerGame = rect.height > 0 ? rect.height / HEIGHT : 1;
+    const belowCanvasTop = Math.max(0, insetPx - (rect.top || 0));
+    const insetGame = belowCanvasTop / cssPerGame;
+    const roundY = insetGame + HUD_ROUND_Y;
+    const hitsY = insetGame + HUD_HITS_Y;
+    this.hudRound.setY(roundY);
+    this.hudHits.setY(hitsY);
+    this._hud = { roundY, hitsY, insetPx, insetGame, canvasTop: rect.top, canvasHeight: rect.height };
   }
 
   showBanner(text, ms) {
@@ -234,17 +284,29 @@ class GameScene extends Phaser.Scene {
         player: this.player.debugState(),
         hud: this._hud,
         balloons: this.balloons.filter((s) => s.active).map((s) => ({
+          index: s.getData('index'),
+          hits: Number(s.getData('hits')) || 0,
           x: s.x,
           y: s.y,
           vx: s.body.velocity.x,
           vy: s.body.velocity.y,
           gravityY: s.body.gravity.y,
+          bodyEnable: !!(s.body && s.body.enable),
           dragX: s.body.drag.x,
           bounceY: s.body.bounce.y,
           maxVX: s.body.maxVelocity.x,
           maxVY: s.body.maxVelocity.y,
         })),
       }),
+      allBodies: () => [...this.balloons, ...this.pool].map((s) => ({
+        index: s.getData('index'),
+        active: s.active,
+        visible: s.visible,
+        bodyEnable: !!(s.body && s.body.enable),
+        y: s.y,
+        vy: s.body ? s.body.velocity.y : 0,
+      })),
+      layoutHud: () => this.layoutHud(),
       setDifficulty: (level) => {
         setDifficulty(level);
         this.difficultyUi?.sync();
