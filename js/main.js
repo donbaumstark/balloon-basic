@@ -6,25 +6,27 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js?v=20261129d';
-import { bus } from './events.js?v=20261129d';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129d';
-import { createPlayer } from './player.js?v=20261129d';
-import { bindInput } from './input.js?v=20261129d';
-import { createScoring } from './scoring.js?v=20261129d';
-import { createRoundManager } from './rounds.js?v=20261129d';
-import { applyArcadeBody } from './physics.js?v=20261129d';
+} from './config.js?v=20261129e';
+import { bus } from './events.js?v=20261129e';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129e';
+import { createPlayer } from './player.js?v=20261129e';
+import { bindInput } from './input.js?v=20261129e';
+import { createScoring } from './scoring.js?v=20261129e';
+import { createRoundManager } from './rounds.js?v=20261129e';
+import { applyArcadeBody } from './physics.js?v=20261129e';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js?v=20261129d';
+} from './difficulty.js?v=20261129e';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
 const MAX_LIVE_BALLOONS = 10;
+const LABEL_GAP = 10;
+const LABEL_DEPTH = 12;
 
 // Read env(safe-area-inset-top) from a CSS probe's computed padding-top.
 // A registered custom property can stay at its initial 0px on iOS Safari;
@@ -39,6 +41,47 @@ function readSafeAreaTopPx() {
   const raw = getComputedStyle(document.documentElement).getPropertyValue('--sat').trim();
   const n = parseFloat(raw);
   return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+
+function ensureHitLabel(scene, sprite) {
+  let label = sprite.getData('label');
+  if (!label || !label.scene) {
+    label = scene.add
+      .text(sprite.x, sprite.y - B.radius - LABEL_GAP, '0/5', {
+        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#eceae4',
+        stroke: '#0f1210',
+        strokeThickness: 5,
+        align: 'center',
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(LABEL_DEPTH)
+      .setShadow(0, 1, '#000000', 4, true, true);
+    sprite.setData('label', label);
+  }
+  return label;
+}
+
+function hideHitLabel(sprite) {
+  const label = sprite.getData('label');
+  if (label && label.scene) label.setVisible(false);
+}
+
+function syncHitLabel(sprite) {
+  const label = sprite.getData('label');
+  if (!label || !label.scene) return null;
+  if (!sprite.active || !sprite.visible) {
+    label.setVisible(false);
+    return label;
+  }
+  label.setVisible(true);
+  label.setText(`${Number(sprite.getData('hits')) || 0}/5`);
+  label.setPosition(sprite.x, sprite.y - B.radius - LABEL_GAP);
+  label.setDepth(LABEL_DEPTH);
+  return label;
 }
 
 class GameScene extends Phaser.Scene {
@@ -104,6 +147,10 @@ class GameScene extends Phaser.Scene {
     this.rounds.start(1);
     this.showBanner(`Round ${this.rounds.getRound()}`, 2000);
     this.refreshHud();
+    this.syncHitLabels();
+    // After physics so the label tracks this frame's balloon position.
+    this.events.on('postupdate', () => this.syncHitLabels());
+    this.sys.events.on('prerender', () => this.syncHitLabels());
     this.bindDebug();
   }
 
@@ -125,6 +172,8 @@ class GameScene extends Phaser.Scene {
     sprite.setData('index', index);
     sprite.setData('hits', 0);
     if (!this.balloons.includes(sprite)) this.balloons.push(sprite);
+    ensureHitLabel(this, sprite);
+    syncHitLabel(sprite);
     return sprite;
   }
 
@@ -137,6 +186,7 @@ class GameScene extends Phaser.Scene {
         sprite.setActive(false).setVisible(false);
       }
       sprite.setData('hits', 0);
+      hideHitLabel(sprite);
       this.pool.push(sprite);
     }
     this.balloons.length = 0;
@@ -158,6 +208,7 @@ class GameScene extends Phaser.Scene {
       sprite.setData('hits', personal);
     }
     this.refreshHud();
+    this.syncHitLabels();
     bus.emit('onHit', { offset, hits: this.scoring.hits(), round: this.rounds.getRound() });
   }
 
@@ -228,6 +279,19 @@ class GameScene extends Phaser.Scene {
     this.hudHits.setText(`Hits ${this.scoring.hits()}   Best ${this.scoring.best()}`);
   }
 
+  syncHitLabels() {
+    const live = new Set(this.balloons.filter((s) => s.active));
+    for (const sprite of this.balloons) {
+      if (live.has(sprite)) {
+        ensureHitLabel(this, sprite);
+        syncHitLabel(sprite);
+      } else {
+        hideHitLabel(sprite);
+      }
+    }
+    for (const sprite of this.pool) hideHitLabel(sprite);
+  }
+
   applyPhysicsToAll() {
     for (const sprite of this.balloons) {
       if (sprite.active && sprite.body) applyArcadeBody(sprite);
@@ -291,12 +355,15 @@ class GameScene extends Phaser.Scene {
         break;
       }
     }
+    this.syncHitLabels();
   }
 
   bindDebug() {
     if (!debugEnabled()) return;
     window.__balloonDebug = {
-      state: () => ({
+      state: () => {
+        this.syncHitLabels();
+        return {
         round: this.rounds.getRound(),
         hits: this.scoring.hits(),
         best: this.scoring.best(),
@@ -304,21 +371,55 @@ class GameScene extends Phaser.Scene {
         settings: getPreset(),
         player: this.player.debugState(),
         hud: this._hud,
-        balloons: this.balloons.filter((s) => s.active).map((s) => ({
-          index: s.getData('index'),
-          hits: Number(s.getData('hits')) || 0,
-          x: s.x,
-          y: s.y,
-          vx: s.body.velocity.x,
-          vy: s.body.velocity.y,
-          gravityY: s.body.gravity.y,
-          bodyEnable: !!(s.body && s.body.enable),
-          dragX: s.body.drag.x,
-          bounceY: s.body.bounce.y,
-          maxVX: s.body.maxVelocity.x,
-          maxVY: s.body.maxVelocity.y,
-        })),
-      }),
+        balloons: this.balloons.filter((s) => s.active).map((s) => {
+          const label = s.getData('label');
+          const top = s.y - B.radius;
+          return {
+            index: s.getData('index'),
+            hits: Number(s.getData('hits')) || 0,
+            x: s.x,
+            y: s.y,
+            vx: s.body.velocity.x,
+            vy: s.body.velocity.y,
+            gravityY: s.body.gravity.y,
+            bodyEnable: !!(s.body && s.body.enable),
+            dragX: s.body.drag.x,
+            bounceY: s.body.bounce.y,
+            maxVX: s.body.maxVelocity.x,
+            maxVY: s.body.maxVelocity.y,
+            label: label && label.scene ? {
+              text: label.text,
+              x: label.x,
+              y: label.y,
+              visible: label.visible,
+              depth: label.depth,
+              dx: label.x - s.x,
+              dy: label.y - s.y,
+              dyFromTop: label.y - top,
+            } : null,
+          };
+        }),
+      };
+      },
+      labels: () => {
+        this.syncHitLabels();
+        const rows = [];
+        for (const s of [...this.balloons, ...this.pool]) {
+          const label = s.getData('label');
+          if (!label || !label.scene) continue;
+          rows.push({
+            index: s.getData('index'),
+            balloonActive: !!s.active,
+            balloonVisible: !!s.visible,
+            text: label.text,
+            visible: label.visible,
+            x: label.x,
+            y: label.y,
+            depth: label.depth,
+          });
+        }
+        return rows;
+      },
       allBodies: () => [...this.balloons, ...this.pool].map((s) => ({
         index: s.getData('index'),
         active: s.active,

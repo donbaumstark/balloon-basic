@@ -1,6 +1,6 @@
-import { WIDTH, balloon as B } from './config.js?v=20261129d';
-import { bus } from './events.js?v=20261129d';
-import { getPreset } from './difficulty.js?v=20261129d';
+import { WIDTH, balloon as B } from './config.js?v=20261129e';
+import { bus } from './events.js?v=20261129e';
+import { getPreset } from './difficulty.js?v=20261129e';
 
 // Handles N balloons so later rounds can add more (and, later,
 // obstacles or power-ups) without rewriting the loop. Count and

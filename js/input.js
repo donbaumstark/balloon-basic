@@ -1,5 +1,5 @@
-import { getPreset } from './difficulty.js?v=20261129d';
-import { isTapNearBalloon } from './balloon.js?v=20261129d';
+import { getPreset } from './difficulty.js?v=20261129e';
+import { isTapNearBalloon } from './balloon.js?v=20261129e';
 
 // Tap near/at a balloon to send the stick figure after it. The hit
 // itself happens when a hand touches the balloon (see player.js).
