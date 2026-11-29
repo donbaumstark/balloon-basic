@@ -4,6 +4,7 @@ import {
   BACKGROUND,
   COLORS,
   player as P,
+  balloon as B,
   debugEnabled,
 } from './config.js';
 import { bus } from './events.js';
@@ -141,8 +142,30 @@ class GameScene extends Phaser.Scene {
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
     this.scoring.registerHit();
+    this.maybeSpawnSecondBalloon();
     this.refreshHud();
     bus.emit('onHit', { offset, hits: this.scoring.hits(), round: this.rounds.getRound() });
+  }
+
+  // After 5 hits in a run, add a second balloon. A miss or difficulty
+  // change resets the field through rounds.start(), which still
+  // begins with one balloon, so the rule starts over.
+  maybeSpawnSecondBalloon() {
+    if (this.scoring.hits() < 5) return;
+    const live = this.balloons.filter((s) => s.active);
+    if (live.length >= 2) return;
+    const preset = getPreset();
+    const spread = B.radius * 2.6;
+    const left = WIDTH / 2 - spread / 2;
+    const right = WIDTH / 2 + spread / 2;
+    const firstX = live[0] ? live[0].x : WIDTH / 2;
+    const x = Math.abs(firstX - right) >= Math.abs(firstX - left) ? right : left;
+    this.spawnBalloon({
+      index: 1,
+      round: this.rounds.getRound(),
+      x,
+      y: preset.spawnY,
+    });
   }
 
   showBanner(text, ms) {
@@ -228,8 +251,11 @@ class GameScene extends Phaser.Scene {
         this.applyDifficulty(level);
         return getPreset();
       },
-      hit: (offset = 0) => {
-        const sprite = this.balloons.find((s) => s.active);
+      hit: (offset = 0, index) => {
+        const live = this.balloons.filter((s) => s.active);
+        const sprite = index == null
+          ? live[0]
+          : live.find((s) => s.getData('index') === index) || live[index] || live[0];
         if (sprite) this.hitBalloon(sprite, offset);
       },
       miss: () => {
@@ -239,8 +265,9 @@ class GameScene extends Phaser.Scene {
         this.showBanner('Miss', 700);
         this.refreshHud();
       },
-      setPos: (x, y) => {
-        const sprite = this.balloons.find((s) => s.active);
+      setPos: (x, y, index = 0) => {
+        const live = this.balloons.filter((s) => s.active);
+        const sprite = live.find((s) => s.getData('index') === index) || live[index] || live[0];
         if (sprite) resetBalloon(sprite, x, y);
       },
     };

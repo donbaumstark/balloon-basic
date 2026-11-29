@@ -13,12 +13,21 @@ export function bindInput(scene, { balloons, onTap }) {
     if (now - lastHitAt < hit.cooldownMs) return;
     const x = pointer.worldX;
     const y = pointer.worldY;
+    let best = null;
+    let bestD = Infinity;
     for (const sprite of balloons) {
       if (!sprite.active) continue;
       if (!isTapNearBalloon(sprite, x, y, hit.radius)) continue;
-      lastHitAt = now;
-      onTap(sprite);
-      break;
+      const dx = x - sprite.x;
+      const dy = y - sprite.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = sprite;
+      }
     }
+    if (!best) return;
+    lastHitAt = now;
+    onTap(best);
   });
 }
