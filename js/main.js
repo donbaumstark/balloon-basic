@@ -6,21 +6,21 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js?v=20261129e';
-import { bus } from './events.js?v=20261129e';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129e';
-import { createPlayer } from './player.js?v=20261129e';
-import { bindInput } from './input.js?v=20261129e';
-import { createScoring } from './scoring.js?v=20261129e';
-import { createRoundManager } from './rounds.js?v=20261129e';
-import { applyArcadeBody } from './physics.js?v=20261129e';
+} from './config.js?v=20261129f';
+import { bus } from './events.js?v=20261129f';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129f';
+import { createPlayer } from './player.js?v=20261129f';
+import { bindInput } from './input.js?v=20261129f';
+import { createScoring } from './scoring.js?v=20261129f';
+import { createRoundManager } from './rounds.js?v=20261129f';
+import { applyArcadeBody } from './physics.js?v=20261129f';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js?v=20261129e';
+} from './difficulty.js?v=20261129f';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
@@ -137,7 +137,9 @@ class GameScene extends Phaser.Scene {
     bindInput(this, {
       balloons: this.balloons,
       onTap: (sprite) => this.player.runTo(sprite),
+      isPaused: () => this.paused,
     });
+    this.bindPlayButton();
     this.lastHitAt = -Infinity;
 
     this.difficultyUi = bindDifficultyControl({
@@ -152,6 +154,7 @@ class GameScene extends Phaser.Scene {
     this.events.on('postupdate', () => this.syncHitLabels());
     this.sys.events.on('prerender', () => this.syncHitLabels());
     this.bindDebug();
+    this.pauseGame();
   }
 
   drawGround() {
@@ -298,6 +301,45 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  bindPlayButton() {
+    const wrap = document.getElementById('play-wrap');
+    const btn = document.getElementById('play-btn');
+    this.playWrap = wrap;
+    if (!btn || !wrap) return;
+    const go = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.resumeGame();
+    };
+    btn.addEventListener('pointerdown', go);
+    btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+  }
+
+  isPaused() {
+    return !!this.paused;
+  }
+
+  pauseGame() {
+    this.paused = true;
+    this.player.cancel();
+    if (this.physics && this.physics.world) this.physics.world.pause();
+    for (const sprite of this.balloons) {
+      if (sprite.body) sprite.body.setVelocity(0, 0);
+    }
+    if (this.playWrap) this.playWrap.hidden = false;
+  }
+
+  resumeGame() {
+    if (!this.paused) return;
+    this.paused = false;
+    if (this.playWrap) this.playWrap.hidden = true;
+    if (this.physics && this.physics.world) this.physics.world.resume();
+    this.applyPhysicsToAll();
+  }
+
   applyDifficulty(level) {
     this.scoring.setLevel(level);
     this.player.cancel();
@@ -307,6 +349,7 @@ class GameScene extends Phaser.Scene {
     this.applyPhysicsToAll();
     this.showBanner(LABELS[level] || 'Normal', 1200);
     this.refreshHud();
+    if (this.paused) this.pauseGame();
   }
 
   applyPins() {
@@ -330,6 +373,14 @@ class GameScene extends Phaser.Scene {
     const s = getPreset();
     this.applyPins();
     const live = this.balloons.filter((sp) => sp.active);
+    if (this.paused) {
+      if (this.bannerUntil && now > this.bannerUntil) {
+        this.banner.setAlpha(0);
+        this.bannerUntil = 0;
+      }
+      this.syncHitLabels();
+      return;
+    }
     const contacts = this.player.update(now, delta, s.runSpeed, live, s.cooldownMs) || [];
     const seen = new Set();
     for (const contact of contacts) {
@@ -352,6 +403,7 @@ class GameScene extends Phaser.Scene {
         this.rounds.miss({ x: sprite.x, y: sprite.y });
         this.showBanner('Miss', 700);
         this.refreshHud();
+        this.pauseGame();
         break;
       }
     }
@@ -364,6 +416,7 @@ class GameScene extends Phaser.Scene {
       state: () => {
         this.syncHitLabels();
         return {
+        paused: !!this.paused,
         round: this.rounds.getRound(),
         hits: this.scoring.hits(),
         best: this.scoring.best(),
@@ -448,7 +501,11 @@ class GameScene extends Phaser.Scene {
         this.rounds.miss({ debug: true });
         this.showBanner('Miss', 700);
         this.refreshHud();
+        this.pauseGame();
       },
+      play: () => this.resumeGame(),
+      pause: () => this.pauseGame(),
+      isPaused: () => !!this.paused,
       setPos: (x, y, index = 0) => {
         const live = this.balloons.filter((s) => s.active);
         const sprite = live.find((s) => s.getData('index') === index) || live[index] || live[0];
@@ -485,7 +542,7 @@ class GameScene extends Phaser.Scene {
 
 function preventPageGestures() {
   const inUi = (event) =>
-    event.target instanceof Element && event.target.closest('#difficulty');
+    event.target instanceof Element && event.target.closest('#difficulty, #play-wrap');
   const block = (event) => {
     if (inUi(event)) return;
     event.preventDefault();
