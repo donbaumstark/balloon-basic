@@ -1,5 +1,5 @@
-import { COLORS, balloon as B } from './config.js?v=20261129k';
-import { applyArcadeBody } from './physics.js?v=20261129k';
+import { COLORS, balloon as B } from './config.js?v=20261129l';
+import { applyArcadeBody } from './physics.js?v=20261129l';
 
 export const BALLOON_PALETTE = {
   green: { fill: 0x3ecf6e, highlight: 0x9aefb5, knot: 0x2a8a4a },

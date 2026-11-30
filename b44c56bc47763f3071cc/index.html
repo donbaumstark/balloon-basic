@@ -175,13 +175,72 @@
       touch-action: manipulation;
       cursor: pointer;
     }
+    .levels-help {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: #9a9890;
+    }
+    .levels-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0;
+    }
+    .levels-actions button {
+      appearance: none;
+      -webkit-appearance: none;
+      flex: 1 1 auto;
+      min-height: 40px;
+      padding: 6px 10px;
+      border: 1px solid #3a3e3a;
+      border-radius: 8px;
+      background: #2a2e2a;
+      color: #eceae4;
+      font: 14px ui-sans-serif, system-ui, sans-serif;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    .levels-actions .levels-play,
+    .levels-actions .levels-add {
+      border-color: #c9a227;
+      color: #c9a227;
+    }
+    .level-card {
+      border: 1px solid #2a2e2a;
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin: 0 0 8px;
+      font-size: 13px;
+    }
+    .level-current {
+      border-color: #c9a227;
+    }
+    .level-title {
+      font-weight: 600;
+      color: #c9a227;
+      margin-bottom: 2px;
+    }
+    .level-summary {
+      color: #9a9890;
+      margin-bottom: 6px;
+    }
+    .level-hits input {
+      width: 64px;
+      min-height: 32px;
+      margin-left: 6px;
+      font-size: 16px;
+      background: #2a2e2a;
+      color: #eceae4;
+      border: 1px solid #3a3e3a;
+      border-radius: 6px;
+    }
     #settings-close {
       border-color: #c9a227;
       color: #c9a227;
     }
   </style>
-  <script src="phaser.min.js?v=20261129k"></script>
-  <script type="module" src="js/main.js?v=20261129k"></script>
+  <script src="phaser.min.js?v=20261129l"></script>
+  <script type="module" src="js/main.js?v=20261129l"></script>
 </head>
 <body>
   <div id="chrome">
@@ -197,6 +256,7 @@
     <div class="settings-panel">
       <h2 id="settings-title">Settings</h2>
       <div id="settings-sliders"></div>
+      <div id="settings-levels"></div>
       <div class="settings-actions">
         <button type="button" id="settings-reset">Reset to defaults</button>
         <button type="button" id="settings-close">Close</button>

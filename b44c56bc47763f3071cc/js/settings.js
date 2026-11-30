@@ -10,7 +10,7 @@ import {
   secondBalloonKey,
   balloonCountKey,
   settingsStorageKey,
-} from './config.js?v=20261129k';
+} from './config.js?v=20261129l';
 
 export const DEFAULTS = {
   balloons: 1,

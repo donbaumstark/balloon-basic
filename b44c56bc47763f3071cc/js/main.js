@@ -5,14 +5,14 @@ import {
   COLORS,
   player as P,
   debugEnabled,
-} from './config.js?v=20261129k';
-import { bus } from './events.js?v=20261129k';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261129k';
-import { createPlayer } from './player.js?v=20261129k';
-import { bindInput } from './input.js?v=20261129k';
-import { createScoring } from './scoring.js?v=20261129k';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261129k';
-import { applyArcadeBody } from './physics.js?v=20261129k';
+} from './config.js?v=20261129l';
+import { bus } from './events.js?v=20261129l';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261129l';
+import { createPlayer } from './player.js?v=20261129l';
+import { bindInput } from './input.js?v=20261129l';
+import { createScoring } from './scoring.js?v=20261129l';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261129l';
+import { applyArcadeBody } from './physics.js?v=20261129l';
 import {
   DEFAULTS,
   SLIDERS,
@@ -27,7 +27,21 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261129k';
+} from './settings.js?v=20261129l';
+import {
+  getLevelState,
+  onLevelsChange,
+  addLevelFromSliders,
+  updateLevelFromSliders,
+  setLevelHits,
+  loadLevelIntoSliders,
+  deleteLevel,
+  moveLevel,
+  startLevels,
+  goToLevel,
+  advanceLevel,
+  stopLevels,
+} from './levels.js?v=20261129l';
 
 class GameScene extends Phaser.Scene {
   constructor() {
@@ -83,7 +97,9 @@ class GameScene extends Phaser.Scene {
     });
     this.lastHitAt = -Infinity;
 
+    this.levelHits = 0;
     this.bindSettings();
+    this.bindLevels();
     this.rounds.start(1);
     this.showBanner(`Round ${this.rounds.getRound()}`, 2000);
     this.refreshHud();
@@ -132,6 +148,7 @@ class GameScene extends Phaser.Scene {
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
     this.scoring.registerHit();
+    this.onLevelHit();
     this.refreshHud();
     bus.emit('onHit', { offset, hits: this.scoring.hits(), round: this.rounds.getRound() });
   }
@@ -142,7 +159,12 @@ class GameScene extends Phaser.Scene {
   }
 
   refreshHud() {
-    this.hudRound.setText(`ROUND ${this.rounds.getRound()}`);
+    const lv = getLevelState();
+    if (lv.playing) {
+      this.hudRound.setText(`LEVEL ${lv.number}/${lv.total}   ${this.levelHits}/${lv.hitsToAdvance}`);
+    } else {
+      this.hudRound.setText(`ROUND ${this.rounds.getRound()}`);
+    }
     this.hudHits.setText(`Hits ${this.scoring.hits()}   Best ${this.scoring.best()}`);
   }
 
@@ -296,6 +318,121 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  // Level play: each hit counts toward the current level's target.
+  // Reaching it moves to the next level (a miss restarts the count on
+  // the same level). On the last level play just keeps going.
+  onLevelHit() {
+    const lv = getLevelState();
+    if (!lv.playing) return;
+    this.levelHits += 1;
+    if (this.levelHits < lv.hitsToAdvance) return;
+    const next = advanceLevel();
+    if (next != null) {
+      this.levelHits = 0;
+      this.showBanner(`Level ${next}`, 1500);
+    } else if (this.levelHits === lv.hitsToAdvance) {
+      this.showBanner('All levels done', 2000);
+    }
+    this.syncSettingsUI();
+  }
+
+  bindLevels() {
+    const mount = document.getElementById('settings-levels');
+    if (!mount) return;
+    const pct = (key, real) => this.formatValue(key, real);
+    const button = (text, fn, cls) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      if (cls) b.className = cls;
+      b.addEventListener('click', (event) => {
+        event.stopPropagation();
+        fn();
+        this.syncSettingsUI();
+        this.refreshHud();
+        render();
+      });
+      return b;
+    };
+    const render = () => {
+      const lv = getLevelState();
+      mount.replaceChildren();
+      const heading = document.createElement('h3');
+      heading.className = 'settings-group';
+      heading.textContent = 'Levels';
+      const help = document.createElement('p');
+      help.className = 'levels-help';
+      help.textContent = lv.playing
+        ? `Playing Level ${lv.number} of ${lv.total}. Stop puts your sliders back.`
+        : 'Set the Colors and Play sliders, then Add level. Repeat for each level, then Play levels.';
+      const top = document.createElement('div');
+      top.className = 'levels-actions';
+      top.append(button('Add level from sliders', () => addLevelFromSliders(), 'levels-add'));
+      if (lv.playing) {
+        top.append(button('Stop levels', () => { stopLevels(); this.levelHits = 0; }, 'levels-stop'));
+      } else if (lv.total) {
+        top.append(button('Play levels', () => {
+          if (startLevels()) {
+            this.levelHits = 0;
+            this.showBanner('Level 1', 1500);
+          }
+        }, 'levels-play'));
+      }
+      mount.append(heading, help, top);
+      lv.levels.forEach((level, i) => {
+        const v = level.values;
+        const card = document.createElement('div');
+        card.className = 'level-card' + (lv.playing && lv.index === i ? ' level-current' : '');
+        card.dataset.level = String(level.number);
+        const title = document.createElement('div');
+        title.className = 'level-title';
+        title.textContent = `Level ${level.number}`;
+        const sum = document.createElement('div');
+        sum.className = 'level-summary';
+        sum.textContent = `Green ${v.greenCount ?? 0} @ ${pct('greenSpeed', v.greenSpeed)}, `
+          + `Yellow ${v.yellowCount ?? 0} @ ${pct('yellowSpeed', v.yellowSpeed)}, `
+          + `Red ${v.redCount ?? 0} @ ${pct('redSpeed', v.redSpeed)} · `
+          + `Arm ${pct('armSpeed', v.armSpeed)}, Hit ${pct('hitStrength', v.hitStrength)}, `
+          + `Intensity ${pct('intensity', v.intensity)}, Fatigue ${pct('fatigue', v.fatigue)}`;
+        const hitsRow = document.createElement('label');
+        hitsRow.className = 'level-hits';
+        hitsRow.textContent = i === lv.levels.length - 1 ? 'Hits to finish ' : 'Hits to next level ';
+        const hits = document.createElement('input');
+        hits.type = 'number';
+        hits.min = '1';
+        hits.max = '999';
+        hits.inputMode = 'numeric';
+        hits.value = String(level.hitsToAdvance);
+        hits.addEventListener('change', () => {
+          setLevelHits(i, hits.value);
+          this.refreshHud();
+          render();
+        });
+        hitsRow.append(hits);
+        const row = document.createElement('div');
+        row.className = 'levels-actions';
+        if (lv.playing) {
+          row.append(button('Jump here', () => { goToLevel(i); this.levelHits = 0; this.showBanner(`Level ${i + 1}`, 1500); }));
+        } else {
+          row.append(button('Load', () => loadLevelIntoSliders(i)));
+        }
+        row.append(
+          button('Save sliders', () => updateLevelFromSliders(i)),
+          button('↑', () => moveLevel(i, -1)),
+          button('↓', () => moveLevel(i, 1)),
+          button('Delete', () => {
+            if (window.confirm(`Delete Level ${i + 1}?`)) deleteLevel(i);
+          }),
+        );
+        card.append(title, sum, hitsRow, row);
+        mount.append(card);
+      });
+    };
+    this.renderLevels = render;
+    onLevelsChange(() => render());
+    render();
+  }
+
   update(time, delta) {
     const now = this.time.now;
     const tune = getPlayTuning();
@@ -318,6 +455,7 @@ class GameScene extends Phaser.Scene {
       if (balloonHitsFloor(sprite, P.groundY)) {
         this.player.cancel();
         this.scoring.resetRound();
+        this.levelHits = 0;
         this.rounds.miss({ x: sprite.x, y: sprite.y });
         this.showBanner('Miss', 700);
         this.refreshHud();
@@ -379,6 +517,12 @@ class GameScene extends Phaser.Scene {
         this.syncSettingsUI();
         return s;
       },
+      levels: {
+        state: () => ({ ...getLevelState(), levelHits: this.levelHits }),
+        addFromSliders: (hits) => { const n = addLevelFromSliders(hits); this.renderLevels?.(); return n; },
+        play: () => { const ok = startLevels(); this.levelHits = 0; this.syncSettingsUI(); this.refreshHud(); this.renderLevels?.(); return ok; },
+        stop: () => { stopLevels(); this.levelHits = 0; this.syncSettingsUI(); this.refreshHud(); this.renderLevels?.(); },
+      },
       openSettings: () => this.openSettings?.(),
       closeSettings: () => this.closeSettings?.(),
       hit: (offset = 0, index) => {
@@ -391,6 +535,7 @@ class GameScene extends Phaser.Scene {
       miss: () => {
         this.player.cancel();
         this.scoring.resetRound();
+        this.levelHits = 0;
         this.rounds.miss({ debug: true });
         this.showBanner('Miss', 700);
         this.refreshHud();

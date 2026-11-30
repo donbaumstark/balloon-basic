@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129k';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129l';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground toward the x under it at a set speed
