@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129i';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261129j';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground until a free arm is within reach. Both arms
@@ -130,9 +130,33 @@ export function createPlayer(scene) {
     arm.swingAt = now;
   }
 
-  function goalXFor(arm, sprite) {
+  function rawGoalX(arm, sprite) {
     const comfort = Math.cos(ARM_MAX) * P.armLength;
-    return Math.max(MIN_X, Math.min(MAX_X, sprite.x - arm.side * comfort));
+    return sprite.x - arm.side * comfort;
+  }
+
+  function goalXFor(arm, sprite) {
+    return Math.max(MIN_X, Math.min(MAX_X, rawGoalX(arm, sprite)));
+  }
+
+  // True when the unclamped comfort stand would sit past the side bound.
+  function standWouldClamp(arm, sprite) {
+    const raw = rawGoalX(arm, sprite);
+    return raw < MIN_X || raw > MAX_X;
+  }
+
+  // 0 if this arm is on the balloon's side of the body, or the balloon is
+  // centered on the body. 1 if the arm is on the opposite side.
+  function sideMismatch(arm, sprite) {
+    const dx = sprite.x - root.x;
+    if (dx === 0) return 0;
+    const want = dx > 0 ? 1 : -1;
+    return arm.side === want ? 0 : 1;
+  }
+
+  // Lower is better: unclamped comfort stand, then matching side.
+  function armPreference(arm, sprite) {
+    return (standWouldClamp(arm, sprite) ? 2 : 0) + sideMismatch(arm, sprite);
   }
 
   function handDist(arm, sprite) {
@@ -207,15 +231,30 @@ export function createPlayer(scene) {
     const pairs = [];
     for (const arm of free) {
       for (const sprite of candidates) {
-        pairs.push({ arm, sprite, dist: handDist(arm, sprite) });
+        pairs.push({
+          arm,
+          sprite,
+          dist: handDist(arm, sprite),
+          pref: armPreference(arm, sprite),
+        });
       }
     }
-    pairs.sort((a, b) => a.dist - b.dist);
+    // Prefer an unclamped, same-side stand; equal preference keeps closest-arm
+    // order, and a centered balloon (pref tie) keeps the previous left-first
+    // behavior because left is pushed first.
+    pairs.sort((a, b) => a.pref - b.pref || a.dist - b.dist);
     const usedArms = new Set();
     const usedSprites = new Set();
     let order = 0;
     for (const pair of pairs) {
       if (usedArms.has(pair.arm) || usedSprites.has(pair.sprite)) continue;
+      const defer =
+        standWouldClamp(pair.arm, pair.sprite) &&
+        !canTouch(pair.arm, pair.sprite) &&
+        armList().some(
+          (a) => a !== pair.arm && !usedArms.has(a) && armPreference(a, pair.sprite) < pair.pref,
+        );
+      if (defer) continue;
       order += 1;
       assignArm(pair.arm, pair.sprite, order === 1 ? 'nearest' : 'other-arm-next', candidates);
       usedArms.add(pair.arm);
@@ -230,7 +269,14 @@ export function createPlayer(scene) {
       armList().filter((a) => a.target && a.target.active).map((a) => a.target),
     );
     const hunting =
-      state.pursuit.some((s) => s && s.active) || armList().some((a) => a.swing !== 0);
+      state.pursuit.some((s) => s && s.active) ||
+      armList().some((a) => a.swing !== 0) ||
+      // After a hit, pursuit is cleared. Keep pairing briefly so the
+      // same-side arm can take the next swing (wall rallies) instead of
+      // stopping when the other arm cannot reach from here.
+      armList().some(
+        (a) => a.lastHitAt > 0 && now - a.lastHitAt < Math.max(cooldownMs, P.swingMs) + 80,
+      );
     if (!hunting) return;
 
     const candidates = [];
@@ -260,8 +306,18 @@ export function createPlayer(scene) {
         ? state.arms.left
         : null;
     if (alt && armCanMakeHit(alt, sprite, now, cooldownMs, runSpeed)) {
-      if (free.includes(alt)) assignArm(alt, sprite, 'alternate', candidates);
-      return;
+      const altPref = armPreference(alt, sprite);
+      const betterFree = free.some((a) => armPreference(a, sprite) < altPref);
+      // Do not send the alternate arm to a clamped stand when it cannot
+      // touch from here; the same-side arm will take the next swing.
+      const deferClamped =
+        standWouldClamp(alt, sprite) &&
+        !canTouch(alt, sprite) &&
+        armList().some((a) => a !== alt && armPreference(a, sprite) < altPref);
+      if (!betterFree && !deferClamped) {
+        if (free.includes(alt)) assignArm(alt, sprite, 'alternate', candidates);
+        return;
+      }
     }
     if (!free.length) return;
     pairByClosest(free, candidates);
@@ -384,7 +440,17 @@ export function createPlayer(scene) {
       );
       state.running = false;
       if (!protect && needWalk.length) {
-        const arm = needWalk[0];
+        // Walk toward the balloon that will hit the floor first. A tie keeps
+        // the previous left-arm-first order (needWalk comes from armList).
+        let arm = needWalk[0];
+        let soonest = timeUntilLost(arm.target);
+        for (let i = 1; i < needWalk.length; i += 1) {
+          const lost = timeUntilLost(needWalk[i].target);
+          if (lost < soonest) {
+            arm = needWalk[i];
+            soonest = lost;
+          }
+        }
         const goal = goalXFor(arm, arm.target);
         const dx = goal - root.x;
         const stepPx = runSpeed * dt;

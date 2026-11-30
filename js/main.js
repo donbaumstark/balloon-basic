@@ -6,21 +6,21 @@ import {
   player as P,
   balloon as B,
   debugEnabled,
-} from './config.js?v=20261129i';
-import { bus } from './events.js?v=20261129i';
-import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129i';
-import { createPlayer } from './player.js?v=20261129i';
-import { bindInput } from './input.js?v=20261129i';
-import { createScoring } from './scoring.js?v=20261129i';
-import { createRoundManager } from './rounds.js?v=20261129i';
-import { applyArcadeBody } from './physics.js?v=20261129i';
+} from './config.js?v=20261129j';
+import { bus } from './events.js?v=20261129j';
+import { createBalloon, resetBalloon, balloonHitsFloor } from './balloon.js?v=20261129j';
+import { createPlayer } from './player.js?v=20261129j';
+import { bindInput } from './input.js?v=20261129j';
+import { createScoring } from './scoring.js?v=20261129j';
+import { createRoundManager } from './rounds.js?v=20261129j';
+import { applyArcadeBody } from './physics.js?v=20261129j';
 import {
   LABELS,
   getPreset,
   getDifficulty,
   setDifficulty,
   bindDifficultyControl,
-} from './difficulty.js?v=20261129i';
+} from './difficulty.js?v=20261129j';
 
 const HUD_ROUND_Y = 18;
 const HUD_HITS_Y = 40;
