@@ -1,5 +1,5 @@
-import { WIDTH, balloon as B } from './config.js?v=20261130f';
-import { bus } from './events.js?v=20261130f';
+import { WIDTH, balloon as B } from './config.js?v=20261130g';
+import { bus } from './events.js?v=20261130g';
 
 // Handles N balloons (including 0) so later rounds, obstacles, or
 // power-ups can hook the same loop. Count comes from getCount() so

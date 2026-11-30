@@ -14,17 +14,18 @@ import {
   NEXT_COLOR,
   SPLIT,
   GOLD,
+  GOLD_TARGET,
   NEW_BALLOON,
   ADMIN_VERSION,
   HIT_ASSIST,
-} from './config.js?v=20261130f';
-import { bus } from './events.js?v=20261130f';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130f';
-import { createPlayer } from './player.js?v=20261130f';
-import { bindInput } from './input.js?v=20261130f';
-import { createScoring } from './scoring.js?v=20261130f';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130f';
-import { applyArcadeBody } from './physics.js?v=20261130f';
+} from './config.js?v=20261130g';
+import { bus } from './events.js?v=20261130g';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130g';
+import { createPlayer } from './player.js?v=20261130g';
+import { bindInput } from './input.js?v=20261130g';
+import { createScoring } from './scoring.js?v=20261130g';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130g';
+import { applyArcadeBody } from './physics.js?v=20261130g';
 import {
   DEFAULTS,
   SLIDERS,
@@ -39,7 +40,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130f';
+} from './settings.js?v=20261130g';
 import {
   getLevelState,
   onLevelsChange,
@@ -53,7 +54,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130f';
+} from './levels.js?v=20261130g';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -115,8 +116,8 @@ function syncHitLabel(sprite) {
 }
 
 // ---- Win art: drawn in code, no outside assets ----
-// Six stone colors (purple, blue, red, orange, green, yellow).
-const STONE_COLORS = [0x9b4dff, 0x2f7bff, 0xff3b3b, 0xff8c1a, 0x2fd16a, 0xffd21a];
+// Five stone colors (purple, blue, red, orange, green); 1.3.
+const STONE_COLORS = [0x9b4dff, 0x2f7bff, 0xff3b3b, 0xff8c1a, 0x2fd16a]; // 1.3: 5 stones
 
 function drawGem(g, x, y, r, color) {
   const pts = [];
@@ -141,7 +142,7 @@ function drawGem(g, x, y, r, color) {
   g.fillCircle(x - r * 0.35, y - r * 0.45, Math.max(1.5, r * 0.18));
 }
 
-// Simple gold glove (fingers up) with six gem slots. Returns slot
+// Simple gold glove (fingers up) with five gem slots (1.3). Returns slot
 // positions relative to the container.
 function drawGauntlet(g) {
   const gold = 0xd4a72c;
@@ -187,10 +188,10 @@ function drawGauntlet(g) {
   // palm shine
   g.fillStyle(lite, 0.45);
   g.fillRoundedRect(-54, -30, 18, 90, 8);
-  // slots: 4 knuckles, thumb, back of hand
+  // slots: 4 knuckles + thumb = 5 (1.3: back-of-hand slot dropped)
   const slots = [
+    { x: -94, y: -30 },
     { x: -47, y: -50 }, { x: -16, y: -54 }, { x: 16, y: -54 }, { x: 48, y: -50 },
-    { x: -94, y: -30 }, { x: 0, y: 18 },
   ];
   for (const sl of slots) {
     g.fillStyle(dark, 1);
@@ -398,23 +399,47 @@ class GameScene extends Phaser.Scene {
     const x = sprite.x;
     const y = sprite.y;
     const vyParent = sprite.body ? sprite.body.velocity.y : 0;
+    // 1.3: golds are capped at GOLD_TARGET (2 if room, 1 if one spot left,
+    // none if the 5 are already up: then this green just floats away).
+    const room = next === 'gold' ? GOLD_TARGET - this.goldStatus().golds : 2;
+    if (room <= 0) {
+      this.floatAway(sprite);
+      return [];
+    }
     this.removeBalloon(sprite);
     const kids = [];
     // Which child gets the faster launch alternates each split.
     this.splitFlip = !this.splitFlip;
-    for (const dir of [-1, 1]) {
+    for (const dir of room >= 2 ? [-1, 1] : [0]) {
       const cx = Math.max(B.radius, Math.min(WIDTH - B.radius, x + dir * SPLIT.offset));
       const payload = { index: this.nextIndex(), round: this.rounds.getRound(), x: cx, y, color: next };
       bus.emit('spawnBalloon', payload);
       const kid = this.spawnBalloon(payload);
       // Keep going up: at least SPLIT.upSpeed, faster if the parent was.
-      const up = SPLIT.upSpeeds[(dir === -1) === this.splitFlip ? 0 : 1];
+      const up = dir === 0 ? SPLIT.upSpeeds[1] : SPLIT.upSpeeds[(dir === -1) === this.splitFlip ? 0 : 1];
       kid.body.setVelocity(dir * SPLIT.sideSpeed, Math.min(up, vyParent));
       kids.push(kid);
     }
     bus.emit('onSplit', { from: color, to: next, x, y });
     this.showBanner(next === 'gold' ? 'Gold!' : 'Split!', 700);
+    if (next === 'gold' && this.goldStatus().golds >= GOLD_TARGET) {
+      // All 5 golds are up: the rest of the chain is no longer needed.
+      for (const sp of this.balloons.filter((b) => b.active && b.getData('color') !== 'gold')) this.floatAway(sp);
+      this.showBanner(`${GOLD_TARGET} golds!`, 900);
+    }
     return kids;
+  }
+
+  // 1.3: a leftover balloon drifts up and fades out (not a floor miss).
+  floatAway(sprite) {
+    if (!sprite || !sprite.active) return;
+    const ghost = this.add.image(sprite.x, sprite.y, sprite.texture.key)
+      .setDepth(sprite.depth).setScale(sprite.scaleX).setTint(sprite.tintTopLeft);
+    this.tweens.add({
+      targets: ghost, y: sprite.y - 160, alpha: 0, duration: 700, ease: 'Sine.In',
+      onComplete: () => ghost.destroy(),
+    });
+    this.removeBalloon(sprite);
   }
 
   goldStatus() {
@@ -427,7 +452,9 @@ class GameScene extends Phaser.Scene {
 
   checkWin() {
     const g = this.goldStatus();
-    if (!this.over && g.golds > 0 && g.others === 0 && g.done === g.golds) this.win();
+    // 1.3: GOLD_TARGET finished golds = win. Kept from 1.0: if balloons were
+    // lost and every remaining one is a finished gold, it is still a win.
+    if (!this.over && (g.done >= GOLD_TARGET || (g.golds > 0 && g.others === 0 && g.done === g.golds))) this.win();
   }
 
   hitBalloon(sprite, offset, armName) {
@@ -489,38 +516,29 @@ class GameScene extends Phaser.Scene {
     art.push(glove);
 
     const stones = [];
-    golds.forEach((sp, i) => {
+    // 1.3: one stone per finished gold, one gauntlet slot each (5 slots).
+    golds.slice(0, slots.length).forEach((sp, i) => {
       const c = this.add.container(sp.x, sp.y).setDepth(32).setScale(0.2);
       const g = this.add.graphics();
       drawGem(g, 0, 0, 16, STONE_COLORS[i % STONE_COLORS.length]);
       c.add(g);
       art.push(c);
       stones.push(c);
+    });
+    for (const sp of golds) {
       hideHitLabel(sp);
       this.tweens.add({ targets: sp, alpha: 0, scale: 1.4, duration: 450 });
-      this.tweens.add({ targets: c, scale: 1.6, duration: 450, ease: 'Back.Out' });
-    });
-    // Fill the six slots: golds' stones first, the rest appear in place.
-    for (let i = stones.length; i < STONE_COLORS.length; i += 1) {
-      const c = this.add.container(WIDTH / 2, HEIGHT * 0.5).setDepth(32).setScale(0);
-      const g = this.add.graphics();
-      drawGem(g, 0, 0, 16, STONE_COLORS[i]);
-      c.add(g);
-      art.push(c);
-      stones.push(c);
     }
+    for (const c of stones) this.tweens.add({ targets: c, scale: 1.6, duration: 450, ease: 'Back.Out' });
     this.time.delayedCall(700, () => {
       this.tweens.add({ targets: glove, alpha: 1, scale: 1, duration: 600, ease: 'Back.Out' });
       stones.forEach((c, i) => {
-        // 6 slots. Golds 7-8 (if any) fly into the center gem and fade.
-        const extra = i >= slots.length;
-        const sl = extra ? slots[slots.length - 1] : slots[i];
+        const sl = slots[i];
         this.tweens.add({
           targets: c,
           x: glove.x + sl.x,
           y: glove.y + sl.y,
-          scale: extra ? 0.2 : 0.62,
-          alpha: extra ? 0 : 1,
+          scale: 0.62,
           delay: 500 + i * 140,
           duration: 500,
           ease: 'Cubic.InOut',
@@ -535,7 +553,9 @@ class GameScene extends Phaser.Scene {
       stroke: '#0f1210',
       strokeThickness: 6,
     }).setOrigin(0.5).setDepth(33).setAlpha(0);
-    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, 'Every gold hit 5 times.\nThe gauntlet is complete.', {
+    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, stones.length >= slots.length
+      ? 'Every gold hit 5 times.\nThe gauntlet is complete.'
+      : `${stones.length} of ${slots.length} stones.`, {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       fontSize: '18px',
       color: '#eceae4',
@@ -592,7 +612,7 @@ class GameScene extends Phaser.Scene {
       this.hudRound.setText(`ROUND ${this.rounds.getRound()}`);
     }
     const gs = this.goldStatus ? this.goldStatus() : null;
-    if (gs && gs.golds) this.hudRound.setText(`${this.hudRound.text}   GOLD ${gs.done}/${gs.golds}`);
+    if (gs && gs.golds) this.hudRound.setText(`${this.hudRound.text}   GOLD ${gs.done}/${GOLD_TARGET}`);
     this.hudHits.setText(`Hits ${this.scoring.hits()}   Best ${this.scoring.best()}`);
   }
 
