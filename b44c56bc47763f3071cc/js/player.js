@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130d';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130e';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground until a free arm is within reach. Both arms
@@ -17,6 +17,8 @@ const ARM_MAX = -15 * DEG; // lowest "up" angle toward a side balloon
 const MIN_X = 28;
 const MAX_X = WIDTH - 28;
 const FATIGUE_MAX_SLOWDOWN = 3;
+// An idle arm switches to a tapped balloon landing this much sooner.
+const STEAL_MARGIN_MS = 250;
 
 export function createPlayer(scene) {
   const root = scene.add.container(WIDTH / 2, P.groundY);
@@ -262,7 +264,10 @@ export function createPlayer(scene) {
       const defer =
         standWouldClamp(pair.arm, pair.sprite) &&
         !canTouch(pair.arm, pair.sprite) &&
-        armList().some(
+        // Only defer to an arm that is actually available (1.1 fix: a busy
+        // arm, already chasing another balloon, used to win this check and
+        // the tapped second balloon was never assigned to anyone).
+        free.some(
           (a) => a !== pair.arm && !usedArms.has(a) && armPreference(a, pair.sprite) < pair.pref,
         );
       if (defer) continue;
@@ -290,6 +295,33 @@ export function createPlayer(scene) {
       );
     if (!hunting) return;
 
+    // 1.1 urgency: with no free arm, a tapped balloon that nobody is going
+    // for and that will land well before an idle arm's current target takes
+    // that arm (the arm whose target lands last). Without this, both arms
+    // stayed locked on balloons that were still high while a tapped one
+    // fell right beside the figure.
+    if (!free.length) {
+      const waiting = state.pursuit
+        .filter((s) => s && s.active && !armList().some((a) => a.target === s))
+        .map((s) => ({ s, t: timeUntilLost(s) }))
+        .sort((x, y) => x.t - y.t);
+      for (const { s, t } of waiting) {
+        let best = null;
+        let bestT = -Infinity;
+        for (const a of armList()) {
+          if (a.swing !== 0 || !a.target || !a.target.active) continue;
+          const ta = timeUntilLost(a.target);
+          if (ta > t + STEAL_MARGIN_MS && ta > bestT) {
+            best = a;
+            bestT = ta;
+          }
+        }
+        if (!best) break;
+        log('steal', { arm: best.name, from: balloonId(best.target), to: balloonId(s), lostMs: Math.round(t) });
+        best.target = s;
+      }
+    }
+
     const candidates = [];
     const add = (sprite) => {
       if (sprite && sprite.active && !taken.has(sprite) && !candidates.includes(sprite)) {
@@ -316,7 +348,9 @@ export function createPlayer(scene) {
       : state.lastHitArm === 'right'
         ? state.arms.left
         : null;
-    if (alt && armCanMakeHit(alt, sprite, now, cooldownMs, runSpeed)) {
+    // 1.1 fix: an alternate arm that is busy with another balloon is not
+    // an alternative; skip straight to pairing the free arm(s).
+    if (alt && !alt.target && armCanMakeHit(alt, sprite, now, cooldownMs, runSpeed)) {
       const altPref = armPreference(alt, sprite);
       const betterFree = free.some((a) => armPreference(a, sprite) < altPref);
       // Do not send the alternate arm to a clamped stand when it cannot
@@ -324,7 +358,7 @@ export function createPlayer(scene) {
       const deferClamped =
         standWouldClamp(alt, sprite) &&
         !canTouch(alt, sprite) &&
-        armList().some((a) => a !== alt && armPreference(a, sprite) < altPref);
+        armList().some((a) => a !== alt && !a.target && armPreference(a, sprite) < altPref);
       if (!betterFree && !deferClamped) {
         if (free.includes(alt)) assignArm(alt, sprite, 'alternate', candidates);
         return;

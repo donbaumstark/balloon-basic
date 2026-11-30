@@ -16,14 +16,15 @@ import {
   GOLD,
   NEW_BALLOON,
   ADMIN_VERSION,
-} from './config.js?v=20261130d';
-import { bus } from './events.js?v=20261130d';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130d';
-import { createPlayer } from './player.js?v=20261130d';
-import { bindInput } from './input.js?v=20261130d';
-import { createScoring } from './scoring.js?v=20261130d';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130d';
-import { applyArcadeBody } from './physics.js?v=20261130d';
+  HIT_ASSIST,
+} from './config.js?v=20261130e';
+import { bus } from './events.js?v=20261130e';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130e';
+import { createPlayer } from './player.js?v=20261130e';
+import { bindInput } from './input.js?v=20261130e';
+import { createScoring } from './scoring.js?v=20261130e';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130e';
+import { applyArcadeBody } from './physics.js?v=20261130e';
 import {
   DEFAULTS,
   SLIDERS,
@@ -38,7 +39,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130d';
+} from './settings.js?v=20261130e';
 import {
   getLevelState,
   onLevelsChange,
@@ -52,7 +53,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130d';
+} from './levels.js?v=20261130e';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -302,13 +303,18 @@ class GameScene extends Phaser.Scene {
   newRoundSpawn(index, total) {
     const lo = NEW_BALLOON.pad;
     const hi = WIDTH - NEW_BALLOON.pad;
-    let x = lo + Math.random() * (hi - lo);
-    if (this.lastSpawnX != null && Math.abs(x - this.lastSpawnX) < NEW_BALLOON.minMove) {
-      // Move it to the far side of the last spot (wrapping inside the range).
-      x = this.lastSpawnX + (x >= this.lastSpawnX ? 1 : -1) * NEW_BALLOON.minMove;
-      if (x > hi) x = this.lastSpawnX - NEW_BALLOON.minMove;
-      if (x < lo) x = this.lastSpawnX + NEW_BALLOON.minMove;
-      x = Math.max(lo, Math.min(hi, x));
+    // Uniform over the width minus a band of +-minMove around the last x.
+    const last = this.lastSpawnX;
+    const segs = last == null
+      ? [[lo, hi]]
+      : [[lo, Math.min(hi, last - NEW_BALLOON.minMove)], [Math.max(lo, last + NEW_BALLOON.minMove), hi]]
+        .filter(([s0, s1]) => s1 > s0);
+    const span = segs.reduce((m, [s0, s1]) => m + (s1 - s0), 0);
+    let pick = Math.random() * span;
+    let x = segs.length ? segs[0][0] : WIDTH / 2;
+    for (const [s0, s1] of segs) {
+      if (pick <= s1 - s0) { x = s0 + pick; break; }
+      pick -= s1 - s0;
     }
     if (index === 0) this.lastSpawnX = x;
     return { x: Math.round(x), y: B.spawnY + (index % 3) * 24, vy: NEW_BALLOON.tossY };
@@ -394,13 +400,16 @@ class GameScene extends Phaser.Scene {
     const vyParent = sprite.body ? sprite.body.velocity.y : 0;
     this.removeBalloon(sprite);
     const kids = [];
+    // Which child gets the faster launch alternates each split.
+    this.splitFlip = !this.splitFlip;
     for (const dir of [-1, 1]) {
       const cx = Math.max(B.radius, Math.min(WIDTH - B.radius, x + dir * SPLIT.offset));
       const payload = { index: this.nextIndex(), round: this.rounds.getRound(), x: cx, y, color: next };
       bus.emit('spawnBalloon', payload);
       const kid = this.spawnBalloon(payload);
       // Keep going up: at least SPLIT.upSpeed, faster if the parent was.
-      kid.body.setVelocity(dir * SPLIT.sideSpeed, Math.min(SPLIT.upSpeed, vyParent));
+      const up = SPLIT.upSpeeds[(dir === -1) === this.splitFlip ? 0 : 1];
+      kid.body.setVelocity(dir * SPLIT.sideSpeed, Math.min(up, vyParent));
       kids.push(kid);
     }
     bus.emit('onSplit', { from: color, to: next, x, y });
@@ -430,7 +439,11 @@ class GameScene extends Phaser.Scene {
       sprite.setData('goldState', 'float');
       applyArcadeBody(sprite);
     }
-    sprite.body.setVelocity(offset * tune.sideMax, tune.speedY);
+    const vx = offset * tune.sideMax * HIT_ASSIST.sidePushScale
+      + (WIDTH / 2 - sprite.x) * HIT_ASSIST.centerPull;
+    const g = Math.max(0, sprite.body.gravity.y);
+    const vy = Math.min(tune.speedY, -Math.sqrt(2 * g * HIT_ASSIST.minRise));
+    sprite.body.setVelocity(vx, vy);
     this.lastHitAt = this.time.now;
     this.roundHits += 1;
     this.player.playHit(this.time.now, armName, tune);

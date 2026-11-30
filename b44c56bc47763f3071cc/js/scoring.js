@@ -1,4 +1,4 @@
-import { storageKey } from './config.js?v=20261130d';
+import { storageKey } from './config.js?v=20261130e';
 
 function readBest() {
   try {

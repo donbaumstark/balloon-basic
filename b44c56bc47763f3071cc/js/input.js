@@ -1,5 +1,5 @@
-import { getSettings } from './settings.js?v=20261130d';
-import { isTapNearBalloon } from './balloon.js?v=20261130d';
+import { getSettings } from './settings.js?v=20261130e';
+import { isTapNearBalloon } from './balloon.js?v=20261130e';
 
 // Tap near/at a balloon to send the stick figure after it. The hit
 // itself happens when his hand touches the balloon (see player.js).

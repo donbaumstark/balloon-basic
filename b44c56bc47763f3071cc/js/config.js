@@ -104,8 +104,12 @@ export const HITS_TO_SPLIT = 5;
 export const START_CHAIN = ['red'];
 export const NEXT_COLOR = { red: 'yellow', yellow: 'green', green: 'gold' };
 export const SPLIT = {
-  upSpeed: -380, // px/s, both children launch up
-  sideSpeed: 150, // px/s, children pushed apart in opposite directions
+  upSpeed: -380, // px/s, slower child's launch (kept for reference)
+  // 1.1: the two children launch at DIFFERENT speeds (left, right) so they
+  // come down at different times instead of landing together on opposite
+  // walls; one figure can then reach both.
+  upSpeeds: [-360, -560],
+  sideSpeed: 80, // px/s, children pushed apart in opposite directions (was 150)
   offset: 20, // px, children start this far left/right of the parent
   // Split on the way up (Don, 1.1): the 5th hit bounces the balloon up as
   // usual; this many ms later, while it is still rising, it splits at its
@@ -122,8 +126,22 @@ export const NEW_BALLOON = {
   tossY: -150, // px/s upward when it appears
 };
 
+// 1.1 hit assist (so a full red -> 8-gold round is reachable): the hand
+// hits from the inside, which pushes balloons out toward the walls; with
+// several balloons they then land on opposite walls at once. A hit's side
+// push is scaled by sidePushScale and gets centerPull px/s per px from the
+// middle added back toward the center.
+export const HIT_ASSIST = {
+  sidePushScale: 0.7,
+  centerPull: 0.5,
+  // Every hit lifts a balloon at least this high (px), however heavy its
+  // color/Intensity makes it, so it stays in the air long enough
+  // (heavy red at 350 used to rise only ~185 px).
+  minRise: 300,
+};
+
 // Admin point release shown bottom-right on the admin page.
-export const ADMIN_VERSION = '1.1';
+export const ADMIN_VERSION = '1.2';
 
 // Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
 // the ceiling and stays there. Tapping it knocks it loose: it falls like
@@ -132,6 +150,10 @@ export const ADMIN_VERSION = '1.1';
 export const GOLD = {
   liftY: -110, // px/s^2 while floating (helium)
   fallKick: 90, // px/s downward when tapped loose
+  // 1.1: a loose gold drifts down like Mylar, at its own gentle rate (not
+  // the Green speed slider), so 2 loose golds are always catchable.
+  fallGravity: 110, // px/s^2
+  fallMaxY: 230, // px/s top fall speed
   bounce: 0.35, // softer ceiling bounce so it settles
   ceilingY: 72, // golds stop here (below the HUD), not at the screen top
   // Floating golds glide to evenly spaced spots along the ceiling so they
