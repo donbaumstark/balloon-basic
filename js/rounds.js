@@ -1,25 +1,33 @@
-import { WIDTH, balloon as B } from './config.js?v=20261129i';
-import { bus } from './events.js?v=20261129i';
-import { getPreset } from './difficulty.js?v=20261129i';
+import { WIDTH, balloon as B } from './config.js?v=20261130p';
+import { bus } from './events.js?v=20261130p';
 
-// Handles N balloons so later rounds can add more (and, later,
-// obstacles or power-ups) without rewriting the loop. Count and
-// spawn height come from the current difficulty preset.
+// Handles N balloons (including 0) so later rounds, obstacles, or
+// power-ups can hook the same loop. Count comes from getCount() so
+// a miss/reset follows the current Settings value.
 
-export function createRoundManager({ spawn, resetAll, onHud }) {
+export function balloonSlot(index, total) {
+  const pad = B.radius + 8;
+  const n = Math.max(1, total);
+  const x = n === 1 ? WIDTH / 2 : pad + ((WIDTH - pad * 2) * index) / (n - 1);
+  const y = B.spawnY + (index % 3) * 24;
+  return { x, y };
+}
+
+export function createRoundManager({ spawn, resetAll, onHud, getCount, getColor, getSpawn }) {
   let round = 1;
+
+  function spawnOne(index, total) {
+    const { x, y, vy } = getSpawn ? getSpawn(index, total) : balloonSlot(index, total);
+    const payload = { index, round, x, y, vy, color: getColor ? getColor(index) : undefined };
+    bus.emit('spawnBalloon', payload);
+    spawn(payload);
+  }
 
   function start(nextRound = round) {
     round = nextRound;
-    const preset = getPreset();
-    const count = preset.balloons;
+    const count = getCount();
     bus.emit('onRoundStart', { round, count });
-    for (let i = 0; i < count; i += 1) {
-      const x = WIDTH / 2 + (i - (count - 1) / 2) * (B.radius * 2.6);
-      const payload = { index: i, round, x, y: preset.spawnY };
-      bus.emit('spawnBalloon', payload);
-      spawn(payload);
-    }
+    for (let i = 0; i < count; i += 1) spawnOne(i, count);
     onHud?.({ round });
   }
 
