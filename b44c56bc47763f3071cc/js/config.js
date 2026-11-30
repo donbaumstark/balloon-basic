@@ -108,6 +108,7 @@ export const NEXT_COLOR = { red: 'yellow', yellow: 'green', green: 'gold' };
 // many golds are up (a green with one spot left makes one gold); once the
 // 5th gold is up, any greens/yellows still in play float away. Win = this
 // many golds hit 5 times each (5 stones fill the 5 gauntlet slots).
+// 1.4: a round that can no longer make 5 golds restarts (no win).
 export const GOLD_TARGET = 5;
 export const SPLIT = {
   upSpeed: -380, // px/s, slower child's launch (kept for reference)
@@ -147,7 +148,7 @@ export const HIT_ASSIST = {
 };
 
 // Admin point release shown bottom-right on the admin page.
-export const ADMIN_VERSION = '1.3';
+export const ADMIN_VERSION = '1.4';
 
 // Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
 // the ceiling and stays there. Tapping it knocks it loose: it falls like

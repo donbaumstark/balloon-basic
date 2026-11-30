@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130g';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130h';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground until a free arm is within reach. Both arms
@@ -279,7 +279,39 @@ export function createPlayer(scene) {
     }
   }
 
+  // 1.1 urgency, widened in 1.4: a tapped balloon that no arm is going for
+  // and that will land well before an idle arm's current target takes that
+  // arm (the arm whose target lands last). 1.1 only did this when neither
+  // arm was free; a free arm sent elsewhere then left the tapped balloon
+  // to fall while the other arm waited on a balloon still high up.
+  function stealForWaiting() {
+    const waiting = state.pursuit
+      .filter((s) => s && s.active && !armList().some((a) => a.target === s))
+      .map((s) => ({ s, t: timeUntilLost(s) }))
+      .sort((x, y) => x.t - y.t);
+    for (const { s, t } of waiting) {
+      let best = null;
+      let bestT = -Infinity;
+      for (const a of armList()) {
+        if (a.swing !== 0 || !a.target || !a.target.active) continue;
+        const ta = timeUntilLost(a.target);
+        if (ta > t + STEAL_MARGIN_MS && ta > bestT) {
+          best = a;
+          bestT = ta;
+        }
+      }
+      if (!best) break;
+      log('steal', { arm: best.name, from: balloonId(best.target), to: balloonId(s), lostMs: Math.round(t) });
+      best.target = s;
+    }
+  }
+
   function pairFreeArms(now, cooldownMs, balloons, runSpeed) {
+    pairArmsOnce(now, cooldownMs, balloons, runSpeed);
+    if (state.pursuit.some((x) => x && x.active)) stealForWaiting();
+  }
+
+  function pairArmsOnce(now, cooldownMs, balloons, runSpeed) {
     const free = armList().filter((a) => a.swing === 0 && !a.target);
     const taken = new Set(
       armList().filter((a) => a.target && a.target.active).map((a) => a.target),
@@ -294,33 +326,6 @@ export function createPlayer(scene) {
         (a) => a.lastHitAt > 0 && now - a.lastHitAt < Math.max(a.cooldownMs, a.swingMs) + 80,
       );
     if (!hunting) return;
-
-    // 1.1 urgency: with no free arm, a tapped balloon that nobody is going
-    // for and that will land well before an idle arm's current target takes
-    // that arm (the arm whose target lands last). Without this, both arms
-    // stayed locked on balloons that were still high while a tapped one
-    // fell right beside the figure.
-    if (!free.length) {
-      const waiting = state.pursuit
-        .filter((s) => s && s.active && !armList().some((a) => a.target === s))
-        .map((s) => ({ s, t: timeUntilLost(s) }))
-        .sort((x, y) => x.t - y.t);
-      for (const { s, t } of waiting) {
-        let best = null;
-        let bestT = -Infinity;
-        for (const a of armList()) {
-          if (a.swing !== 0 || !a.target || !a.target.active) continue;
-          const ta = timeUntilLost(a.target);
-          if (ta > t + STEAL_MARGIN_MS && ta > bestT) {
-            best = a;
-            bestT = ta;
-          }
-        }
-        if (!best) break;
-        log('steal', { arm: best.name, from: balloonId(best.target), to: balloonId(s), lostMs: Math.round(t) });
-        best.target = s;
-      }
-    }
 
     const candidates = [];
     const add = (sprite) => {

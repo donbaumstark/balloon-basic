@@ -18,14 +18,14 @@ import {
   NEW_BALLOON,
   ADMIN_VERSION,
   HIT_ASSIST,
-} from './config.js?v=20261130g';
-import { bus } from './events.js?v=20261130g';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130g';
-import { createPlayer } from './player.js?v=20261130g';
-import { bindInput } from './input.js?v=20261130g';
-import { createScoring } from './scoring.js?v=20261130g';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130g';
-import { applyArcadeBody } from './physics.js?v=20261130g';
+} from './config.js?v=20261130h';
+import { bus } from './events.js?v=20261130h';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130h';
+import { createPlayer } from './player.js?v=20261130h';
+import { bindInput } from './input.js?v=20261130h';
+import { createScoring } from './scoring.js?v=20261130h';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130h';
+import { applyArcadeBody } from './physics.js?v=20261130h';
 import {
   DEFAULTS,
   SLIDERS,
@@ -40,7 +40,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130g';
+} from './settings.js?v=20261130h';
 import {
   getLevelState,
   onLevelsChange,
@@ -54,7 +54,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130g';
+} from './levels.js?v=20261130h';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -452,9 +452,34 @@ class GameScene extends Phaser.Scene {
 
   checkWin() {
     const g = this.goldStatus();
-    // 1.3: GOLD_TARGET finished golds = win. Kept from 1.0: if balloons were
-    // lost and every remaining one is a finished gold, it is still a win.
-    if (!this.over && (g.done >= GOLD_TARGET || (g.golds > 0 && g.others === 0 && g.done === g.golds))) this.win();
+    if (this.over || this.idle) return;
+    // 1.3: GOLD_TARGET finished golds = win (the only win).
+    if (g.done >= GOLD_TARGET) {
+      this.win();
+      return;
+    }
+    // 1.4 (Don, Nov 30 4:23 PM ET: "Short round should restart, no win"):
+    // once balloons were lost so 5 golds can no longer be made, the round
+    // ends through the normal floor flow (restart with one red, or Tap to
+    // play if untouched / PAUSE_AFTER_EVERY_ROUND). No win screen.
+    if (this.goldReach() < GOLD_TARGET) {
+      this.endRound(null);
+      if (!this.idle) this.showBanner('Short round', 1400);
+    }
+  }
+
+  // Most golds this round can still end up with: golds up now plus what
+  // the rest can split into (green 2, yellow 4, red 8), capped at the target.
+  goldReach() {
+    let n = 0;
+    for (const sp of this.balloons) {
+      if (!sp.active) continue;
+      let c = sp.getData('color') || 'green';
+      let k = 1;
+      while (NEXT_COLOR[c]) { c = NEXT_COLOR[c]; k *= 2; }
+      n += c === 'gold' ? k : 0;
+    }
+    return Math.min(GOLD_TARGET, n);
   }
 
   hitBalloon(sprite, offset, armName) {
@@ -553,9 +578,7 @@ class GameScene extends Phaser.Scene {
       stroke: '#0f1210',
       strokeThickness: 6,
     }).setOrigin(0.5).setDepth(33).setAlpha(0);
-    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, stones.length >= slots.length
-      ? 'Every gold hit 5 times.\nThe gauntlet is complete.'
-      : `${stones.length} of ${slots.length} stones.`, {
+    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, 'Every gold hit 5 times.\nThe gauntlet is complete.', {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       fontSize: '18px',
       color: '#eceae4',
