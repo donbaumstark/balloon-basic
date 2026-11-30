@@ -80,11 +80,20 @@ export const settingsStorageKey = 'balloon-bounce-settings';
 export const MAX_BALLOONS = 10;
 
 // ---- Chain mode (admin build, Nov 30 2026; Don's overnight plan) ----
-// ASSUMPTION flagged to Don, not a rule: a balloon touching the floor
-// restarts the round (the win needs every balloon). Set this to false
-// to remove only the balloon that touched the floor instead; the round
-// then restarts only when no balloons are left.
-export const FLOOR_RESTARTS_ROUND = true;
+// Floor rule (Don, Nov 30 11:17 AM ET): a balloon touching the floor
+// removes only that balloon; the round ends only when ALL balloons have
+// hit the floor. true = old behavior (any floor touch restarts the round).
+export const FLOOR_RESTARTS_ROUND = false;
+
+// Anti-loop (Don, Nov 30 11:17 AM ET): when a round ends with zero hits
+// (the new balloon just dropped to the floor untouched), do not start
+// another round; pause on a "Tap to play" screen until a tap.
+export const PAUSE_AFTER_UNTOUCHED_ROUND = true;
+// true = pause on "Tap to play" after EVERY round end, even rounds with
+// hits. false = a round that had hits restarts right away (one yellow);
+// if nobody plays it, that next round ends untouched and pauses, so the
+// game never loops unattended.
+export const PAUSE_AFTER_EVERY_ROUND = false;
 
 // Each balloon's 5th hit removes it and launches two of the next color
 // upward from that spot, pushed apart. Gold is the top of the chain:

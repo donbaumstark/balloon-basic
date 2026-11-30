@@ -7,19 +7,21 @@ import {
   balloon as B,
   debugEnabled,
   FLOOR_RESTARTS_ROUND,
+  PAUSE_AFTER_UNTOUCHED_ROUND,
+  PAUSE_AFTER_EVERY_ROUND,
   HITS_TO_SPLIT,
   START_CHAIN,
   NEXT_COLOR,
   SPLIT,
   GOLD,
-} from './config.js?v=20261130b';
-import { bus } from './events.js?v=20261130b';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130b';
-import { createPlayer } from './player.js?v=20261130b';
-import { bindInput } from './input.js?v=20261130b';
-import { createScoring } from './scoring.js?v=20261130b';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130b';
-import { applyArcadeBody } from './physics.js?v=20261130b';
+} from './config.js?v=20261130c';
+import { bus } from './events.js?v=20261130c';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130c';
+import { createPlayer } from './player.js?v=20261130c';
+import { bindInput } from './input.js?v=20261130c';
+import { createScoring } from './scoring.js?v=20261130c';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130c';
+import { applyArcadeBody } from './physics.js?v=20261130c';
 import {
   DEFAULTS,
   SLIDERS,
@@ -34,7 +36,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130b';
+} from './settings.js?v=20261130c';
 import {
   getLevelState,
   onLevelsChange,
@@ -48,7 +50,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130b';
+} from './levels.js?v=20261130c';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -248,11 +250,16 @@ class GameScene extends Phaser.Scene {
       balloons: this.balloons,
       canTap: (sprite) => !sprite.getData('done'),
       onTap: (sprite) => this.onBalloonTap(sprite),
-      isPaused: () => this.over,
+      isPaused: () => this.over || this.idle,
       onPausedTap: () => {
-        if (this.winReady) this.restartAfterWin();
+        if (this.idle) this.resumeFromTap();
+        else if (this.winReady) this.restartAfterWin();
       },
     });
+    this.idle = false;
+    this.idleArt = [];
+    this.roundHits = 0;
+    bus.onRoundStart(() => { this.roundHits = 0; });
     this.events.on('postupdate', () => this.syncHitLabels());
     this.sys.events.on('prerender', () => this.syncHitLabels());
     this.lastHitAt = -Infinity;
@@ -388,6 +395,7 @@ class GameScene extends Phaser.Scene {
     }
     sprite.body.setVelocity(offset * tune.sideMax, tune.speedY);
     this.lastHitAt = this.time.now;
+    this.roundHits += 1;
     this.player.playHit(this.time.now, armName, tune);
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
@@ -824,7 +832,7 @@ class GameScene extends Phaser.Scene {
       this.banner.setAlpha(0);
       this.bannerUntil = 0;
     }
-    if (this.over) return;
+    if (this.over || this.idle) return;
     const tune = getPlayTuning();
     const live = this.balloons.filter((s) => s.active);
     const chase = live.filter((s) => !s.getData('done'));
@@ -845,12 +853,71 @@ class GameScene extends Phaser.Scene {
     const fallen = after.filter((sprite) => balloonHitsFloor(sprite, P.groundY));
     if (!fallen.length) return;
     if (FLOOR_RESTARTS_ROUND) {
-      this.missRound(fallen[0]);
+      this.endRound(fallen[0]);
       return;
     }
     for (const sprite of fallen) this.removeBalloon(sprite);
-    if (!this.balloons.some((s) => s.active)) this.missRound(fallen[0]);
-    else this.checkWin();
+    if (!this.balloons.some((s) => s.active)) this.endRound(fallen[0]);
+    else {
+      this.showBanner(`${this.balloons.filter((s) => s.active).length} left`, 700);
+      this.checkWin();
+    }
+    this.refreshHud();
+  }
+
+  // Every balloon is on the floor. Untouched round (or every round, if
+  // PAUSE_AFTER_EVERY_ROUND) -> pause on Tap to play; else restart now.
+  endRound(sprite) {
+    const untouched = this.roundHits === 0;
+    if (PAUSE_AFTER_EVERY_ROUND || (PAUSE_AFTER_UNTOUCHED_ROUND && untouched)) {
+      this.pauseForTap(untouched);
+      return;
+    }
+    this.missRound(sprite);
+  }
+
+  pauseForTap(untouched) {
+    this.player.cancel();
+    this.scoring.resetRound();
+    this.levelHits = 0;
+    bus.emit('onRoundEnd', { round: this.rounds.getRound(), reason: untouched ? 'untouched' : 'miss' });
+    this.resetBalloons();
+    this.idle = true;
+    this.banner.setAlpha(0);
+    this.bannerUntil = 0;
+    const dim = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x000000, 0.5).setDepth(30);
+    const title = this.add.text(WIDTH / 2, HEIGHT * 0.36, 'Tap to play', {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+      fontSize: '40px',
+      fontStyle: 'bold',
+      color: '#eceae4',
+      stroke: '#0f1210',
+      strokeThickness: 6,
+    }).setOrigin(0.5).setDepth(31);
+    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.36 + 44,
+      untouched ? 'The balloon hit the floor.' : 'All balloons hit the floor.', {
+        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+        fontSize: '18px',
+        color: '#9a9890',
+        align: 'center',
+      }).setOrigin(0.5, 0).setDepth(31);
+    this.idleArt.push(dim, title, sub);
+    this.tweens.add({ targets: title, scale: 1.06, duration: 700, yoyo: true, repeat: -1 });
+    this.refreshHud();
+  }
+
+  resumeFromTap() {
+    for (const obj of this.idleArt) {
+      this.tweens.killTweensOf(obj);
+      obj.destroy();
+    }
+    this.idleArt.length = 0;
+    this.idle = false;
+    this.player.cancel();
+    this.lastHitAt = -Infinity;
+    this.resetBalloons();
+    this.rounds.start(this.rounds.getRound());
+    this.showBanner(`Round ${this.rounds.getRound()}`, 1200);
     this.refreshHud();
   }
 
@@ -914,6 +981,8 @@ class GameScene extends Phaser.Scene {
         winReady: !!this.winReady,
         gold: this.goldStatus(),
         floorRestartsRound: FLOOR_RESTARTS_ROUND,
+        idle: !!this.idle,
+        roundHits: this.roundHits,
       }),
       fps: () => this.game.loop.actualFps,
       settings: () => getSettings(),

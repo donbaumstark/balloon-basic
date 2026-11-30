@@ -11,7 +11,7 @@ import {
   balloonCountKey,
   settingsStorageKey,
   EASY_RUN_SPEED,
-} from './config.js?v=20261130b';
+} from './config.js?v=20261130c';
 
 // One-time bump (Nov 30 2026): a stored Run speed still at the old 450
 // default moves to EASY_RUN_SPEED. A speed you set yourself is kept.
