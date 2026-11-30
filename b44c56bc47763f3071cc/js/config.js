@@ -111,6 +111,18 @@ export const NEXT_COLOR = { red: 'yellow', yellow: 'green', green: 'gold' };
 // many golds hit 5 times each (5 stones fill the 5 gauntlet slots).
 // 1.4: a round that can no longer make 5 golds restarts (no win).
 export const GOLD_TARGET = 5;
+
+// 1.6 nested balloons (Don, Nov 30 6:14/6:20 PM ET): each color is smaller
+// than the one it pops out of, red > yellow > green > helium core (gold).
+// Radius in px (was 36 for every color). A pop bursts the outer skin and
+// the smaller balloons inside launch from that spot (the 1.1 split).
+export const BALLOON_SIZE = { red: 46, yellow: 39, green: 32, gold: 20 };
+
+// 1.6 tap-to-track (Don, Nov 30 6:20 PM ET): the figure goes only for the
+// balloon you tapped, one balloon per tap; whichever arm is better takes
+// the swing, never two balloons at once; after the hit it stops until the
+// next tap. false = the 1.2-1.5 two-balloon chase.
+export const TAP_TO_TRACK = true;
 export const SPLIT = {
   upSpeed: -380, // px/s, slower child's launch (kept for reference)
   // 1.1: the two children launch at DIFFERENT speeds (left, right) so they
@@ -149,7 +161,7 @@ export const HIT_ASSIST = {
 };
 
 // Admin point release shown bottom-right on the admin page.
-export const ADMIN_VERSION = '1.5';
+export const ADMIN_VERSION = '1.6';
 
 // Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
 // the ceiling and stays there. Tapping it knocks it loose: it falls like

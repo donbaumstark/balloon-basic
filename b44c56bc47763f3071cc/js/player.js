@@ -1,4 +1,5 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130i';
+import { COLORS, WIDTH, balloon as B, player as P, TAP_TO_TRACK } from './config.js?v=20261130j';
+import { radiusOf } from './balloon.js?v=20261130j';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground until a free arm is within reach. Both arms
@@ -111,7 +112,7 @@ export function createPlayer(scene) {
     const hx = p.x + arm.side * Math.cos(theta) * P.armLength;
     const hy = p.y + Math.sin(theta) * P.armLength;
     const dist = Math.hypot(sprite.x - hx, sprite.y - hy);
-    const limit = B.radius + P.handRadius * P.handHitScale + P.reachLead;
+    const limit = radiusOf(sprite) + P.handRadius * P.handHitScale + P.reachLead;
     return dist <= limit;
   }
 
@@ -121,13 +122,13 @@ export function createPlayer(scene) {
     const theta = aimAngle(arm, sprite);
     const hx = p.x + arm.side * Math.cos(theta) * P.armLength;
     const hy = p.y + Math.sin(theta) * P.armLength;
-    const r = B.radius + P.handRadius * P.handHitScale;
+    const r = radiusOf(sprite) + P.handRadius * P.handHitScale;
     return Math.hypot(sprite.x - hx, sprite.y - hy) <= r;
   }
 
   function touching(arm, sprite) {
     const h = handOf(arm);
-    const r = B.radius + P.handRadius * P.handHitScale;
+    const r = radiusOf(sprite) + P.handRadius * P.handHitScale;
     const dx = sprite.x - h.x;
     const dy = sprite.y - h.y;
     return dx * dx + dy * dy <= r * r;
@@ -177,7 +178,7 @@ export function createPlayer(scene) {
   }
 
   function timeUntilLost(sprite) {
-    const lostY = Math.min(pivot().y, P.groundY - B.radius);
+    const lostY = Math.min(pivot().y, P.groundY - radiusOf(sprite));
     const y = sprite.y;
     const vy = sprite.body ? sprite.body.velocity.y : 0;
     const gy = sprite.body ? sprite.body.gravity.y : 0;
@@ -308,7 +309,7 @@ export function createPlayer(scene) {
 
   function pairFreeArms(now, cooldownMs, balloons, runSpeed) {
     pairArmsOnce(now, cooldownMs, balloons, runSpeed);
-    if (state.pursuit.some((x) => x && x.active)) stealForWaiting();
+    if (!TAP_TO_TRACK && state.pursuit.some((x) => x && x.active)) stealForWaiting();
   }
 
   function pairArmsOnce(now, cooldownMs, balloons, runSpeed) {
@@ -326,6 +327,23 @@ export function createPlayer(scene) {
         (a) => a.lastHitAt > 0 && now - a.lastHitAt < Math.max(a.cooldownMs, a.swingMs) + 80,
       );
     if (!hunting) return;
+
+    if (TAP_TO_TRACK) {
+      // 1.6: one balloon (the tapped one), one arm on it at a time. The
+      // better-placed free arm takes it (the other arm if it just hit).
+      const sp = state.pursuit.find((s) => s && s.active);
+      if (!sp || armList().some((a) => a.target === sp)) return;
+      if (!free.length) return;
+      const alt = state.lastHitArm === 'left' ? state.arms.right
+        : state.lastHitArm === 'right' ? state.arms.left : null;
+      if (alt && free.includes(alt) && armCanMakeHit(alt, sp, now, cooldownMs, runSpeed)
+          && !free.some((a) => armPreference(a, sp) < armPreference(alt, sp))) {
+        assignArm(alt, sp, 'alternate', [sp]);
+        return;
+      }
+      pairByClosest(free, [sp]);
+      return;
+    }
 
     const candidates = [];
     const add = (sprite) => {
@@ -427,7 +445,13 @@ export function createPlayer(scene) {
     // be paired to the free arm in the same swing).
     runTo(sprite) {
       if (!sprite || !sprite.active) return;
-      if (!state.pursuit.includes(sprite)) state.pursuit.push(sprite);
+      if (TAP_TO_TRACK) {
+        // 1.6: track only this balloon. Arms let go of any other balloon.
+        state.pursuit = [sprite];
+        for (const arm of armList()) {
+          if (arm.target && arm.target !== sprite) arm.target = null;
+        }
+      } else if (!state.pursuit.includes(sprite)) state.pursuit.push(sprite);
       log('runTo', { balloon: balloonId(sprite) });
     },
     cancel() {
@@ -624,7 +648,7 @@ export function createPlayer(scene) {
           }
           if (sprite && touching(arm, sprite)) {
             const h = handOf(arm);
-            const r = B.radius + P.handRadius * P.handHitScale;
+            const r = radiusOf(sprite) + P.handRadius * P.handHitScale;
             const offset = Math.max(-1, Math.min(1, (sprite.x - h.x) / r));
             contacts.push({ sprite, offset, arm: arm.name });
             arm.lastContact = {

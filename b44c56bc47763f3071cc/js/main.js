@@ -18,14 +18,24 @@ import {
   NEW_BALLOON,
   ADMIN_VERSION,
   HIT_ASSIST,
-} from './config.js?v=20261130i';
-import { bus } from './events.js?v=20261130i';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130i';
-import { createPlayer } from './player.js?v=20261130i';
-import { bindInput } from './input.js?v=20261130i';
-import { createScoring } from './scoring.js?v=20261130i';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130i';
-import { applyArcadeBody } from './physics.js?v=20261130i';
+} from './config.js?v=20261130j';
+import { bus } from './events.js?v=20261130j';
+import {
+  createBalloon,
+  resetBalloon,
+  balloonHitsFloor,
+  applyBalloonColor,
+  radiusOf,
+  radiusFor,
+  drawGem,
+  STONE_COLORS,
+  BALLOON_PALETTE,
+} from './balloon.js?v=20261130j';
+import { createPlayer } from './player.js?v=20261130j';
+import { bindInput } from './input.js?v=20261130j';
+import { createScoring } from './scoring.js?v=20261130j';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130j';
+import { applyArcadeBody } from './physics.js?v=20261130j';
 import {
   DEFAULTS,
   SLIDERS,
@@ -40,7 +50,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130i';
+} from './settings.js?v=20261130j';
 import {
   getLevelState,
   onLevelsChange,
@@ -54,7 +64,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130i';
+} from './levels.js?v=20261130j';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -64,7 +74,7 @@ function ensureHitLabel(scene, sprite) {
   let label = sprite.getData('label');
   if (!label || !label.scene) {
     label = scene.add
-      .text(sprite.x, sprite.y - B.radius - LABEL_GAP, '0/5', {
+      .text(sprite.x, sprite.y - radiusOf(sprite) - LABEL_GAP, '0/5', {
         fontFamily: 'ui-sans-serif, system-ui, sans-serif',
         fontSize: '18px',
         fontStyle: 'bold',
@@ -98,15 +108,16 @@ function syncHitLabel(sprite) {
   label.setVisible(true);
   label.setText(done ? `${hits}/${HITS_TO_SPLIT} ★` : `${hits}/${HITS_TO_SPLIT}`);
   label.setColor(done ? '#ffd86b' : '#eceae4');
-  // Golds (up to 8, two rows at the ceiling): counter sits ON the balloon
-  // so it never overlaps a neighbor. Others: above the balloon.
-  const top = sprite.y - B.radius - LABEL_GAP;
+  // Golds (helium cores at the ceiling, 1.6): counter sits just under the
+  // core so the stone inside stays visible. Others: above the balloon.
+  const r = radiusOf(sprite);
+  const top = sprite.y - r - LABEL_GAP;
   if (sprite.getData('color') === 'gold') {
-    label.setOrigin(0.5, 0.5);
-    label.setPosition(sprite.x, sprite.y + 4);
+    label.setOrigin(0.5, 0);
+    label.setPosition(sprite.x, sprite.y + r + 4);
   } else if (top - 22 < 0) {
     label.setOrigin(0.5, 0);
-    label.setPosition(sprite.x, sprite.y + B.radius + LABEL_GAP + 8);
+    label.setPosition(sprite.x, sprite.y + r + LABEL_GAP + 8);
   } else {
     label.setOrigin(0.5, 1);
     label.setPosition(sprite.x, top);
@@ -116,86 +127,46 @@ function syncHitLabel(sprite) {
 }
 
 // ---- Win art: drawn in code, no outside assets ----
-// Five stone colors (purple, blue, red, orange, green); 1.3.
-const STONE_COLORS = [0x9b4dff, 0x2f7bff, 0xff3b3b, 0xff8c1a, 0x2fd16a]; // 1.3: 5 stones
-
-function drawGem(g, x, y, r, color) {
-  const pts = [];
-  for (let i = 0; i < 6; i += 1) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 3;
-    pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 1.15 });
-  }
-  g.fillStyle(0x000000, 0.35);
-  g.fillCircle(x + 1.5, y + 2, r * 1.05);
-  g.fillStyle(color, 1);
-  g.fillPoints(pts, true);
-  // top facets lighter
-  g.fillStyle(0xffffff, 0.28);
-  g.fillTriangle(pts[0].x, pts[0].y, pts[1].x, pts[1].y, x, y);
-  g.fillTriangle(pts[5].x, pts[5].y, pts[0].x, pts[0].y, x, y);
-  g.fillStyle(0x000000, 0.22);
-  g.fillTriangle(pts[2].x, pts[2].y, pts[3].x, pts[3].y, x, y);
-  g.fillTriangle(pts[3].x, pts[3].y, pts[4].x, pts[4].y, x, y);
-  g.lineStyle(1.5, 0xffffff, 0.6);
-  g.strokePoints(pts, true);
-  g.fillStyle(0xffffff, 0.9);
-  g.fillCircle(x - r * 0.35, y - r * 0.45, Math.max(1.5, r * 0.18));
-}
-
-// Simple gold glove (fingers up) with five gem slots (1.3). Returns slot
-// positions relative to the container.
-function drawGauntlet(g) {
-  const gold = 0xd4a72c;
-  const dark = 0x6e500c;
-  const lite = 0xf3d36b;
-  g.lineStyle(3, dark, 1);
-  // cuff
-  g.fillStyle(0xb88a1e, 1);
-  g.fillRoundedRect(-62, 70, 124, 70, 10);
-  g.strokeRoundedRect(-62, 70, 124, 70, 10);
-  g.fillStyle(lite, 0.5);
-  g.fillRect(-56, 84, 112, 6);
-  g.fillRect(-56, 118, 112, 6);
-  // palm
-  g.fillStyle(gold, 1);
-  g.fillRoundedRect(-66, -40, 132, 116, 22);
-  g.strokeRoundedRect(-66, -40, 132, 116, 22);
-  // fingers
+// 1.6: open palm, white outline, no glove (Don's pick, Nov 30 ET:
+// design/infinity-stone-option1-open-palm.jpg). Five sockets in an arc
+// across the palm, one per stone. Returns socket positions relative to
+// the container.
+function drawPalm(g) {
+  const line = (w, a) => g.lineStyle(w, 0xffffff, a);
+  const palmPts = [
+    { x: -62, y: -36 }, { x: 64, y: -36 }, { x: 70, y: 40 }, { x: 52, y: 92 },
+    { x: -44, y: 92 }, { x: -64, y: 50 },
+  ];
   const fingers = [
-    { x: -60, h: 74 },
-    { x: -29, h: 92 },
-    { x: 3, h: 96 },
-    { x: 35, h: 84 },
+    { x: -62, w: 28, h: 78 },
+    { x: -30, w: 28, h: 98 },
+    { x: 2, w: 28, h: 100 },
+    { x: 34, w: 26, h: 84 },
   ];
-  for (const f of fingers) {
-    g.fillStyle(gold, 1);
-    g.fillRoundedRect(f.x, -40 - f.h, 26, f.h + 20, 12);
-    g.strokeRoundedRect(f.x, -40 - f.h, 26, f.h + 20, 12);
-    g.lineStyle(2, dark, 0.8);
-    g.lineBetween(f.x + 4, -40 - f.h * 0.45, f.x + 22, -40 - f.h * 0.45);
-    g.lineStyle(3, dark, 1);
-    g.fillStyle(lite, 0.55);
-    g.fillRoundedRect(f.x + 4, -40 - f.h + 6, 6, f.h - 10, 3);
-  }
-  // thumb (angled out to the left)
   const thumb = [
-    { x: -66, y: 30 }, { x: -104, y: -14 }, { x: -110, y: -40 },
-    { x: -92, y: -48 }, { x: -70, y: -16 }, { x: -60, y: -6 },
+    { x: -64, y: 50 }, { x: -104, y: 6 }, { x: -118, y: -26 }, { x: -100, y: -38 },
+    { x: -80, y: -14 }, { x: -62, y: 4 },
   ];
-  g.fillStyle(gold, 1);
-  g.fillPoints(thumb, true);
-  g.strokePoints(thumb, true);
-  // palm shine
-  g.fillStyle(lite, 0.45);
-  g.fillRoundedRect(-54, -30, 18, 90, 8);
-  // slots: 4 knuckles + thumb = 5 (1.3: back-of-hand slot dropped)
-  const slots = [
-    { x: -94, y: -30 },
-    { x: -47, y: -50 }, { x: -16, y: -54 }, { x: 16, y: -54 }, { x: 48, y: -50 },
-  ];
+  for (const [w, a] of [[12, 0.12], [4, 0.95]]) {
+    line(w, a);
+    g.fillStyle(0xffffff, a === 0.95 ? 0.05 : 0);
+    g.fillPoints(palmPts, true);
+    g.strokePoints(palmPts, true);
+    for (const f of fingers) g.strokeRoundedRect(f.x, -36 - f.h, f.w, f.h + 8, 13);
+    g.strokePoints(thumb, true);
+    // wrist
+    g.lineBetween(-44, 92, -40, 132);
+    g.lineBetween(52, 92, 48, 132);
+  }
+  const slots = [-56, -28, 0, 28, 56].map((x) => ({
+    x,
+    y: 4 + Math.round(((x / 56) ** 2) * 16),
+  }));
   for (const sl of slots) {
-    g.fillStyle(dark, 1);
-    g.fillCircle(sl.x, sl.y, 11);
+    g.fillStyle(0x000000, 0.45);
+    g.fillCircle(sl.x, sl.y, 12);
+    g.lineStyle(2, 0xffffff, 0.8);
+    g.strokeCircle(sl.x, sl.y, 12);
   }
   return slots;
 }
@@ -337,7 +308,18 @@ class GameScene extends Phaser.Scene {
     sprite.setData('splitting', false);
     sprite.setData('goldState', c === 'gold' ? 'float' : null);
     sprite.setAlpha(1).setScale(1);
-    applyBalloonColor(sprite, c);
+    // 1.6: each helium core carries its own stone (lowest free of 0-4).
+    let stone = null;
+    if (c === 'gold') {
+      const used = new Set(
+        this.balloons
+          .filter((sp) => sp !== sprite && sp.active && sp.getData('color') === 'gold')
+          .map((sp) => sp.getData('stone')),
+      );
+      stone = 0;
+      while (used.has(stone)) stone += 1;
+    }
+    applyBalloonColor(sprite, c, stone);
     if (!this.balloons.includes(sprite)) this.balloons.push(sprite);
     applyArcadeBody(sprite);
     if (vy != null && sprite.body) sprite.body.setVelocityY(vy);
@@ -392,6 +374,35 @@ class GameScene extends Phaser.Scene {
 
   // 5th hit: remove the parent and launch two of the next color up from
   // the same spot, pushed apart in opposite directions.
+  // 1.6: the outer skin bursts: shreds of the parent color fly out and a
+  // ring fades, then the smaller balloons inside launch from that spot.
+  popSkin(x, y, color, r) {
+    const pal = BALLOON_PALETTE[color] || BALLOON_PALETTE.green;
+    const ring = this.add.circle(x, y, r, pal.fill, 0).setStrokeStyle(4, pal.fill, 0.9).setDepth(6);
+    this.tweens.add({
+      targets: ring, scale: 1.6, alpha: 0, duration: 260, ease: 'Cubic.Out',
+      onComplete: () => ring.destroy(),
+    });
+    const n = 9;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      const shred = this.add
+        .triangle(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8, 0, 0, 10, 3, 3, 11, pal.fill)
+        .setDepth(6)
+        .setRotation(a);
+      this.tweens.add({
+        targets: shred,
+        x: x + Math.cos(a) * (r + 40),
+        y: y + Math.sin(a) * (r + 40) + 18,
+        rotation: a + 3,
+        alpha: 0,
+        duration: 380,
+        ease: 'Cubic.Out',
+        onComplete: () => shred.destroy(),
+      });
+    }
+  }
+
   splitBalloon(sprite) {
     const color = sprite.getData('color');
     const next = NEXT_COLOR[color];
@@ -407,12 +418,14 @@ class GameScene extends Phaser.Scene {
       sprite.setData('splitting', false);
       return [];
     }
+    this.popSkin(x, y, color, radiusOf(sprite));
     this.removeBalloon(sprite);
     const kids = [];
     // Which child gets the faster launch alternates each split.
     this.splitFlip = !this.splitFlip;
     for (const dir of room >= 2 ? [-1, 1] : [0]) {
-      const cx = Math.max(B.radius, Math.min(WIDTH - B.radius, x + dir * SPLIT.offset));
+      const cr = radiusFor(next);
+      const cx = Math.max(cr, Math.min(WIDTH - cr, x + dir * SPLIT.offset));
       const payload = { index: this.nextIndex(), round: this.rounds.getRound(), x: cx, y, color: next };
       bus.emit('spawnBalloon', payload);
       const kid = this.spawnBalloon(payload);
@@ -508,7 +521,7 @@ class GameScene extends Phaser.Scene {
     bus.emit('onHit', { offset, hits: this.scoring.hits(), round: this.rounds.getRound() });
   }
 
-  // ---- Win: golds become stones, the gauntlet appears ----
+  // ---- Win: each core's stone flies to the open palm (1.6) ----
   win() {
     this.over = true;
     this.winReady = false;
@@ -522,21 +535,30 @@ class GameScene extends Phaser.Scene {
     art.push(dim);
     this.tweens.add({ targets: dim, fillAlpha: 0.55, duration: 600 });
 
-    const glove = this.add.container(WIDTH / 2, HEIGHT * 0.5).setDepth(31).setAlpha(0).setScale(0.6);
+    const glove = this.add.container(WIDTH / 2, HEIGHT * 0.52).setDepth(31).setAlpha(0).setScale(0.6);
     const gg = this.add.graphics();
-    const slots = drawGauntlet(gg);
+    const slots = drawPalm(gg);
     glove.add(gg);
     art.push(glove);
 
     const stones = [];
-    // 1.3: one stone per finished gold, one gauntlet slot each (5 slots).
+    const stoneSlot = [];
+    // 1.6: each core's own stone flies out of it to its socket on the palm.
+    const usedSlots = new Set();
     golds.slice(0, slots.length).forEach((sp, i) => {
-      const c = this.add.container(sp.x, sp.y).setDepth(32).setScale(0.2);
+      let st = Number(sp.getData('stone'));
+      if (!Number.isInteger(st) || st < 0 || st >= slots.length || usedSlots.has(st)) {
+        st = 0;
+        while (usedSlots.has(st)) st += 1;
+      }
+      usedSlots.add(st);
+      const c = this.add.container(sp.x, sp.y).setDepth(32).setScale(0.45);
       const g = this.add.graphics();
-      drawGem(g, 0, 0, 16, STONE_COLORS[i % STONE_COLORS.length]);
+      drawGem(g, 0, 0, 16, STONE_COLORS[st % STONE_COLORS.length]);
       c.add(g);
       art.push(c);
       stones.push(c);
+      stoneSlot.push(st);
     });
     for (const sp of golds) {
       hideHitLabel(sp);
@@ -546,7 +568,7 @@ class GameScene extends Phaser.Scene {
     this.time.delayedCall(700, () => {
       this.tweens.add({ targets: glove, alpha: 1, scale: 1, duration: 600, ease: 'Back.Out' });
       stones.forEach((c, i) => {
-        const sl = slots[i];
+        const sl = slots[stoneSlot[i]];
         this.tweens.add({
           targets: c,
           x: glove.x + sl.x,
@@ -566,7 +588,7 @@ class GameScene extends Phaser.Scene {
       stroke: '#0f1210',
       strokeThickness: 6,
     }).setOrigin(0.5).setDepth(33).setAlpha(0);
-    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, 'Every gold hit 5 times.\nThe gauntlet is complete.', {
+    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, 'Every gold hit 5 times.\nAll five stones are in the palm.', {
       fontFamily: 'ui-sans-serif, system-ui, sans-serif',
       fontSize: '18px',
       color: '#eceae4',
@@ -899,10 +921,11 @@ class GameScene extends Phaser.Scene {
       .filter((sp) => sp.active && sp.getData('color') === 'gold' && sp.getData('goldState') !== 'fall')
       .sort((a, b) => a.x - b.x);
     if (!golds.length) return;
-    const pad = B.radius + 6;
+    const gr = radiusFor('gold');
+    const pad = gr + 6;
     const n = golds.length;
     const zigzag = n > 4;
-    const restY = GOLD.ceilingY + B.radius;
+    const restY = GOLD.ceilingY + gr;
     golds.forEach((sp, i) => {
       // i-th from the left goes to the i-th evenly spaced spot (keeps order,
       // so golds never swap targets or stack). 5-8 golds: odd spots sit one
@@ -917,7 +940,7 @@ class GameScene extends Phaser.Scene {
         return;
       }
       // Settle under the ceiling instead of bobbing.
-      if (sp.y < GOLD.ceilingY + B.radius + 60 && sp.body.velocity.y > 0) sp.body.velocity.y *= 0.85;
+      if (sp.y < GOLD.ceilingY + gr + 60 && sp.body.velocity.y > 0) sp.body.velocity.y *= 0.85;
     });
   }
 
@@ -1071,6 +1094,9 @@ class GameScene extends Phaser.Scene {
           hits: Number(s.getData('hits')) || 0,
           done: !!s.getData('done'),
           goldState: s.getData('goldState') || null,
+          r: radiusOf(s),
+          stone: s.getData('stone'),
+          bodyR: s.body.halfWidth,
           label: (() => {
             const l = s.getData('label');
             return l && l.scene ? { text: l.text, visible: l.visible, x: l.x, y: l.y } : null;

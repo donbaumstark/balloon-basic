@@ -1,12 +1,12 @@
-import { WIDTH, balloon as B } from './config.js?v=20261130i';
-import { bus } from './events.js?v=20261130i';
+import { WIDTH, balloon as B, BALLOON_SIZE } from './config.js?v=20261130j';
+import { bus } from './events.js?v=20261130j';
 
 // Handles N balloons (including 0) so later rounds, obstacles, or
 // power-ups can hook the same loop. Count comes from getCount() so
 // a miss/reset follows the current Settings value.
 
 export function balloonSlot(index, total) {
-  const pad = B.radius + 8;
+  const pad = Math.max(B.radius, BALLOON_SIZE.red) + 8; // 1.6: red is the biggest skin
   const n = Math.max(1, total);
   const x = n === 1 ? WIDTH / 2 : pad + ((WIDTH - pad * 2) * index) / (n - 1);
   const y = B.spawnY + (index % 3) * 24;
