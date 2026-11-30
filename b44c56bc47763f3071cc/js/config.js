@@ -99,13 +99,31 @@ export const PAUSE_AFTER_EVERY_ROUND = false;
 // upward from that spot, pushed apart. Gold is the top of the chain:
 // a gold's 5th hit marks it done (no split). Win = every gold done.
 export const HITS_TO_SPLIT = 5;
-export const START_CHAIN = ['yellow'];
+// Chain (Don, Nov 30 11:31 AM ET): red -> yellow -> green -> gold.
+// A round starts with ONE red; up to 2 yellows, 4 greens, 8 golds.
+export const START_CHAIN = ['red'];
 export const NEXT_COLOR = { red: 'yellow', yellow: 'green', green: 'gold' };
 export const SPLIT = {
   upSpeed: -380, // px/s, both children launch up
   sideSpeed: 150, // px/s, children pushed apart in opposite directions
   offset: 20, // px, children start this far left/right of the parent
+  // Split on the way up (Don, 1.1): the 5th hit bounces the balloon up as
+  // usual; this many ms later, while it is still rising, it splits at its
+  // current position. It can't be hit or tapped in between.
+  delayMs: 350,
 };
+
+// New-round balloon (1.1): no fixed spawn point. It appears at a random x
+// across the play width (at least NEW_BALLOON.minMove px from the last
+// one) at spawnY height, with a small upward toss so it pops in, then falls.
+export const NEW_BALLOON = {
+  pad: 70, // px kept clear of each wall
+  minMove: 90, // px, next round's x differs from the last by at least this
+  tossY: -150, // px/s upward when it appears
+};
+
+// Admin point release shown bottom-right on the admin page.
+export const ADMIN_VERSION = '1.1';
 
 // Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
 // the ceiling and stays there. Tapping it knocks it loose: it falls like
@@ -119,6 +137,9 @@ export const GOLD = {
   // Floating golds glide to evenly spaced spots along the ceiling so they
   // never stack; steer speed is px/s per px of distance (capped).
   steer: 2.5,
+  // Up to 4 golds sit in one row; 5-8 sit in a zigzag of two rows (odd
+  // spots this far lower), so 8 golds never overlap.
+  rowGap: 80,
   steerMax: 140,
 };
 

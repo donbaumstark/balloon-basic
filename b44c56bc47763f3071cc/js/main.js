@@ -14,14 +14,16 @@ import {
   NEXT_COLOR,
   SPLIT,
   GOLD,
-} from './config.js?v=20261130c';
-import { bus } from './events.js?v=20261130c';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130c';
-import { createPlayer } from './player.js?v=20261130c';
-import { bindInput } from './input.js?v=20261130c';
-import { createScoring } from './scoring.js?v=20261130c';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130c';
-import { applyArcadeBody } from './physics.js?v=20261130c';
+  NEW_BALLOON,
+  ADMIN_VERSION,
+} from './config.js?v=20261130d';
+import { bus } from './events.js?v=20261130d';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130d';
+import { createPlayer } from './player.js?v=20261130d';
+import { bindInput } from './input.js?v=20261130d';
+import { createScoring } from './scoring.js?v=20261130d';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130d';
+import { applyArcadeBody } from './physics.js?v=20261130d';
 import {
   DEFAULTS,
   SLIDERS,
@@ -36,7 +38,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130c';
+} from './settings.js?v=20261130d';
 import {
   getLevelState,
   onLevelsChange,
@@ -50,7 +52,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130c';
+} from './levels.js?v=20261130d';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -94,9 +96,13 @@ function syncHitLabel(sprite) {
   label.setVisible(true);
   label.setText(done ? `${hits}/${HITS_TO_SPLIT} ★` : `${hits}/${HITS_TO_SPLIT}`);
   label.setColor(done ? '#ffd86b' : '#eceae4');
-  // Near the ceiling (floating golds) the counter goes under the balloon.
+  // Golds (up to 8, two rows at the ceiling): counter sits ON the balloon
+  // so it never overlaps a neighbor. Others: above the balloon.
   const top = sprite.y - B.radius - LABEL_GAP;
-  if (top - 22 < 0 || (sprite.getData('color') === 'gold' && sprite.getData('goldState') !== 'fall')) {
+  if (sprite.getData('color') === 'gold') {
+    label.setOrigin(0.5, 0.5);
+    label.setPosition(sprite.x, sprite.y + 4);
+  } else if (top - 22 < 0) {
     label.setOrigin(0.5, 0);
     label.setPosition(sprite.x, sprite.y + B.radius + LABEL_GAP + 8);
   } else {
@@ -233,6 +239,15 @@ class GameScene extends Phaser.Scene {
       .setDepth(21)
       .setAlpha(0);
 
+    this.add
+      .text(WIDTH - 8, HEIGHT - 6, `admin v${ADMIN_VERSION}`, {
+        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+        fontSize: '11px',
+        color: '#9a9890',
+      })
+      .setOrigin(1, 1)
+      .setDepth(20);
+
     this.rounds = createRoundManager({
       spawn: (payload) => this.spawnBalloon(payload),
       resetAll: () => this.resetBalloons(),
@@ -240,7 +255,8 @@ class GameScene extends Phaser.Scene {
       // Chain mode: every round starts with START_CHAIN (one yellow).
       // The color-count sliders no longer add/remove balloons in play.
       getCount: () => START_CHAIN.length,
-      getColor: (i) => START_CHAIN[i] || 'yellow',
+      getColor: (i) => START_CHAIN[i] || 'red',
+      getSpawn: (i, total) => this.newRoundSpawn(i, total),
     });
 
     this.over = false;
@@ -248,7 +264,7 @@ class GameScene extends Phaser.Scene {
     this.winArt = [];
     bindInput(this, {
       balloons: this.balloons,
-      canTap: (sprite) => !sprite.getData('done'),
+      canTap: (sprite) => !sprite.getData('done') && !sprite.getData('splitting'),
       onTap: (sprite) => this.onBalloonTap(sprite),
       isPaused: () => this.over || this.idle,
       onPausedTap: () => {
@@ -281,7 +297,24 @@ class GameScene extends Phaser.Scene {
     g.lineBetween(0, P.groundY, WIDTH, P.groundY);
   }
 
-  spawnBalloon({ x, y, index, color }) {
+  // New-round balloon: random x across the play width, never within
+  // NEW_BALLOON.minMove px of the last round's x, tossed up a little.
+  newRoundSpawn(index, total) {
+    const lo = NEW_BALLOON.pad;
+    const hi = WIDTH - NEW_BALLOON.pad;
+    let x = lo + Math.random() * (hi - lo);
+    if (this.lastSpawnX != null && Math.abs(x - this.lastSpawnX) < NEW_BALLOON.minMove) {
+      // Move it to the far side of the last spot (wrapping inside the range).
+      x = this.lastSpawnX + (x >= this.lastSpawnX ? 1 : -1) * NEW_BALLOON.minMove;
+      if (x > hi) x = this.lastSpawnX - NEW_BALLOON.minMove;
+      if (x < lo) x = this.lastSpawnX + NEW_BALLOON.minMove;
+      x = Math.max(lo, Math.min(hi, x));
+    }
+    if (index === 0) this.lastSpawnX = x;
+    return { x: Math.round(x), y: B.spawnY + (index % 3) * 24, vy: NEW_BALLOON.tossY };
+  }
+
+  spawnBalloon({ x, y, index, color, vy }) {
     const plan = colorPlan();
     const c = color || plan[index] || plan[0] || 'green';
     let sprite = this.pool.pop();
@@ -294,11 +327,13 @@ class GameScene extends Phaser.Scene {
     sprite.setData('index', index);
     sprite.setData('hits', 0);
     sprite.setData('done', false);
+    sprite.setData('splitting', false);
     sprite.setData('goldState', c === 'gold' ? 'float' : null);
     sprite.setAlpha(1).setScale(1);
     applyBalloonColor(sprite, c);
     if (!this.balloons.includes(sprite)) this.balloons.push(sprite);
     applyArcadeBody(sprite);
+    if (vy != null && sprite.body) sprite.body.setVelocityY(vy);
     ensureHitLabel(this, sprite);
     syncHitLabel(sprite);
     return sprite;
@@ -356,6 +391,7 @@ class GameScene extends Phaser.Scene {
     if (!next) return [];
     const x = sprite.x;
     const y = sprite.y;
+    const vyParent = sprite.body ? sprite.body.velocity.y : 0;
     this.removeBalloon(sprite);
     const kids = [];
     for (const dir of [-1, 1]) {
@@ -363,7 +399,8 @@ class GameScene extends Phaser.Scene {
       const payload = { index: this.nextIndex(), round: this.rounds.getRound(), x: cx, y, color: next };
       bus.emit('spawnBalloon', payload);
       const kid = this.spawnBalloon(payload);
-      kid.body.setVelocity(dir * SPLIT.sideSpeed, SPLIT.upSpeed);
+      // Keep going up: at least SPLIT.upSpeed, faster if the parent was.
+      kid.body.setVelocity(dir * SPLIT.sideSpeed, Math.min(SPLIT.upSpeed, vyParent));
       kids.push(kid);
     }
     bus.emit('onSplit', { from: color, to: next, x, y });
@@ -385,7 +422,7 @@ class GameScene extends Phaser.Scene {
   }
 
   hitBalloon(sprite, offset, armName) {
-    if (this.over || !sprite || !sprite.active || sprite.getData('done')) return;
+    if (this.over || !sprite || !sprite.active || sprite.getData('done') || sprite.getData('splitting')) return;
     const tune = getPlayTuning();
     const isGold = sprite.getData('color') === 'gold';
     if (isGold) {
@@ -405,7 +442,9 @@ class GameScene extends Phaser.Scene {
     sprite.setData('hits', Math.min(HITS_TO_SPLIT, personal));
     if (personal >= HITS_TO_SPLIT) {
       if (NEXT_COLOR[sprite.getData('color')]) {
-        this.splitBalloon(sprite);
+        // Split on the way up: it rises from this hit, then splits.
+        sprite.setData('splitting', true);
+        sprite.setData('splitAt', this.time.now + SPLIT.delayMs);
       } else {
         sprite.setData('done', true);
         this.checkWin();
@@ -460,12 +499,15 @@ class GameScene extends Phaser.Scene {
     this.time.delayedCall(700, () => {
       this.tweens.add({ targets: glove, alpha: 1, scale: 1, duration: 600, ease: 'Back.Out' });
       stones.forEach((c, i) => {
-        const sl = slots[i];
+        // 6 slots. Golds 7-8 (if any) fly into the center gem and fade.
+        const extra = i >= slots.length;
+        const sl = extra ? slots[slots.length - 1] : slots[i];
         this.tweens.add({
           targets: c,
           x: glove.x + sl.x,
           y: glove.y + sl.y,
-          scale: 0.62,
+          scale: extra ? 0.2 : 0.62,
+          alpha: extra ? 0 : 1,
           delay: 500 + i * 140,
           duration: 500,
           ease: 'Cubic.InOut',
@@ -815,12 +857,21 @@ class GameScene extends Phaser.Scene {
     if (!golds.length) return;
     const pad = B.radius + 6;
     const n = golds.length;
+    const zigzag = n > 4;
+    const restY = GOLD.ceilingY + B.radius;
     golds.forEach((sp, i) => {
       // i-th from the left goes to the i-th evenly spaced spot (keeps order,
-      // so golds never swap targets or stack).
+      // so golds never swap targets or stack). 5-8 golds: odd spots sit one
+      // row lower (zigzag), so same-row neighbors are 2 spots apart.
       const target = n === 1 ? WIDTH / 2 : pad + ((WIDTH - pad * 2) * i) / (n - 1);
       const vx = Math.max(-GOLD.steerMax, Math.min(GOLD.steerMax, (target - sp.x) * GOLD.steer));
       sp.body.setVelocityX(vx);
+      if (zigzag && i % 2 === 1) {
+        // Hold the lower row: steer to restY + rowGap against the helium.
+        const ty = restY + GOLD.rowGap;
+        sp.body.setVelocityY(Math.max(-GOLD.steerMax, Math.min(GOLD.steerMax, (ty - sp.y) * GOLD.steer)));
+        return;
+      }
       // Settle under the ceiling instead of bobbing.
       if (sp.y < GOLD.ceilingY + B.radius + 60 && sp.body.velocity.y > 0) sp.body.velocity.y *= 0.85;
     });
@@ -835,7 +886,11 @@ class GameScene extends Phaser.Scene {
     if (this.over || this.idle) return;
     const tune = getPlayTuning();
     const live = this.balloons.filter((s) => s.active);
-    const chase = live.filter((s) => !s.getData('done'));
+    // Pending splits (5th hit, still rising) split at their current spot.
+    for (const sp of live) {
+      if (sp.active && sp.getData('splitting') && this.time.now >= sp.getData('splitAt')) this.splitBalloon(sp);
+    }
+    const chase = this.balloons.filter((s) => s.active && !s.getData('done') && !s.getData('splitting'));
     const contacts = this.player.update(now, delta, getSettings().runSpeed, chase, tune) || [];
     const seen = new Set();
     for (const contact of contacts) {
@@ -982,6 +1037,8 @@ class GameScene extends Phaser.Scene {
         gold: this.goldStatus(),
         floorRestartsRound: FLOOR_RESTARTS_ROUND,
         idle: !!this.idle,
+        version: ADMIN_VERSION,
+        lastSpawnX: this.lastSpawnX,
         roundHits: this.roundHits,
       }),
       fps: () => this.game.loop.actualFps,

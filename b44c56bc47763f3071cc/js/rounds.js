@@ -1,5 +1,5 @@
-import { WIDTH, balloon as B } from './config.js?v=20261130c';
-import { bus } from './events.js?v=20261130c';
+import { WIDTH, balloon as B } from './config.js?v=20261130d';
+import { bus } from './events.js?v=20261130d';
 
 // Handles N balloons (including 0) so later rounds, obstacles, or
 // power-ups can hook the same loop. Count comes from getCount() so
@@ -13,12 +13,12 @@ export function balloonSlot(index, total) {
   return { x, y };
 }
 
-export function createRoundManager({ spawn, resetAll, onHud, getCount, getColor }) {
+export function createRoundManager({ spawn, resetAll, onHud, getCount, getColor, getSpawn }) {
   let round = 1;
 
   function spawnOne(index, total) {
-    const { x, y } = balloonSlot(index, total);
-    const payload = { index, round, x, y, color: getColor ? getColor(index) : undefined };
+    const { x, y, vy } = getSpawn ? getSpawn(index, total) : balloonSlot(index, total);
+    const payload = { index, round, x, y, vy, color: getColor ? getColor(index) : undefined };
     bus.emit('spawnBalloon', payload);
     spawn(payload);
   }
