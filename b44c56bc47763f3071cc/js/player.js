@@ -1,4 +1,4 @@
-import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130e';
+import { COLORS, WIDTH, balloon as B, player as P } from './config.js?v=20261130f';
 
 // Stick figure drawn with shapes. A valid tap on a balloon sends him
 // running along the ground until a free arm is within reach. Both arms
@@ -470,7 +470,10 @@ export function createPlayer(scene) {
       for (const arm of armList()) {
         if (fatigueAmount > 0) {
           if (arm.swing === 0) {
-            const recover = 0.08 + 0.42 * (1 - fatigueAmount / 10);
+            // 1.2: floor raised 0.08 -> 0.3/s so at Fatigue 10 a resting arm
+            // still recovers between hits (it used to sit at the 3x cap for
+            // the whole 4-green stage and the round could not be finished).
+            const recover = 0.3 + 0.2 * (1 - fatigueAmount / 10);
             arm.fatigue = Math.max(0, arm.fatigue - recover * dt);
           }
         } else {
