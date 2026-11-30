@@ -18,14 +18,14 @@ import {
   NEW_BALLOON,
   ADMIN_VERSION,
   HIT_ASSIST,
-} from './config.js?v=20261130h';
-import { bus } from './events.js?v=20261130h';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130h';
-import { createPlayer } from './player.js?v=20261130h';
-import { bindInput } from './input.js?v=20261130h';
-import { createScoring } from './scoring.js?v=20261130h';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130h';
-import { applyArcadeBody } from './physics.js?v=20261130h';
+} from './config.js?v=20261130i';
+import { bus } from './events.js?v=20261130i';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130i';
+import { createPlayer } from './player.js?v=20261130i';
+import { bindInput } from './input.js?v=20261130i';
+import { createScoring } from './scoring.js?v=20261130i';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130i';
+import { applyArcadeBody } from './physics.js?v=20261130i';
 import {
   DEFAULTS,
   SLIDERS,
@@ -40,7 +40,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130h';
+} from './settings.js?v=20261130i';
 import {
   getLevelState,
   onLevelsChange,
@@ -54,7 +54,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130h';
+} from './levels.js?v=20261130i';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -399,11 +399,12 @@ class GameScene extends Phaser.Scene {
     const x = sprite.x;
     const y = sprite.y;
     const vyParent = sprite.body ? sprite.body.velocity.y : 0;
-    // 1.3: golds are capped at GOLD_TARGET (2 if room, 1 if one spot left,
-    // none if the 5 are already up: then this green just floats away).
+    // 1.3: golds are capped at GOLD_TARGET (2 if room, 1 if one spot left).
+    // 1.5 (Don, Nov 30 5:42 PM ET): with no gold room left the green does
+    // not split or vanish; it stays a green and keeps bouncing.
     const room = next === 'gold' ? GOLD_TARGET - this.goldStatus().golds : 2;
     if (room <= 0) {
-      this.floatAway(sprite);
+      sprite.setData('splitting', false);
       return [];
     }
     this.removeBalloon(sprite);
@@ -423,23 +424,10 @@ class GameScene extends Phaser.Scene {
     bus.emit('onSplit', { from: color, to: next, x, y });
     this.showBanner(next === 'gold' ? 'Gold!' : 'Split!', 700);
     if (next === 'gold' && this.goldStatus().golds >= GOLD_TARGET) {
-      // All 5 golds are up: the rest of the chain is no longer needed.
-      for (const sp of this.balloons.filter((b) => b.active && b.getData('color') !== 'gold')) this.floatAway(sp);
+      // All 5 golds are up. 1.5: leftover greens/yellows keep playing.
       this.showBanner(`${GOLD_TARGET} golds!`, 900);
     }
     return kids;
-  }
-
-  // 1.3: a leftover balloon drifts up and fades out (not a floor miss).
-  floatAway(sprite) {
-    if (!sprite || !sprite.active) return;
-    const ghost = this.add.image(sprite.x, sprite.y, sprite.texture.key)
-      .setDepth(sprite.depth).setScale(sprite.scaleX).setTint(sprite.tintTopLeft);
-    this.tweens.add({
-      targets: ghost, y: sprite.y - 160, alpha: 0, duration: 700, ease: 'Sine.In',
-      onComplete: () => ghost.destroy(),
-    });
-    this.removeBalloon(sprite);
   }
 
   goldStatus() {

@@ -105,8 +105,9 @@ export const START_CHAIN = ['red'];
 export const NEXT_COLOR = { red: 'yellow', yellow: 'green', green: 'gold' };
 // 1.3 (Don, Nov 30 2:35 PM ET: "5 stones fills gauntlet"): a round makes at
 // most GOLD_TARGET golds. Greens split into golds only while fewer than this
-// many golds are up (a green with one spot left makes one gold); once the
-// 5th gold is up, any greens/yellows still in play float away. Win = this
+// many golds are up (a green with one spot left makes one gold). 1.5: once
+// the 5th gold is up, leftover greens/yellows stay in play (a green with no
+// room left just stays green on its 5th+ hit). Win = this
 // many golds hit 5 times each (5 stones fill the 5 gauntlet slots).
 // 1.4: a round that can no longer make 5 golds restarts (no win).
 export const GOLD_TARGET = 5;
@@ -148,7 +149,7 @@ export const HIT_ASSIST = {
 };
 
 // Admin point release shown bottom-right on the admin page.
-export const ADMIN_VERSION = '1.4';
+export const ADMIN_VERSION = '1.5';
 
 // Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
 // the ceiling and stays there. Tapping it knocks it loose: it falls like
