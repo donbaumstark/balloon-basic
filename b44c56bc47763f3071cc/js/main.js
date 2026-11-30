@@ -12,14 +12,14 @@ import {
   NEXT_COLOR,
   SPLIT,
   GOLD,
-} from './config.js?v=20261130a';
-import { bus } from './events.js?v=20261130a';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130a';
-import { createPlayer } from './player.js?v=20261130a';
-import { bindInput } from './input.js?v=20261130a';
-import { createScoring } from './scoring.js?v=20261130a';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130a';
-import { applyArcadeBody } from './physics.js?v=20261130a';
+} from './config.js?v=20261130b';
+import { bus } from './events.js?v=20261130b';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130b';
+import { createPlayer } from './player.js?v=20261130b';
+import { bindInput } from './input.js?v=20261130b';
+import { createScoring } from './scoring.js?v=20261130b';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130b';
+import { applyArcadeBody } from './physics.js?v=20261130b';
 import {
   DEFAULTS,
   SLIDERS,
@@ -34,7 +34,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130a';
+} from './settings.js?v=20261130b';
 import {
   getLevelState,
   onLevelsChange,
@@ -48,7 +48,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130a';
+} from './levels.js?v=20261130b';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
@@ -318,6 +318,11 @@ class GameScene extends Phaser.Scene {
   }
 
   syncHitLabels() {
+    // Win screen: the golds have become stones, so their counters go away.
+    if (this.over) {
+      for (const sprite of this.balloons) hideHitLabel(sprite);
+      return;
+    }
     for (const sprite of this.balloons) syncHitLabel(sprite);
   }
 
