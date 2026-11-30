@@ -10,7 +10,12 @@ import {
   secondBalloonKey,
   balloonCountKey,
   settingsStorageKey,
-} from './config.js?v=20261129l';
+  EASY_RUN_SPEED,
+} from './config.js?v=20261130a';
+
+// One-time bump (Nov 30 2026): a stored Run speed still at the old 450
+// default moves to EASY_RUN_SPEED. A speed you set yourself is kept.
+const runSpeedBumpKey = 'balloon-admin-runspeed-bump';
 
 export const DEFAULTS = {
   balloons: 1,
@@ -22,7 +27,7 @@ export const DEFAULTS = {
   sideMax: HIT.sideMax,
   radius: HIT.radius,
   cooldownMs: HIT.cooldownMs,
-  runSpeed: PLAYER.runSpeed,
+  runSpeed: EASY_RUN_SPEED,
   greenCount: 1,
   yellowCount: 0,
   redCount: 0,
@@ -173,6 +178,10 @@ function load() {
       }
     }
     capColorCounts();
+    if (localStorage.getItem(runSpeedBumpKey) !== String(EASY_RUN_SPEED)) {
+      if (current.runSpeed === PLAYER.runSpeed) current.runSpeed = EASY_RUN_SPEED;
+      localStorage.setItem(runSpeedBumpKey, String(EASY_RUN_SPEED));
+    }
     // Persist after migration so legacy keys stay gone.
     localStorage.setItem(settingsStorageKey, JSON.stringify(current));
   } catch {

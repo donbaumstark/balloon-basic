@@ -7,7 +7,7 @@
 // slider ranges. Fatigue only slows an arm; nothing here can disable or
 // remove an arm.
 
-import { getSettings, setSetting } from './settings.js?v=20261129l';
+import { getSettings, setSetting } from './settings.js?v=20261130a';
 
 export const LEVEL_KEYS = [
   'greenCount', 'yellowCount', 'redCount',

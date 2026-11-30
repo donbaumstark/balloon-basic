@@ -4,15 +4,22 @@ import {
   BACKGROUND,
   COLORS,
   player as P,
+  balloon as B,
   debugEnabled,
-} from './config.js?v=20261129l';
-import { bus } from './events.js?v=20261129l';
-import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261129l';
-import { createPlayer } from './player.js?v=20261129l';
-import { bindInput } from './input.js?v=20261129l';
-import { createScoring } from './scoring.js?v=20261129l';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261129l';
-import { applyArcadeBody } from './physics.js?v=20261129l';
+  FLOOR_RESTARTS_ROUND,
+  HITS_TO_SPLIT,
+  START_CHAIN,
+  NEXT_COLOR,
+  SPLIT,
+  GOLD,
+} from './config.js?v=20261130a';
+import { bus } from './events.js?v=20261130a';
+import { createBalloon, resetBalloon, balloonHitsFloor, applyBalloonColor } from './balloon.js?v=20261130a';
+import { createPlayer } from './player.js?v=20261130a';
+import { bindInput } from './input.js?v=20261130a';
+import { createScoring } from './scoring.js?v=20261130a';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130a';
+import { applyArcadeBody } from './physics.js?v=20261130a';
 import {
   DEFAULTS,
   SLIDERS,
@@ -27,7 +34,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261129l';
+} from './settings.js?v=20261130a';
 import {
   getLevelState,
   onLevelsChange,
@@ -41,7 +48,147 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261129l';
+} from './levels.js?v=20261130a';
+
+// ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
+const LABEL_GAP = 4;
+const LABEL_DEPTH = 15;
+
+function ensureHitLabel(scene, sprite) {
+  let label = sprite.getData('label');
+  if (!label || !label.scene) {
+    label = scene.add
+      .text(sprite.x, sprite.y - B.radius - LABEL_GAP, '0/5', {
+        fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#eceae4',
+        stroke: '#0f1210',
+        strokeThickness: 5,
+        align: 'center',
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(LABEL_DEPTH)
+      .setShadow(0, 1, '#000000', 4, true, true);
+    sprite.setData('label', label);
+  }
+  return label;
+}
+
+function hideHitLabel(sprite) {
+  const label = sprite.getData('label');
+  if (label && label.scene) label.setVisible(false);
+}
+
+function syncHitLabel(sprite) {
+  const label = sprite.getData('label');
+  if (!label || !label.scene) return null;
+  if (!sprite.active || !sprite.visible) {
+    label.setVisible(false);
+    return label;
+  }
+  const hits = Math.min(HITS_TO_SPLIT, Number(sprite.getData('hits')) || 0);
+  const done = !!sprite.getData('done');
+  label.setVisible(true);
+  label.setText(done ? `${hits}/${HITS_TO_SPLIT} ★` : `${hits}/${HITS_TO_SPLIT}`);
+  label.setColor(done ? '#ffd86b' : '#eceae4');
+  // Near the ceiling (floating golds) the counter goes under the balloon.
+  const top = sprite.y - B.radius - LABEL_GAP;
+  if (top - 22 < 0 || (sprite.getData('color') === 'gold' && sprite.getData('goldState') !== 'fall')) {
+    label.setOrigin(0.5, 0);
+    label.setPosition(sprite.x, sprite.y + B.radius + LABEL_GAP + 8);
+  } else {
+    label.setOrigin(0.5, 1);
+    label.setPosition(sprite.x, top);
+  }
+  label.setDepth(LABEL_DEPTH);
+  return label;
+}
+
+// ---- Win art: drawn in code, no outside assets ----
+// Six stone colors (purple, blue, red, orange, green, yellow).
+const STONE_COLORS = [0x9b4dff, 0x2f7bff, 0xff3b3b, 0xff8c1a, 0x2fd16a, 0xffd21a];
+
+function drawGem(g, x, y, r, color) {
+  const pts = [];
+  for (let i = 0; i < 6; i += 1) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 3;
+    pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 1.15 });
+  }
+  g.fillStyle(0x000000, 0.35);
+  g.fillCircle(x + 1.5, y + 2, r * 1.05);
+  g.fillStyle(color, 1);
+  g.fillPoints(pts, true);
+  // top facets lighter
+  g.fillStyle(0xffffff, 0.28);
+  g.fillTriangle(pts[0].x, pts[0].y, pts[1].x, pts[1].y, x, y);
+  g.fillTriangle(pts[5].x, pts[5].y, pts[0].x, pts[0].y, x, y);
+  g.fillStyle(0x000000, 0.22);
+  g.fillTriangle(pts[2].x, pts[2].y, pts[3].x, pts[3].y, x, y);
+  g.fillTriangle(pts[3].x, pts[3].y, pts[4].x, pts[4].y, x, y);
+  g.lineStyle(1.5, 0xffffff, 0.6);
+  g.strokePoints(pts, true);
+  g.fillStyle(0xffffff, 0.9);
+  g.fillCircle(x - r * 0.35, y - r * 0.45, Math.max(1.5, r * 0.18));
+}
+
+// Simple gold glove (fingers up) with six gem slots. Returns slot
+// positions relative to the container.
+function drawGauntlet(g) {
+  const gold = 0xd4a72c;
+  const dark = 0x6e500c;
+  const lite = 0xf3d36b;
+  g.lineStyle(3, dark, 1);
+  // cuff
+  g.fillStyle(0xb88a1e, 1);
+  g.fillRoundedRect(-62, 70, 124, 70, 10);
+  g.strokeRoundedRect(-62, 70, 124, 70, 10);
+  g.fillStyle(lite, 0.5);
+  g.fillRect(-56, 84, 112, 6);
+  g.fillRect(-56, 118, 112, 6);
+  // palm
+  g.fillStyle(gold, 1);
+  g.fillRoundedRect(-66, -40, 132, 116, 22);
+  g.strokeRoundedRect(-66, -40, 132, 116, 22);
+  // fingers
+  const fingers = [
+    { x: -60, h: 74 },
+    { x: -29, h: 92 },
+    { x: 3, h: 96 },
+    { x: 35, h: 84 },
+  ];
+  for (const f of fingers) {
+    g.fillStyle(gold, 1);
+    g.fillRoundedRect(f.x, -40 - f.h, 26, f.h + 20, 12);
+    g.strokeRoundedRect(f.x, -40 - f.h, 26, f.h + 20, 12);
+    g.lineStyle(2, dark, 0.8);
+    g.lineBetween(f.x + 4, -40 - f.h * 0.45, f.x + 22, -40 - f.h * 0.45);
+    g.lineStyle(3, dark, 1);
+    g.fillStyle(lite, 0.55);
+    g.fillRoundedRect(f.x + 4, -40 - f.h + 6, 6, f.h - 10, 3);
+  }
+  // thumb (angled out to the left)
+  const thumb = [
+    { x: -66, y: 30 }, { x: -104, y: -14 }, { x: -110, y: -40 },
+    { x: -92, y: -48 }, { x: -70, y: -16 }, { x: -60, y: -6 },
+  ];
+  g.fillStyle(gold, 1);
+  g.fillPoints(thumb, true);
+  g.strokePoints(thumb, true);
+  // palm shine
+  g.fillStyle(lite, 0.45);
+  g.fillRoundedRect(-54, -30, 18, 90, 8);
+  // slots: 4 knuckles, thumb, back of hand
+  const slots = [
+    { x: -47, y: -50 }, { x: -16, y: -54 }, { x: 16, y: -54 }, { x: 48, y: -50 },
+    { x: -94, y: -30 }, { x: 0, y: 18 },
+  ];
+  for (const sl of slots) {
+    g.fillStyle(dark, 1);
+    g.fillCircle(sl.x, sl.y, 11);
+  }
+  return slots;
+}
 
 class GameScene extends Phaser.Scene {
   constructor() {
@@ -88,13 +235,26 @@ class GameScene extends Phaser.Scene {
       spawn: (payload) => this.spawnBalloon(payload),
       resetAll: () => this.resetBalloons(),
       onHud: () => this.refreshHud(),
-      getCount: () => getSettings().balloons,
+      // Chain mode: every round starts with START_CHAIN (one yellow).
+      // The color-count sliders no longer add/remove balloons in play.
+      getCount: () => START_CHAIN.length,
+      getColor: (i) => START_CHAIN[i] || 'yellow',
     });
 
+    this.over = false;
+    this.winReady = false;
+    this.winArt = [];
     bindInput(this, {
       balloons: this.balloons,
-      onTap: (sprite) => this.player.runTo(sprite),
+      canTap: (sprite) => !sprite.getData('done'),
+      onTap: (sprite) => this.onBalloonTap(sprite),
+      isPaused: () => this.over,
+      onPausedTap: () => {
+        if (this.winReady) this.restartAfterWin();
+      },
     });
+    this.events.on('postupdate', () => this.syncHitLabels());
+    this.sys.events.on('prerender', () => this.syncHitLabels());
     this.lastHitAt = -Infinity;
 
     this.levelHits = 0;
@@ -123,34 +283,232 @@ class GameScene extends Phaser.Scene {
     } else {
       resetBalloon(sprite, x, y, c);
     }
+    if (sprite.body && !sprite.body.enable) sprite.enableBody(true, x, y, true, true);
     sprite.setData('index', index);
+    sprite.setData('hits', 0);
+    sprite.setData('done', false);
+    sprite.setData('goldState', c === 'gold' ? 'float' : null);
+    sprite.setAlpha(1).setScale(1);
     applyBalloonColor(sprite, c);
     if (!this.balloons.includes(sprite)) this.balloons.push(sprite);
     applyArcadeBody(sprite);
+    ensureHitLabel(this, sprite);
+    syncHitLabel(sprite);
     return sprite;
   }
 
-  resetBalloons() {
-    for (const sprite of this.balloons) {
-      sprite.setActive(false).setVisible(false);
+  removeBalloon(sprite) {
+    if (!sprite) return;
+    sprite.setActive(false).setVisible(false);
+    if (sprite.body) {
       sprite.body.stop();
-      this.pool.push(sprite);
+      sprite.body.setVelocity(0, 0);
     }
+    sprite.setData('hits', 0);
+    sprite.setData('done', false);
+    hideHitLabel(sprite);
+    const at = this.balloons.indexOf(sprite);
+    if (at >= 0) this.balloons.splice(at, 1);
+    if (!this.pool.includes(sprite)) this.pool.push(sprite);
+  }
+
+  resetBalloons() {
+    for (const sprite of [...this.balloons]) this.removeBalloon(sprite);
     this.balloons.length = 0;
   }
 
-  hitBalloon(sprite, offset) {
-    const s = getSettings();
+  syncHitLabels() {
+    for (const sprite of this.balloons) syncHitLabel(sprite);
+  }
+
+  nextIndex() {
+    return this.balloons.reduce((m, sp) => Math.max(m, Number(sp.getData('index')) || 0), -1) + 1;
+  }
+
+  // Tap: send the figure. A floating gold is knocked loose so it falls.
+  onBalloonTap(sprite) {
+    if (this.over || !sprite || !sprite.active) return;
+    if (sprite.getData('color') === 'gold' && sprite.getData('goldState') !== 'fall') {
+      sprite.setData('goldState', 'fall');
+      applyArcadeBody(sprite);
+      sprite.body.setVelocityY(Math.max(sprite.body.velocity.y, GOLD.fallKick));
+    }
+    this.player.runTo(sprite);
+  }
+
+  // 5th hit: remove the parent and launch two of the next color up from
+  // the same spot, pushed apart in opposite directions.
+  splitBalloon(sprite) {
+    const color = sprite.getData('color');
+    const next = NEXT_COLOR[color];
+    if (!next) return [];
+    const x = sprite.x;
+    const y = sprite.y;
+    this.removeBalloon(sprite);
+    const kids = [];
+    for (const dir of [-1, 1]) {
+      const cx = Math.max(B.radius, Math.min(WIDTH - B.radius, x + dir * SPLIT.offset));
+      const payload = { index: this.nextIndex(), round: this.rounds.getRound(), x: cx, y, color: next };
+      bus.emit('spawnBalloon', payload);
+      const kid = this.spawnBalloon(payload);
+      kid.body.setVelocity(dir * SPLIT.sideSpeed, SPLIT.upSpeed);
+      kids.push(kid);
+    }
+    bus.emit('onSplit', { from: color, to: next, x, y });
+    this.showBanner(next === 'gold' ? 'Gold!' : 'Split!', 700);
+    return kids;
+  }
+
+  goldStatus() {
+    const live = this.balloons.filter((sp) => sp.active);
+    const golds = live.filter((sp) => sp.getData('color') === 'gold');
+    const done = golds.filter((sp) => sp.getData('done')).length;
+    const others = live.length - golds.length;
+    return { golds: golds.length, done, others };
+  }
+
+  checkWin() {
+    const g = this.goldStatus();
+    if (!this.over && g.golds > 0 && g.others === 0 && g.done === g.golds) this.win();
+  }
+
+  hitBalloon(sprite, offset, armName) {
+    if (this.over || !sprite || !sprite.active || sprite.getData('done')) return;
     const tune = getPlayTuning();
+    const isGold = sprite.getData('color') === 'gold';
+    if (isGold) {
+      // Bounce it up; helium takes it back to the ceiling.
+      sprite.setData('goldState', 'float');
+      applyArcadeBody(sprite);
+    }
     sprite.body.setVelocity(offset * tune.sideMax, tune.speedY);
     this.lastHitAt = this.time.now;
-    this.player.playHit(this.time.now, tune);
+    this.player.playHit(this.time.now, armName, tune);
     this.banner.setAlpha(0);
     this.bannerUntil = 0;
     this.scoring.registerHit();
     this.onLevelHit();
+    const personal = (Number(sprite.getData('hits')) || 0) + 1;
+    sprite.setData('hits', Math.min(HITS_TO_SPLIT, personal));
+    if (personal >= HITS_TO_SPLIT) {
+      if (NEXT_COLOR[sprite.getData('color')]) {
+        this.splitBalloon(sprite);
+      } else {
+        sprite.setData('done', true);
+        this.checkWin();
+      }
+    }
     this.refreshHud();
+    this.syncHitLabels();
     bus.emit('onHit', { offset, hits: this.scoring.hits(), round: this.rounds.getRound() });
+  }
+
+  // ---- Win: golds become stones, the gauntlet appears ----
+  win() {
+    this.over = true;
+    this.winReady = false;
+    this.player.cancel();
+    if (this.physics && this.physics.world) this.physics.world.pause();
+    this.banner.setAlpha(0);
+    this.bannerUntil = 0;
+    const golds = this.balloons.filter((sp) => sp.active && sp.getData('color') === 'gold');
+    const art = this.winArt;
+    const dim = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x000000, 0).setDepth(30);
+    art.push(dim);
+    this.tweens.add({ targets: dim, fillAlpha: 0.55, duration: 600 });
+
+    const glove = this.add.container(WIDTH / 2, HEIGHT * 0.5).setDepth(31).setAlpha(0).setScale(0.6);
+    const gg = this.add.graphics();
+    const slots = drawGauntlet(gg);
+    glove.add(gg);
+    art.push(glove);
+
+    const stones = [];
+    golds.forEach((sp, i) => {
+      const c = this.add.container(sp.x, sp.y).setDepth(32).setScale(0.2);
+      const g = this.add.graphics();
+      drawGem(g, 0, 0, 16, STONE_COLORS[i % STONE_COLORS.length]);
+      c.add(g);
+      art.push(c);
+      stones.push(c);
+      hideHitLabel(sp);
+      this.tweens.add({ targets: sp, alpha: 0, scale: 1.4, duration: 450 });
+      this.tweens.add({ targets: c, scale: 1.6, duration: 450, ease: 'Back.Out' });
+    });
+    // Fill the six slots: golds' stones first, the rest appear in place.
+    for (let i = stones.length; i < STONE_COLORS.length; i += 1) {
+      const c = this.add.container(WIDTH / 2, HEIGHT * 0.5).setDepth(32).setScale(0);
+      const g = this.add.graphics();
+      drawGem(g, 0, 0, 16, STONE_COLORS[i]);
+      c.add(g);
+      art.push(c);
+      stones.push(c);
+    }
+    this.time.delayedCall(700, () => {
+      this.tweens.add({ targets: glove, alpha: 1, scale: 1, duration: 600, ease: 'Back.Out' });
+      stones.forEach((c, i) => {
+        const sl = slots[i];
+        this.tweens.add({
+          targets: c,
+          x: glove.x + sl.x,
+          y: glove.y + sl.y,
+          scale: 0.62,
+          delay: 500 + i * 140,
+          duration: 500,
+          ease: 'Cubic.InOut',
+        });
+      });
+    });
+    const title = this.add.text(WIDTH / 2, HEIGHT * 0.17, 'YOU WIN!', {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+      fontSize: '44px',
+      fontStyle: 'bold',
+      color: '#ffd86b',
+      stroke: '#0f1210',
+      strokeThickness: 6,
+    }).setOrigin(0.5).setDepth(33).setAlpha(0);
+    const sub = this.add.text(WIDTH / 2, HEIGHT * 0.17 + 46, 'Every gold hit 5 times.\nThe gauntlet is complete.', {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+      fontSize: '18px',
+      color: '#eceae4',
+      align: 'center',
+    }).setOrigin(0.5, 0).setDepth(33).setAlpha(0);
+    const again = this.add.text(WIDTH / 2, HEIGHT * 0.8, 'GAME OVER · Tap to play again', {
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif',
+      fontSize: '18px',
+      color: '#eceae4',
+      backgroundColor: '#2a2e2a',
+      padding: { x: 14, y: 10 },
+    }).setOrigin(0.5).setDepth(33).setAlpha(0);
+    art.push(title, sub, again);
+    this.tweens.add({ targets: [title, sub], alpha: 1, delay: 1600, duration: 500 });
+    this.tweens.add({ targets: again, alpha: 1, delay: 2400, duration: 400 });
+    this.time.delayedCall(2600, () => { this.winReady = true; });
+    bus.emit('onRoundEnd', { round: this.rounds.getRound(), reason: 'win' });
+    this.refreshHud();
+  }
+
+  clearWinArt() {
+    for (const obj of this.winArt) {
+      this.tweens.killTweensOf(obj);
+      obj.destroy();
+    }
+    this.winArt.length = 0;
+  }
+
+  restartAfterWin() {
+    this.clearWinArt();
+    for (const sp of this.balloons) this.tweens.killTweensOf(sp);
+    this.over = false;
+    this.winReady = false;
+    if (this.physics && this.physics.world) this.physics.world.resume();
+    this.player.cancel();
+    this.scoring.resetRound();
+    this.levelHits = 0;
+    this.resetBalloons();
+    this.rounds.start(this.rounds.getRound() + 1);
+    this.showBanner(`Round ${this.rounds.getRound()}`, 1500);
+    this.refreshHud();
   }
 
   showBanner(text, ms) {
@@ -165,6 +523,8 @@ class GameScene extends Phaser.Scene {
     } else {
       this.hudRound.setText(`ROUND ${this.rounds.getRound()}`);
     }
+    const gs = this.goldStatus ? this.goldStatus() : null;
+    if (gs && gs.golds) this.hudRound.setText(`${this.hudRound.text}   GOLD ${gs.done}/${gs.golds}`);
     this.hudHits.setText(`Hits ${this.scoring.hits()}   Best ${this.scoring.best()}`);
   }
 
@@ -209,10 +569,10 @@ class GameScene extends Phaser.Scene {
     this.applyPhysicsToAll();
   }
 
-  onSettingChanged(key) {
-    if (key === 'balloons' || key === 'greenCount' || key === 'yellowCount' || key === 'redCount' || key === '*') {
-      this.syncBalloonCount();
-    }
+  // Chain mode: color/balloon-count sliders no longer reset the live
+  // balloon set during play (syncBalloonCount is kept for the debug hook
+  // only). Speed and play sliders still apply live.
+  onSettingChanged() {
     this.applyPhysicsToAll();
   }
 
@@ -433,35 +793,69 @@ class GameScene extends Phaser.Scene {
     render();
   }
 
+  // Floating golds glide to evenly spaced spots along the ceiling (by
+  // their current left-to-right order) so they never stack.
+  spreadGolds() {
+    const golds = this.balloons
+      .filter((sp) => sp.active && sp.getData('color') === 'gold' && sp.getData('goldState') !== 'fall')
+      .sort((a, b) => a.x - b.x);
+    if (!golds.length) return;
+    const pad = B.radius + 6;
+    const n = golds.length;
+    golds.forEach((sp, i) => {
+      // i-th from the left goes to the i-th evenly spaced spot (keeps order,
+      // so golds never swap targets or stack).
+      const target = n === 1 ? WIDTH / 2 : pad + ((WIDTH - pad * 2) * i) / (n - 1);
+      const vx = Math.max(-GOLD.steerMax, Math.min(GOLD.steerMax, (target - sp.x) * GOLD.steer));
+      sp.body.setVelocityX(vx);
+      // Settle under the ceiling instead of bobbing.
+      if (sp.y < GOLD.ceilingY + B.radius + 60 && sp.body.velocity.y > 0) sp.body.velocity.y *= 0.85;
+    });
+  }
+
   update(time, delta) {
     const now = this.time.now;
-    const tune = getPlayTuning();
-    const contact = this.player.update(now, delta, getSettings().runSpeed, tune);
-    if (contact && now - this.lastHitAt >= tune.cooldownMs) {
-      this.hitBalloon(contact.sprite, contact.offset);
-    }
-
-    const live = this.balloons.filter((s) => s.active);
-
     if (this.bannerUntil && now > this.bannerUntil) {
       this.banner.setAlpha(0);
       this.bannerUntil = 0;
     }
+    if (this.over) return;
+    const tune = getPlayTuning();
+    const live = this.balloons.filter((s) => s.active);
+    const chase = live.filter((s) => !s.getData('done'));
+    const contacts = this.player.update(now, delta, getSettings().runSpeed, chase, tune) || [];
+    const seen = new Set();
+    for (const contact of contacts) {
+      if (!contact.sprite || !contact.sprite.active || seen.has(contact.sprite)) continue;
+      seen.add(contact.sprite);
+      this.hitBalloon(contact.sprite, contact.offset, contact.arm);
+      if (this.over) return;
+    }
+    this.spreadGolds();
 
     // Zero balloons: no miss, no reset; the figure and HUD stay up.
-    if (!live.length) return;
+    const after = this.balloons.filter((s) => s.active);
+    if (!after.length) return;
 
-    for (const sprite of live) {
-      if (balloonHitsFloor(sprite, P.groundY)) {
-        this.player.cancel();
-        this.scoring.resetRound();
-        this.levelHits = 0;
-        this.rounds.miss({ x: sprite.x, y: sprite.y });
-        this.showBanner('Miss', 700);
-        this.refreshHud();
-        break;
-      }
+    const fallen = after.filter((sprite) => balloonHitsFloor(sprite, P.groundY));
+    if (!fallen.length) return;
+    if (FLOOR_RESTARTS_ROUND) {
+      this.missRound(fallen[0]);
+      return;
     }
+    for (const sprite of fallen) this.removeBalloon(sprite);
+    if (!this.balloons.some((s) => s.active)) this.missRound(fallen[0]);
+    else this.checkWin();
+    this.refreshHud();
+  }
+
+  missRound(sprite) {
+    this.player.cancel();
+    this.scoring.resetRound();
+    this.levelHits = 0;
+    this.rounds.miss({ x: sprite ? sprite.x : null, y: sprite ? sprite.y : null });
+    this.showBanner('Miss', 700);
+    this.refreshHud();
   }
 
   bindDebug() {
@@ -503,7 +897,18 @@ class GameScene extends Phaser.Scene {
           bounceY: s.body.bounce.y,
           maxVX: s.body.maxVelocity.x,
           maxVY: s.body.maxVelocity.y,
+          hits: Number(s.getData('hits')) || 0,
+          done: !!s.getData('done'),
+          goldState: s.getData('goldState') || null,
+          label: (() => {
+            const l = s.getData('label');
+            return l && l.scene ? { text: l.text, visible: l.visible, x: l.x, y: l.y } : null;
+          })(),
         })),
+        over: !!this.over,
+        winReady: !!this.winReady,
+        gold: this.goldStatus(),
+        floorRestartsRound: FLOOR_RESTARTS_ROUND,
       }),
       fps: () => this.game.loop.actualFps,
       settings: () => getSettings(),
@@ -539,6 +944,37 @@ class GameScene extends Phaser.Scene {
         this.rounds.miss({ debug: true });
         this.showBanner('Miss', 700);
         this.refreshHud();
+      },
+      // Chain-mode test helpers (admin ?debug only; no effect otherwise).
+      chain: {
+        // Put a balloon one hit from its split/finish (hits = 4).
+        setHits: (index, n) => {
+          const sp = this.balloons.find((b) => b.active && b.getData('index') === index);
+          if (sp) sp.setData('hits', Math.max(0, Math.min(HITS_TO_SPLIT - 1, Number(n) || 0)));
+          this.syncHitLabels();
+          return !!sp;
+        },
+        tap: (index) => {
+          const sp = this.balloons.find((b) => b.active && b.getData('index') === index);
+          if (sp) this.onBalloonTap(sp);
+          return !!sp;
+        },
+        // Hit every live, unfinished balloon of a color n times via hitBalloon.
+        hitAll: (color, n = 1) => {
+          for (let k = 0; k < n; k += 1) {
+            for (const sp of this.balloons.filter((b) => b.active && !b.getData('done') && (!color || b.getData('color') === color))) {
+              this.hitBalloon(sp, 0);
+            }
+          }
+          return this.goldStatus();
+        },
+        restart: () => this.restartAfterWin(),
+        setPlayerX: (x) => { this.player.cancel(); this.player.setX(x); },
+        setVel: (index, vx, vy) => {
+          const sp = this.balloons.find((b) => b.active && b.getData('index') === index);
+          if (sp) sp.body.setVelocity(vx, vy);
+          return !!sp;
+        },
       },
       setPos: (x, y, index = 0) => {
         const live = this.balloons.filter((s) => s.active);

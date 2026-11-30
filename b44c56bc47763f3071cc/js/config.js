@@ -79,5 +79,43 @@ export const balloonCountKey = 'balloon-bounce-count';
 export const settingsStorageKey = 'balloon-bounce-settings';
 export const MAX_BALLOONS = 10;
 
+// ---- Chain mode (admin build, Nov 30 2026; Don's overnight plan) ----
+// ASSUMPTION flagged to Don, not a rule: a balloon touching the floor
+// restarts the round (the win needs every balloon). Set this to false
+// to remove only the balloon that touched the floor instead; the round
+// then restarts only when no balloons are left.
+export const FLOOR_RESTARTS_ROUND = true;
+
+// Each balloon's 5th hit removes it and launches two of the next color
+// upward from that spot, pushed apart. Gold is the top of the chain:
+// a gold's 5th hit marks it done (no split). Win = every gold done.
+export const HITS_TO_SPLIT = 5;
+export const START_CHAIN = ['yellow'];
+export const NEXT_COLOR = { red: 'yellow', yellow: 'green', green: 'gold' };
+export const SPLIT = {
+  upSpeed: -380, // px/s, both children launch up
+  sideSpeed: 150, // px/s, children pushed apart in opposite directions
+  offset: 20, // px, children start this far left/right of the parent
+};
+
+// Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
+// the ceiling and stays there. Tapping it knocks it loose: it falls like
+// a green until a hand hits it. A hand hit bounces it up (counts a hit)
+// and it floats back to the ceiling. Floor touch while falling = miss.
+export const GOLD = {
+  liftY: -110, // px/s^2 while floating (helium)
+  fallKick: 90, // px/s downward when tapped loose
+  bounce: 0.35, // softer ceiling bounce so it settles
+  ceilingY: 72, // golds stop here (below the HUD), not at the screen top
+  // Floating golds glide to evenly spaced spots along the ceiling so they
+  // never stack; steer speed is px/s per px of distance (capped).
+  steer: 2.5,
+  steerMax: 140,
+};
+
+// Run speed default for the admin build (proposed public Easy value).
+// Was 650 on public Easy / 450 Normal. See PROJECT.md checkpoint for why.
+export const EASY_RUN_SPEED = 900;
+
 export const debugEnabled = () =>
   typeof location !== 'undefined' && /(?:\?|&)debug(?:&|=|$)/.test(location.search);
