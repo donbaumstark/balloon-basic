@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3p';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v4a';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -22,12 +22,37 @@ export const DEFAULTS = {
   gemSpacing: 140,    // min px between gems
   powerupEvery: 12,   // s between power-ups on the ground (0 = off)
   powerupSecs: 8,     // how long a timed power-up lasts
+  lightningOn: true,  // lightning-flash power-up on/off
+  flashSecs: 1,       // how long a lightning flash reveals hidden figures
+  wallGems: true,     // two hidden gems, one on each edge wall
+  wallGemTouches: 5,  // wall touches needed to reveal that wall's gem
+  wallHitMs: 300,     // anti-spam cooldown between counted wall touches
   obstacleCount: 5,   // crates / low walls / puddles across the world
   hopHeight: 80,      // px (quick tap on the left/right half of the screen = side hop)
   hopDistance: 130,   // px a side hop carries him sideways
   tapMs: 200,         // a press shorter than this (and moving less than tapPx) is a hop tap
   tapPx: 14,          // finger movement (px) that turns a press into a run
-  airSteer: 50,       // % mid-air hop steering (hold eases air vx, air tap nudges); 0 = off
+  airSteer: 20,       // % mid-air hop steering (soft Mario default; 50 fully reversed a hop); 0 = off
+  // Energy / sprint / dive (4.0). All default ON and the energy bar is shown from the start.
+  energyOn: true,
+  showEnergy: true,   // energy bar visible from the start
+  walkDrain: 4,       // %/s while walking (slow approach)
+  runDrain: 8,        // %/s while running
+  sprintDrain: 16,    // %/s while sprinting (fastest)
+  energyRegen: 12,    // %/s recovered while at rest
+  walkMul: 0.45,      // speed x when out of energy (slows to a walk, never stops, arms still work)
+  sprintOn: true,
+  sprintHold: 1,      // s holding a run in one direction before sprint
+  sprintMin: 33,      // min energy % required to start/keep a sprint
+  sprintMul: 1.6,     // sprint speed x run speed
+  diveOn: true,       // auto sprint-dive (off = sprint still works)
+  diveMercyPx: 40,    // near-miss margin (px) for a mercy dive
+  diveMercyChance: 30,// % chance to dive anyway on a near miss
+  diveCostSec: 2,     // dive costs this many seconds of sprint energy
+  diveRecover: 1,     // s on the ground after a dive before he can move or hop
+  diveHeight: 140,    // px, farther/higher than a hop
+  diveDistance: 260,  // px, farther than a hop
+  showHidden: true,   // admin: reveal hidden figures (faded, dashed outline) without finding them
   sound: true,
   showHits: true,
   showBest: true,
@@ -58,16 +83,40 @@ export const SLIDERS = [
   { key: 'gemSpacing', label: 'Min gap between gems (px)', min: 40, max: 400, step: 10 },
   { key: 'powerupEvery', label: 'Power-up every (s, 0 = off)', min: 0, max: 60, step: 1, group: 'Power-ups (admin)' },
   { key: 'powerupSecs', label: 'Power-up lasts (s)', min: 2, max: 20, step: 1 },
+  { key: 'flashSecs', label: 'Lightning flash duration (s)', min: 1, max: 5, step: 1 },
+  { key: 'wallGemTouches', label: 'Touches to reveal a wall gem', min: 1, max: 20, step: 1, group: 'Wall gems (admin)' },
+  { key: 'wallHitMs', label: 'Wall-hit anti-spam (ms)', min: 50, max: 1000, step: 50 },
   { key: 'obstacleCount', label: 'Obstacles on the ground', min: 0, max: 10, step: 1, group: 'Obstacles and hop (admin)' },
   { key: 'hopHeight', label: 'Hop height (px)', min: 64, max: 220, step: 2 },
   { key: 'hopDistance', label: 'Hop distance (px)', min: 60, max: 320, step: 10 },
   { key: 'tapMs', label: 'Hop tap: shorter than (ms)', min: 80, max: 400, step: 10 },
   { key: 'tapPx', label: 'Hop tap: moves less than (px)', min: 4, max: 40, step: 1 },
   { key: 'airSteer', label: 'Air steering (%, 0 = off)', min: 0, max: 100, step: 5 },
+  { key: 'walkDrain', label: 'Walk drain (%/s)', min: 0, max: 40, step: 1, group: 'Energy (admin)' },
+  { key: 'runDrain', label: 'Run drain (%/s)', min: 0, max: 40, step: 1 },
+  { key: 'sprintDrain', label: 'Sprint drain (%/s)', min: 0, max: 60, step: 1 },
+  { key: 'energyRegen', label: 'Energy recover (%/s)', min: 0, max: 60, step: 1 },
+  { key: 'walkMul', label: 'Walk speed x (out of energy)', min: 0.2, max: 0.9, step: 0.05 },
+  { key: 'sprintHold', label: 'Sprint hold (s)', min: 0.2, max: 3, step: 0.1, group: 'Sprint and dive (admin)' },
+  { key: 'sprintMin', label: 'Sprint min energy %', min: 0, max: 100, step: 1 },
+  { key: 'sprintMul', label: 'Sprint speed x', min: 1.1, max: 3, step: 0.1 },
+  { key: 'diveMercyPx', label: 'Dive near-miss margin (px)', min: 0, max: 120, step: 5 },
+  { key: 'diveMercyChance', label: 'Dive anyway chance %', min: 0, max: 100, step: 5 },
+  { key: 'diveCostSec', label: 'Dive energy cost (sprint-seconds)', min: 0.5, max: 5, step: 0.5 },
+  { key: 'diveRecover', label: 'Dive ground recovery (s)', min: 0.2, max: 3, step: 0.1 },
+  { key: 'diveHeight', label: 'Dive height (px)', min: 80, max: 280, step: 10 },
+  { key: 'diveDistance', label: 'Dive distance (px)', min: 80, max: 400, step: 10 },
 ];
 
 export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
+  { key: 'lightningOn', label: 'Lightning flash power-up', group: 'Power-ups (admin)' },
+  { key: 'wallGems', label: 'Wall gems', group: 'Wall gems (admin)' },
+  { key: 'energyOn', label: 'Energy pool', group: 'Energy (admin)' },
+  { key: 'showEnergy', label: 'Energy bar', group: 'Energy (admin)' },
+  { key: 'sprintOn', label: 'Sprint', group: 'Sprint and dive (admin)' },
+  { key: 'diveOn', label: 'Dive', group: 'Sprint and dive (admin)' },
+  { key: 'showHidden', label: 'Show hidden figures', group: 'Play' },
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },

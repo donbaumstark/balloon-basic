@@ -1,4 +1,4 @@
-// Balloon 3.0 scroller: one guy, 1-5 balloons, a world about four screens wide.
+// Balloon 4.0 scroller: one guy, 1-5 balloons, a world about four screens wide.
 // One finger: the guy runs toward wherever the finger is. Any touch between a
 // balloon and the guy launches it straight up (no jump, no hit button).
 // Each balloon color is a type with its own fall time and max height.
@@ -7,22 +7,22 @@
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
-  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
-} from './config.js?v=20261201v3p';
+  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
+} from './config.js?v=20261201v4a';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3p';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3p';
-import * as Sound from './sound.js?v=20261201v3p';
-import * as Rec from './recorder.js?v=20261201v3p'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3p';
+} from './settings.js?v=20261201v4a';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v4a';
+import * as Sound from './sound.js?v=20261201v4a';
+import * as Rec from './recorder.js?v=20261201v4a'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4a';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
 const SWING_MS = 260;      // cosmetic arm swing after a touch
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
 // Mid-air hop steering (Dec 1 10:27 AM ET). Scaled by the 'Air steering' slider
-// (k = airSteer / 50, so the default 50 = these values; 0 = off):
+// (k = airSteer / 50, so 50 = these values; soft default 20 does not reverse a hop; 0 = off):
 // holding a finger / key eases air vx toward dir * runSpeed * max * k at accel * k px/s^2;
 // a quick tap in the air nudges vx by nudge toward the screen half tapped (clamped to +-runSpeed).
 const AIR = { max: 1.0, accel: 900, nudge: 150 };
@@ -59,6 +59,36 @@ function drawGem(g, x, y, r, color) {
 }
 const hex = (c) => parseInt(String(c).replace('#', ''), 16);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Dashed white outline for hidden figures revealed by flash / showHidden (not found).
+function dashCircle(g, x, y, r, color = 0xffffff, a = 0.9) {
+  const n = 20;
+  for (let i = 0; i < n; i += 2) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
+    g.lineStyle(1.6, color, a);
+    g.beginPath();
+    g.arc(x, y, r, a0, a1, false);
+    g.strokePath();
+  }
+}
+function dashRect(g, left, top, w, h, color = 0xffffff, a = 0.9) {
+  const segs = [[left, top, left + w, top], [left + w, top, left + w, top + h], [left + w, top + h, left, top + h], [left, top + h, left, top]];
+  for (const [x1, y1, x2, y2] of segs) {
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const dx = (x2 - x1) / len, dy = (y2 - y1) / len;
+    const dash = 5, gap = 4;
+    let d = 0, on = true;
+    while (d < len) {
+      const take = Math.min(on ? dash : gap, len - d);
+      if (on) {
+        g.lineStyle(1.6, color, a);
+        g.lineBetween(x1 + dx * d, y1 + dy * d, x1 + dx * (d + take), y1 + dy * (d + take));
+      }
+      d += take; on = !on;
+    }
+  }
+}
+
 
 // Speed dynamic for one color. From its fall time (ceiling to ground, s) and
 // max height (px climbed after a touch), work out a gentle gravity g, a capped
@@ -126,6 +156,7 @@ class GameScene extends Phaser.Scene {
     this.presses = new Map(); // pointer id -> press not yet a run (may become a hop tap)
     this.lastFacing = 1; // +1 right / -1 left: last nonzero run direction (tap hops this way when standing)
     this.runDir = 0;
+    this.resetMoveEnergy();
 
     // Auto helpers (admin): one smaller stick person per balloon color, drawn in that color.
     // No collider with the guy, each other, or obstacles (they pass through).
@@ -154,7 +185,7 @@ class GameScene extends Phaser.Scene {
     // Gem counter (fixed HUD): icon drawn in uiGfx, count next to it; best gems under the high score.
     this.gemsText = this.add.text(42, 50, '', { ...font, fontSize: '22px', color: '#eceae4' }).setOrigin(0, 0).setDepth(20).setScrollFactor(0);
     this.bestGemsText = this.add.text(WIDTH - 16, 42, '', { ...font, fontSize: '15px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
-    this.hintText = this.add.text(HINT.x, HINT.y, 'HOLD A FINGER TO RUN THERE', { ...font, fontSize: '16px', color: '#9a9890' })
+    this.hintText = this.add.text(HINT.x, HINT.y, 'HOLD A FINGER TO RUN, TAP TO HOP', { ...font, fontSize: '16px', color: '#9a9890' })
       .setOrigin(0.5).setDepth(9).setScrollFactor(0);
     // Balloon type chips (top center of the HUD): one dot + label per balloon.
     this.chipTexts = [];
@@ -175,12 +206,20 @@ class GameScene extends Phaser.Scene {
     this.arrowSide = 0;
     this.arrowsShown = [];
 
-    // Power-up on the ground (letter + label, world space) and active ones in the HUD.
-    this.puText = this.add.text(0, 0, '', { ...font, fontSize: '14px', color: '#0f1210' }).setOrigin(0.5).setDepth(5).setVisible(false);
-    this.puLabel = this.add.text(0, 0, '', { ...font, fontSize: '10px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+    // Power-ups on the ground (letter + label, world space) and active ones in the HUD.
+    this.puMarks = [];
+    for (let i = 0; i < 8; i += 1) {
+      this.puMarks.push({
+        text: this.add.text(0, 0, '', { ...font, fontSize: '14px', color: '#0f1210' }).setOrigin(0.5).setDepth(5).setVisible(false),
+        label: this.add.text(0, 0, '', { ...font, fontSize: '10px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(5).setVisible(false),
+      });
+    }
+    this.puText = this.puMarks[0].text;
+    this.puLabel = this.puMarks[0].label;
     this.puHud = Object.keys(POWERUPS).map(() => this.add.text(0, 66, '', { ...font, fontSize: '13px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(20).setScrollFactor(0).setVisible(false));
     this.puBanner = this.add.text(WIDTH / 2, 150, '', { ...font, fontSize: '20px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 }).setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
     this.resetPowerups();
+    this.resetWallGems();
     this.addText = this.add.text(WIDTH / 2, 120, '+1 BALLOON', { ...font, fontSize: '22px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 5 })
       .setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
     this.addedAt = -1e9;
@@ -216,8 +255,13 @@ class GameScene extends Phaser.Scene {
     const L = this.lv();
     if (!key || key === 'obstacles') this.layoutObstacles(this.guy.body.center.x);
     if (!key || key === 'gems') {
-      if (!L.gems) { this.gems = []; if (this.powerup && this.powerup.kind === 'burst') this.powerup = null; } else if (!this.gems.some((g) => !g.bonus)) this.resetGems();
+      if (!L.gems) {
+        this.gems = [];
+        this.powerups = (this.powerups || []).filter((p) => p.kind !== 'burst');
+        if (this.powerup && this.powerup.kind === 'burst') this.powerup = null;
+      } else if (!this.gems.some((g) => !g.bonus)) this.resetGems();
     }
+    if (!key) { this.resetPowerups(); this.resetWallGems(); }
     Rec.setMeta({ level: this.levelNum(), levelToggles: L });
     Rec.event(this.time.now, 'level', { level: this.levelNum(), toggles: L, changed: key || 'level' }); // recorder hook
     this.applyUi();
@@ -362,13 +406,13 @@ class GameScene extends Phaser.Scene {
 
   // Ramp: start with startBalloons, add one every rampEvery s up to maxBalloons.
   stepRamp(time, s) {
-    if (!s.rampOn || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
+    if (!s.rampOn || !this.balloons.length || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
     if (time - this.rampAt >= s.rampEvery * 1000) { this.rampAt = time; this.addBalloon('ramp'); }
   }
 
   syncAlias() {
     const b = this.balloons[0];
-    this.balloon = b.obj; this.balloonR = b.r; this.phys = b.phys;
+    this.balloon = b ? b.obj : null; this.balloonR = b ? b.r : 0; this.phys = b ? b.phys : this.phys;
   }
 
   shownColor(b) { return getSettings().showColors ? b.kind.color : NEUTRAL_BALLOON; }
@@ -467,7 +511,7 @@ class GameScene extends Phaser.Scene {
     const grounded = this.onGround();
     const side = dir < 0 ? 'left' : 'right';
     Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, dir, why: info.why || 'debug', half: info.half || null, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
-    if (!grounded || this.hopping || this.over) return false;
+    if (!grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false;
     const G = GUY.gravity;
     const h = Math.max(HOP.minHeight, s.hopHeight);
     const vy = Math.sqrt(2 * G * h);
@@ -483,6 +527,7 @@ class GameScene extends Phaser.Scene {
 
   // Mid-air steering while hopping: a held finger / key eases hopVx toward that side.
   stepAirSteer(time, s, delta, source) {
+    if (this.diving) return;
     const k = clamp(s.airSteer, 0, 100) / 50;
     const dir = this.runDir; // steering finger or keys this frame (computed before the hop override)
     const why = source === 'keyboard' ? 'key' : 'hold';
@@ -505,7 +550,7 @@ class GameScene extends Phaser.Scene {
   // A quick tap while airborne from a hop: one-time nudge toward the screen half tapped.
   airNudge(dir, info = {}) {
     const s = getSettings();
-    if (!this.hopping || this.over || s.airSteer <= 0) return false;
+    if (!this.hopping || this.diving || this.over || s.airSteer <= 0) return false;
     const before = this.hopVx;
     // Toward that side by AIR.nudge, never past +-runSpeed (an already faster vx that way is kept).
     this.hopVx = dir > 0 ? Math.max(before, Math.min(before + AIR.nudge, s.runSpeed)) : Math.min(before, Math.max(before - AIR.nudge, -s.runSpeed));
@@ -520,7 +565,151 @@ class GameScene extends Phaser.Scene {
   }
 
   // Guy's run speed right now (power-ups / obstacles hook in here).
-  guySpeed(s) { return s.runSpeed * (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1) * (this.isActive('boots') ? POWERUPS.boots.speedMul : 1); }
+  guySpeed(s) {
+    let mul = (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1) * (this.isActive('boots') ? POWERUPS.boots.speedMul : 1);
+    if (s.energyOn && this.energy < 10) mul *= (s.walkMul || 0.45); // red / out of energy: slow to a walk, never stop, arms still work
+    else if (this.sprinting && s.sprintOn) mul *= (s.sprintMul || 1.6);
+    return s.runSpeed * mul;
+  }
+
+  resetMoveEnergy() {
+    this.energy = 100;
+    this.energyBand = 'green';
+    this.sprinting = false;
+    this.sprintDir = 0;
+    this.runHoldAt = 0;
+    this.runHoldDir = 0;
+    this.diving = false;
+    this.diveRecoverUntil = 0;
+    this.mercyRolls = {};
+    this.lastEnergyLog = 0;
+  }
+
+  isRecovering(time = this.time.now) { return time < (this.diveRecoverUntil || 0); }
+  isRevealed(time = this.time.now) { return this.isFlashing(time) || !!getSettings().showHidden; }
+
+  energyColor(s = getSettings()) {
+    const min = s.sprintMin ?? 33;
+    if (this.energy >= min) return 'green';
+    if (this.energy >= 10) return 'yellow';
+    return 'red';
+  }
+
+  logEnergy(time, why) {
+    Rec.event(time, 'energy', { energy: Math.round(this.energy), band: this.energyColor(), why, sprinting: !!this.sprinting, diving: !!this.diving }); // recorder hook
+    this.lastEnergyLog = time;
+  }
+
+  stepEnergy(time, s, delta, vx) {
+    if (!s.energyOn) { this.energy = 100; this.energyBand = 'green'; return; }
+    const dt = Math.min(50, delta) / 1000;
+    const moving = Math.abs(vx) > 16;
+    if (this.diving || this.hopping) {
+      // no extra drain in the air; a dive already paid its burst
+    } else if (!moving || this.isRecovering(time)) {
+      this.energy = Math.min(100, this.energy + (s.energyRegen || 0) * dt);
+    } else if (this.onGround()) {
+      if (this.energy < 10) this.energy = Math.max(0, this.energy); // walking while red: no further drain, rest to recover
+      else {
+        const drain = this.sprinting ? (s.sprintDrain || 0)
+          : (Math.abs(vx) < 0.7 * s.runSpeed ? (s.walkDrain || 0) : (s.runDrain || 0));
+        this.energy = Math.max(0, this.energy - drain * dt);
+      }
+    }
+    const band = this.energyColor(s);
+    if (band !== this.energyBand) { this.energyBand = band; this.logEnergy(time, 'band'); }
+  }
+
+  endSprint(time, why) {
+    if (!this.sprinting) return;
+    this.sprinting = false;
+    Rec.event(time, 'sprintEnd', { why, energy: Math.round(this.energy), dir: this.sprintDir }); // recorder hook
+    this.sprintDir = 0;
+  }
+
+  stepSprint(time, s, dir) {
+    if (!s.sprintOn || this.diving || this.isRecovering(time)) {
+      this.endSprint(time, 'off');
+      this.runHoldAt = 0; this.runHoldDir = 0;
+      return;
+    }
+    const minE = s.energyOn ? (s.sprintMin ?? 33) : 0;
+    const can = this.energy >= minE;
+    if (this.onGround() && dir && !this.hopping) {
+      if (this.runHoldDir !== dir) { this.runHoldDir = dir; this.runHoldAt = time; }
+      const held = time - (this.runHoldAt || time);
+      if (can && held >= (s.sprintHold || 1) * 1000) {
+        if (!this.sprinting) {
+          this.sprinting = true;
+          this.sprintDir = dir;
+          Rec.event(time, 'sprintStart', { dir, energy: Math.round(this.energy), heldMs: Math.round(held) }); // recorder hook
+        }
+      }
+    } else if (this.onGround() && !dir) {
+      this.endSprint(time, 'stop');
+      this.runHoldAt = 0; this.runHoldDir = 0;
+    }
+    if (this.sprinting && s.energyOn && this.energy < minE) this.endSprint(time, 'energy');
+    if (this.sprinting && dir && this.sprintDir && dir !== this.sprintDir && this.onGround() && !this.hopping) {
+      this.endSprint(time, 'turn');
+      this.runHoldDir = dir; this.runHoldAt = time;
+    }
+  }
+
+  maybeDive(time, s) {
+    if (!s.diveOn || !this.sprinting || this.hopping || this.diving || this.isRecovering(time) || !this.onGround()) return;
+    const gx = this.guy.body.center.x;
+    const hopX = (s.hopDistance || 130) + GUY.width / 2 + GUY.handRadius + 8;
+    const diveX = (s.diveDistance || 260) + GUY.width / 2 + GUY.handRadius + 8;
+    const hopY = Math.max(HOP.minHeight, s.hopHeight || 80);
+    const diveY = Math.max(hopY + 10, s.diveHeight || 140);
+    const mercy = s.diveMercyPx || 0;
+    const chance = s.diveMercyChance || 0;
+    let best = null;
+    for (const b of this.balloons) {
+      if (b.body.velocity.y < 0) continue; // falling (or resting) balloons only
+      const dx = b.body.center.x - gx;
+      const adx = Math.abs(dx);
+      const above = FLOOR_Y - b.body.center.y;
+      const inHop = adx <= hopX && above <= hopY + b.r + 30;
+      const inDive = adx <= diveX && above <= diveY + b.r + 30;
+      const near = !inDive && adx <= diveX + mercy && above <= diveY + b.r + 30 + mercy;
+      if (inHop) continue;
+      let why = null;
+      if (inDive) why = 'inReach';
+      else if (near) {
+        const key = String(b.id);
+        if (this.mercyRolls[key] == null) this.mercyRolls[key] = Math.random() * 100 < chance;
+        if (this.mercyRolls[key]) why = 'mercy';
+      }
+      if (why && (!best || adx < best.adx)) best = { b, dir: dx < 0 ? -1 : 1, why, adx };
+    }
+    if (best) this.requestDive(best.dir, best.why, best.b);
+  }
+
+  requestDive(dir, why, balloon) {
+    const s = getSettings();
+    const time = this.time.now;
+    const gb = this.guy.body;
+    if (!this.onGround() || this.hopping || this.over) return false;
+    const G = GUY.gravity;
+    const h = Math.max((s.hopHeight || 80) + 10, s.diveHeight || 140);
+    const dist = Math.max((s.hopDistance || 130) + 10, s.diveDistance || 260);
+    const vy = Math.sqrt(2 * G * h);
+    const flight = (2 * vy) / G;
+    this.hopVx = dir * dist / flight;
+    gb.setVelocity(this.hopVx, -vy);
+    this.hopping = true;
+    this.diving = true;
+    this.airSeg = null;
+    this.hopAt = time;
+    const cost = (s.diveCostSec || 2) * (s.sprintDrain || 16);
+    if (s.energyOn) { this.energy = Math.max(0, this.energy - cost); this.logEnergy(time, 'dive'); }
+    this.endSprint(time, 'dive');
+    Rec.event(time, 'dive', { why, dir, balloonId: balloon && balloon.id, color: balloon && balloon.kind.id, energy: Math.round(this.energy), cost: Math.round(cost), height: h, distance: dist, guyX: Math.round(gb.center.x) }); // recorder hook
+    return true;
+  }
+
 
   // ---- Obstacles ----
   // Random layout per round: spread out, off the start spot, inside the walls.
@@ -617,29 +806,50 @@ class GameScene extends Phaser.Scene {
       for (const b of this.balloons) if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
 
       this.stepPresses(time);
-      const speed = this.guySpeed(s);
-      let vx = 0;
-      let source = 'touch';
-      const tx = this.steerTargetX();
-      if (tx !== null) {
-        const dx = tx - this.guy.body.center.x;
-        if (Math.abs(dx) > STEER_DEAD) vx = Math.sign(dx) * Math.min(speed, Math.abs(dx) * 8);
-      }
-      if (this.keys) {
-        const k = this.keys;
-        const kAxis = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
-        if (kAxis !== 0) { vx = kAxis * speed; source = 'keyboard'; }
-      }
+      const recovering = this.isRecovering(time);
+      const wish = (speed) => {
+        let vx = 0, source = 'touch';
+        const tx = this.steerTargetX();
+        if (tx !== null) {
+          const dx = tx - this.guy.body.center.x;
+          if (Math.abs(dx) > STEER_DEAD) vx = Math.sign(dx) * Math.min(speed, Math.abs(dx) * 8);
+        }
+        if (this.keys) {
+          const k = this.keys;
+          const kAxis = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
+          if (kAxis !== 0) { vx = kAxis * speed; source = 'keyboard'; }
+        }
+        if (recovering) vx = 0;
+        return { vx, source };
+      };
+      let { vx, source } = wish(this.guySpeed(s));
       // Facing: running direction from the steering finger or keys; standing
       // still keeps the last nonzero one (a tap hops that way).
       this.runDir = Math.sign(vx);
-      if (this.runDir && !this.hopping) this.lastFacing = this.runDir;
+      if (this.runDir && !this.hopping && !this.diving) this.lastFacing = this.runDir;
       if (this.hopping) {
-        // In the air: keep the hop's sideways speed (re-applied, so brushing a
-        // crate side doesn't kill it). Landed: back to running.
-        if (this.onGround() && this.time.now - this.hopAt > 80) { this.hopping = false; this.endAirSteer(time); }
-        else { this.stepAirSteer(time, s, delta, source); vx = this.hopVx; }
+        // In the air: keep the hop/dive sideways speed (re-applied, so brushing a
+        // crate side doesn't kill it). Landed: back to running, or dive recovery.
+        if (this.onGround() && this.time.now - this.hopAt > 80) {
+          if (this.diving) {
+            this.diveRecoverUntil = time + (s.diveRecover || 1) * 1000;
+            Rec.event(time, 'diveLand', { energy: Math.round(this.energy), recover: s.diveRecover || 1, guyX: Math.round(this.guy.body.center.x) }); // recorder hook
+          }
+          this.hopping = false;
+          this.diving = false;
+          this.endAirSteer(time);
+          ({ vx, source } = wish(this.guySpeed(s)));
+          this.runDir = Math.sign(vx);
+        } else { this.stepAirSteer(time, s, delta, source); vx = this.hopVx; }
       }
+      if (!this.hopping && !recovering) {
+        this.stepSprint(time, s, this.runDir);
+        ({ vx, source } = wish(this.guySpeed(s)));
+        this.runDir = Math.sign(vx);
+        this.maybeDive(time, s);
+        if (this.diving) vx = this.hopVx;
+      }
+      this.stepEnergy(time, s, delta, vx);
       this.guy.body.setVelocityX(vx);
       this.stepPuddles(time);
       const dir = Math.sign(vx); // recorder hook: run direction changes
@@ -649,15 +859,17 @@ class GameScene extends Phaser.Scene {
       for (const b of this.balloons) this.checkHit(time, s, b, this.guy.body, 'guy');
       this.checkGems(time, s);
       const b0 = this.balloons[0];
-      const others = this.balloons.slice(1).map((b) => [b.id, Math.round(b.body.center.x), Math.round(b.body.center.y), Math.round(b.body.velocity.y)]);
-      Rec.frame(time, this.game.loop.frame, b0.body, this.guy.body, this.cameras.main.scrollX, others); // recorder hook
+      if (b0) {
+        const others = this.balloons.slice(1).map((b) => [b.id, Math.round(b.body.center.x), Math.round(b.body.center.y), Math.round(b.body.velocity.y)]);
+        Rec.frame(time, this.game.loop.frame, b0.body, this.guy.body, this.cameras.main.scrollX, others); // recorder hook
+      }
       this.checkFloor();
     }
     this.draw();
   }
 
   // Runs every live frame before touches are checked.
-  preStep(time, s) { this.stepRamp(time, s); this.stepPowerups(time, s); this.stepHelper(time, s); }
+  preStep(time, s) { this.stepRamp(time, s); this.stepPowerups(time, s); this.stepWallGems(time, s); this.stepHelper(time, s); }
 
   // Per-color helper settings (real type, even when colors are hidden).
   helperCfg(h, s) {
@@ -730,88 +942,157 @@ class GameScene extends Phaser.Scene {
 
   // ---- Power-ups ----
   isActive(kind) { return !!(this.active && this.active[kind] && this.active[kind] > this.time.now); }
+  isFlashing(time = this.time.now) { return !!(this.flashUntil && time < this.flashUntil); }
 
   resetPowerups() {
-    this.powerup = null;            // the one on the ground: { kind, x, bornAt }
-    this.active = {};               // kind -> until (ms, game clock)
+    this.powerups = [];           // all ground pickups
+    this.powerup = null;          // last timer / debug spawn (tests read this)
+    this.active = {};             // kind -> until (ms, game clock)
     this.puSeq = this.puSeq || 0;
     this.nextPowerupAt = this.time.now + getSettings().powerupEvery * 1000;
     this.puFlash = null;
+    this.flashAt = 0;
+    this.flashUntil = 0;
+    this.placeStartPowerups();
   }
 
-  spawnPowerup(time, s, kind = null, x = null) {
+  // Level 1: one visible lightning pickup and one hidden one, so the flash has something to reveal.
+  placeStartPowerups() {
+    const s = getSettings();
+    if (this.levelNum() !== 1 || !s.lightningOn) return;
+    const time = this.time.now;
+    this.spawnPowerup(time, s, 'flash', 1280, { placed: true, hidden: false });
+    this.spawnPowerup(time, s, 'flash', 280, { placed: true, hidden: true });
+    this.powerup = null; // placed pickups are not the timer/debug slot
+  }
+
+  spawnPowerup(time, s, kind = null, x = null, opts = {}) {
     const kinds = Object.keys(POWERUPS);
-    const pool = this.lv().gems ? kinds : kinds.filter((k) => k !== 'burst'); // gems off: no gem bursts
-    if (!kind || !pool.includes(kind)) kind = pool[Math.floor(Math.random() * pool.length)];
+    const allowed = (k) => k && (k !== 'burst' || this.lv().gems) && (k !== 'flash' || s.lightningOn);
+    // Lightning is placed once per round on level 1, never from the timer pool.
+    if (!allowed(kind)) {
+      const pool = kinds.filter((k) => allowed(k) && k !== 'flash');
+      kind = pool[Math.floor(Math.random() * pool.length)];
+    }
+    if (!kind) return null;
     if (x === null) {
       const gx = this.guy.body.center.x;
       const lo = WALL + 30, hi = WORLD_W - WALL - 30;
       for (let tries = 0; tries < 80; tries += 1) {
         const c = gx + (Math.random() < 0.5 ? -1 : 1) * (POWERUP.near + Math.random() * (POWERUP.far - POWERUP.near));
-        if (c < lo || c > hi || this.blockedSpot(c) || this.gems.some((g) => Math.abs(g.x - c) < 40)) continue;
+        if (c < lo || c > hi || this.blockedSpot(c) || this.gems.some((g) => Math.abs(g.x - c) < 40) || (this.powerups || []).some((p) => Math.abs(p.x - c) < 40)) continue;
         x = c; break;
       }
       if (x === null) x = clamp(gx + 300, lo, hi);
     }
     this.puSeq += 1;
-    this.powerup = { id: this.puSeq, kind, x, bornAt: time };
-    Rec.event(time, 'powerupSpawn', { id: this.puSeq, kind, x: Math.round(x) }); // recorder hook
+    const pu = { id: this.puSeq, kind, x, bornAt: time, placed: !!opts.placed, hidden: !!opts.hidden, state: opts.hidden ? 'hidden' : 'ready', revealedAt: 0 };
+    this.powerups = this.powerups || [];
+    this.powerups.push(pu);
+    if (!pu.placed) this.powerup = pu;
+    Rec.event(time, 'powerupSpawn', { id: pu.id, kind, x: Math.round(x), hidden: !!pu.hidden, placed: !!pu.placed }); // recorder hook
+    return pu;
   }
 
   stepPowerups(time, s) {
-    // Expire timed ones.
     for (const k of Object.keys(this.active)) {
       if (this.active[k] && this.active[k] <= time) { delete this.active[k]; Rec.event(time, 'powerupEnd', { kind: k }); } // recorder hook
     }
-    // Ground pickup: spawn on a timer, one at a time; it leaves after groundSecs.
-    if (this.powerup) {
-      if (time - this.powerup.bornAt > POWERUP.groundSecs * 1000) {
-        Rec.event(time, 'powerupExpire', { id: this.powerup.id, kind: this.powerup.kind }); // recorder hook
-        this.powerup = null;
-        this.nextPowerupAt = time + s.powerupEvery * 1000;
-      } else {
-        const gb = this.guy.body;
-        if (gb.bottom >= FLOOR_Y - 40 && Math.abs(this.powerup.x - gb.center.x) <= GUY.width / 2 + POWERUP.radius) this.collectPowerup(time, s);
+    for (const pu of this.powerups || []) {
+      if (pu.state === 'blink' && time - pu.revealedAt >= REVEAL_BLINK_MS) pu.state = 'ready';
+    }
+    this.powerups = (this.powerups || []).filter((pu) => {
+      if (pu.placed) return true;
+      if (time - pu.bornAt > POWERUP.groundSecs * 1000) {
+        Rec.event(time, 'powerupExpire', { id: pu.id, kind: pu.kind }); // recorder hook
+        if (this.powerup && this.powerup.id === pu.id) {
+          this.powerup = null;
+          this.nextPowerupAt = time + s.powerupEvery * 1000;
+        }
+        return false;
       }
-    } else if (s.powerupEvery > 0 && time >= this.nextPowerupAt) {
-      this.spawnPowerup(time, s);
-    } else if (s.powerupEvery <= 0) {
-      this.nextPowerupAt = time;
+      return true;
+    });
+    const gb = this.guy.body;
+    if (gb.bottom >= FLOOR_Y - 40) {
+      const reach = GUY.width / 2 + POWERUP.radius;
+      for (const pu of [...this.powerups]) {
+        if (Math.abs(pu.x - gb.center.x) <= reach) this.touchPowerup(time, s, pu);
+      }
+    }
+    const hasTimer = this.powerups.some((p) => !p.placed);
+    if (!hasTimer) {
+      if (s.powerupEvery > 0 && time >= this.nextPowerupAt) this.spawnPowerup(time, s);
+      else if (s.powerupEvery <= 0) this.nextPowerupAt = time;
     }
   }
 
-  collectPowerup(time, s) {
-    const pu = this.powerup;
+  touchPowerup(time, s, pu) {
+    if (pu.state === 'hidden') {
+      pu.state = 'blink';
+      pu.revealedAt = time;
+      Rec.event(time, 'powerupReveal', { id: pu.id, kind: pu.kind, x: Math.round(pu.x) }); // recorder hook
+      return;
+    }
+    if (pu.state === 'blink') return;
+    this.collectPowerup(time, s, pu);
+  }
+
+  collectPowerup(time, s, pu = this.powerup) {
+    if (!pu) return;
     const def = POWERUPS[pu.kind];
-    this.powerup = null;
-    this.nextPowerupAt = time + s.powerupEvery * 1000;
+    this.powerups = (this.powerups || []).filter((p) => p.id !== pu.id);
+    if (this.powerup && this.powerup.id === pu.id) {
+      this.powerup = null;
+      this.nextPowerupAt = time + s.powerupEvery * 1000;
+    }
     this.puFlash = { kind: pu.kind, at: time, x: pu.x };
     if (s.sound) playChime();
-    if (def.instant) {
-      // Gem burst: bonus gems pop up around him (not on obstacles).
-      const tight = { ...s, gemSpacing: Math.min(s.gemSpacing, 45) }; // a burst can sit closer together
+    if (def.flash) {
+      const ms = Math.max(200, (s.flashSecs || 1) * 1000);
+      this.flashAt = time;
+      this.flashUntil = time + ms;
+    } else if (def.instant) {
+      const tight = { ...s, gemSpacing: Math.min(s.gemSpacing, 45) };
       for (let i = 0; i < def.gems; i += 1) this.addGem(time, tight, { center: this.guy.body.center.x, min: 90, max: 420 }, true);
     } else {
       this.active[pu.kind] = time + s.powerupSecs * 1000;
     }
-    Rec.event(time, 'powerup', { id: pu.id, kind: pu.kind, x: Math.round(pu.x), guyX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX), seconds: def.instant ? 0 : s.powerupSecs, bonusGems: def.instant ? def.gems : 0 }); // recorder hook
+    Rec.event(time, 'powerup', { id: pu.id, kind: pu.kind, x: Math.round(pu.x), guyX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX), seconds: def.flash ? (s.flashSecs || 1) : (def.instant ? 0 : s.powerupSecs), bonusGems: def.gems || 0, flash: !!def.flash }); // recorder hook
+  }
+
+  puVisible(pu, now) {
+    if (pu.state === 'hidden') return this.isRevealed(now); // flash / showHidden reveals it, does not find it
+    if (pu.state === 'blink') return Math.floor(now / 150) % 2 === 1;
+    if (!pu.placed) {
+      const left = POWERUP.groundSecs * 1000 - (now - pu.bornAt);
+      if (left < 3000 && Math.floor(now / 150) % 2 === 0) return 'dim';
+    }
+    return true;
   }
 
   drawPowerup(g) {
-    const pu = this.powerup;
-    if (!pu) { this.puText.setVisible(false); this.puLabel.setVisible(false); return; }
-    const def = POWERUPS[pu.kind];
     const now = this.time.now;
-    const left = POWERUP.groundSecs * 1000 - (now - pu.bornAt);
-    const blink = left < 3000 && Math.floor(now / 150) % 2 === 0;
-    const y = FLOOR_Y - POWERUP.lift + Math.sin(now / 260) * 3;
-    const a = blink ? 0.35 : 1;
-    g.fillStyle(0x000000, 0.35 * a).fillCircle(pu.x + 1.5, y + 2, POWERUP.radius + 1);
-    g.fillStyle(def.color, a).fillCircle(pu.x, y, POWERUP.radius);
-    g.lineStyle(2, 0xffffff, 0.85 * a).strokeCircle(pu.x, y, POWERUP.radius);
-    g.lineStyle(1.5, def.color, 0.5 * a).strokeCircle(pu.x, y, POWERUP.radius + 5 + Math.sin(now / 200) * 2);
-    this.puText.setText(def.letter).setPosition(pu.x, y).setAlpha(a).setVisible(true);
-    this.puLabel.setText(def.label).setColor(def.css).setPosition(pu.x, y - POWERUP.radius - 6).setAlpha(a).setVisible(true);
+    const list = this.powerups || [];
+    this.puMarks.forEach((m, i) => {
+      const pu = list[i];
+      if (!pu) { m.text.setVisible(false); m.label.setVisible(false); return; }
+      const show = this.puVisible(pu, now);
+      if (!show) { m.text.setVisible(false); m.label.setVisible(false); return; }
+      const def = POWERUPS[pu.kind];
+      const y = FLOOR_Y - POWERUP.lift + Math.sin(now / 260 + pu.id) * 3;
+      const ghost = pu.state === 'hidden';
+      const a = show === 'dim' ? 0.35 : (ghost ? 0.4 : 1);
+      g.fillStyle(0x000000, 0.35 * a).fillCircle(pu.x + 1.5, y + 2, POWERUP.radius + 1);
+      g.fillStyle(def.color, a).fillCircle(pu.x, y, POWERUP.radius);
+      if (ghost) dashCircle(g, pu.x, y, POWERUP.radius + 4, 0xffffff, 0.95);
+      else {
+        g.lineStyle(2, 0xffffff, 0.85 * a).strokeCircle(pu.x, y, POWERUP.radius);
+        g.lineStyle(1.5, def.color, 0.5 * a).strokeCircle(pu.x, y, POWERUP.radius + 5 + Math.sin(now / 200) * 2);
+      }
+      m.text.setText(def.letter).setPosition(pu.x, y).setAlpha(a).setVisible(true);
+      m.label.setText(def.label).setColor(def.css).setPosition(pu.x, y - POWERUP.radius - 6).setAlpha(a).setVisible(true);
+    });
   }
 
   // Any touch launches the balloon straight up, standing or running. No
@@ -854,7 +1135,75 @@ class GameScene extends Phaser.Scene {
     return true;
   }
 
-  // ---- Gems on the ground ----
+  // ---- Wall gems (4.0): one hidden gem flush against each edge wall ----
+  resetWallGems() {
+    this.wallHits = { left: 0, right: 0 };
+    this.wallHitAt = { left: 0, right: 0 };
+    const s = getSettings();
+    if (!s.wallGems) { this.wallGems = []; return; }
+    this.wallGems = [
+      { id: 'left', side: 'left', x: WALL + GEM.radius + 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[4], state: 'hidden', revealedAt: 0, collected: false },
+      { id: 'right', side: 'right', x: WORLD_W - WALL - GEM.radius - 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[3], state: 'hidden', revealedAt: 0, collected: false },
+    ];
+  }
+
+  // Debug / tests: count a wall touch and maybe reveal, ignoring the anti-spam window.
+  forceWallHit(side, n = 1) {
+    const s = getSettings();
+    const time = this.time.now;
+    for (let i = 0; i < n; i += 1) this.registerWallHit(time, s, side, true);
+  }
+
+  registerWallHit(time, s, side, force = false) {
+    if (!s.wallGems || (side !== 'left' && side !== 'right')) return;
+    const cool = Math.max(0, s.wallHitMs || 300);
+    if (!force && time - (this.wallHitAt[side] || 0) < cool) return;
+    this.wallHitAt[side] = time;
+    this.wallHits[side] = (this.wallHits[side] || 0) + 1;
+    Rec.event(time, 'wallHit', { side, hits: this.wallHits[side], hopping: this.hopping, guyX: Math.round(this.guy.body.center.x) }); // recorder hook
+    const g = (this.wallGems || []).find((x) => x.side === side && !x.collected);
+    if (g && g.state === 'hidden' && this.wallHits[side] >= s.wallGemTouches) {
+      g.state = 'blink';
+      g.revealedAt = time;
+      Rec.event(time, 'wallGemReveal', { side, hits: this.wallHits[side], x: Math.round(g.x) }); // recorder hook
+    }
+  }
+
+  stepWallGems(time, s) {
+    if (!s.wallGems) return;
+    for (const g of this.wallGems || []) {
+      if (!g.collected && g.state === 'blink' && time - g.revealedAt >= REVEAL_BLINK_MS) g.state = 'solid';
+    }
+    const b = this.guy.body;
+    let side = null;
+    if (b.blocked.left || b.x <= WALL + 0.6) side = 'left';
+    else if (b.blocked.right || b.right >= WORLD_W - WALL - 0.6) side = 'right';
+    if (side) this.registerWallHit(time, s, side, false);
+    if (b.bottom < FLOOR_Y - 40) return;
+    const reach = GUY.width / 2 + GEM.radius;
+    const gx = b.center.x;
+    for (const g of this.wallGems || []) {
+      if (g.collected || g.state !== 'solid') continue;
+      if (Math.abs(g.x - gx) > reach) continue;
+      g.collected = true;
+      this.gemsGot += 1;
+      if (this.gemsGot > this.bestGems) { this.bestGems = this.gemsGot; saveBest(this.bestGems, STORAGE_BEST_GEMS); }
+      this.sparkle = { x: g.x, y: g.y, color: g.color, at: time };
+      if (s.sound) playChime();
+      Rec.setGems(this.gemsGot); // recorder hook
+      Rec.event(time, 'gem', { gems: this.gemsGot, gemId: `wall-${g.side}`, wall: true, bonus: false, gemX: Math.round(g.x), guyX: Math.round(gx), guyVx: Math.round(b.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round((this.balloons[0] || this.droppedBalloon || { body: { center: { x: 0 } } }).body?.center?.x || 0), balloonY: Math.round((this.balloons[0] || this.droppedBalloon || { body: { center: { y: 0 } } }).body?.center?.y || 0), timeToGround: Math.round((this.soonest().t || 0) * 10) / 10 }); // recorder hook
+      this.applyUi();
+    }
+  }
+
+  wallGemVisible(g, now) {
+    if (g.collected) return false;
+    if (g.state === 'hidden') return this.isRevealed(now);
+    if (g.state === 'blink') return Math.floor(now / 150) % 2 === 1;
+    return true;
+  }
+
+    // ---- Gems on the ground ----
   gemSpotOk(x, s, away) {
     const lo = WALL + GEM.radius + 6, hi = WORLD_W - WALL - GEM.radius - 6;
     if (x < lo || x > hi) return false;
@@ -925,7 +1274,7 @@ class GameScene extends Phaser.Scene {
       this.sparkle = { x: gem.x, y: gem.y, color: gem.color, at: time };
       if (s.sound) playChime();
       Rec.setGems(this.gemsGot); // recorder hook
-      Rec.event(time, 'gem', { gems: this.gemsGot, gemId: gem.id, bonus: !!gem.bonus, gemX: Math.round(gem.x), guyX: Math.round(gx), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round(this.balloons[0].body.center.x), balloonY: Math.round(this.balloons[0].body.center.y), timeToGround: Math.round(this.soonest().t * 10) / 10 }); // recorder hook
+      Rec.event(time, 'gem', { gems: this.gemsGot, gemId: gem.id, bonus: !!gem.bonus, gemX: Math.round(gem.x), guyX: Math.round(gx), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round((this.balloons[0] || this.droppedBalloon || { body: { center: { x: 0 } } }).body?.center?.x || 0), balloonY: Math.round((this.balloons[0] || this.droppedBalloon || { body: { center: { y: 0 } } }).body?.center?.y || 0), timeToGround: Math.round((this.soonest().t || 0) * 10) / 10 }); // recorder hook
       if (!gem.bonus) this.addGem(time, s); // a new one appears elsewhere, so there's always something to run for
       this.applyUi();
     }
@@ -961,6 +1310,7 @@ class GameScene extends Phaser.Scene {
   }
 
   soonest() {
+    if (!this.balloons.length) return { b: this.droppedBalloon || null, t: Infinity };
     let best = { b: this.balloons[0], t: Infinity };
     for (const b of this.balloons) { const t = this.timeToGround(b); if (t < best.t) best = { b, t }; }
     return best;
@@ -994,11 +1344,24 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  // 4.0: a balloon that hits the floor leaves play; the round ends only when none remain.
+  removeBalloonSprite(b) {
+    if (b.collider) { b.collider.destroy(); b.collider = null; }
+    if (b.obj) { if (b.obj.body) b.obj.body.enable = false; b.obj.destroy(); }
+  }
+
   checkFloor() {
-    for (const b of this.balloons) {
-      const bb = b.body;
-      if (bb.blocked.down || bb.bottom >= FLOOR_Y - 0.5) { this.gameOver(b); return; }
+    const left = this.balloons.filter((b) => b.body && (b.body.blocked.down || b.body.bottom >= FLOOR_Y - 0.5));
+    if (!left.length) return;
+    const staying = this.balloons.filter((b) => !left.includes(b));
+    for (const b of left) {
+      Rec.event(this.time.now, 'balloonLeave', { reason: 'floor', id: b.id, color: b.kind.id, balloonType: b.kind.label, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), remaining: staying.length }); // recorder hook
     }
+    if (!staying.length) this.gameOver(left[left.length - 1]);
+    for (const b of left) this.removeBalloonSprite(b);
+    this.balloons = staying;
+    this.syncAlias();
+    this.applyUi();
   }
 
   gameOver(b) {
@@ -1009,7 +1372,7 @@ class GameScene extends Phaser.Scene {
     this.steer.id = null;
     this.presses.clear();
     const s = getSettings();
-    const gemsOn = this.lv().gems;
+    const gemsOn = this.lv().gems || this.gemsGot > 0;
     this.overGems.setText(gemsOn ? `Gems: ${this.gemsGot}` : '');
     this.overHits.setText(`Hits: ${this.hits}`);
     this.overBest.setText(gemsOn ? `Best: ${this.bestGems} ${this.bestGems === 1 ? 'gem' : 'gems'}, ${this.best} ${this.best === 1 ? 'hit' : 'hits'}` : `Best: ${this.best} ${this.best === 1 ? 'hit' : 'hits'}`);
@@ -1043,7 +1406,7 @@ class GameScene extends Phaser.Scene {
   }
 
   // Hook for later features: reset per-round state.
-  resetRound() { this.hopping = false; this.hopVx = 0; this.layoutObstacles(); this.resetPowerups(); }
+  resetRound() { this.hopping = false; this.hopVx = 0; this.resetMoveEnergy(); this.layoutObstacles(); this.resetPowerups(); this.resetWallGems(); }
 
   onSettings(key) {
     Rec.event(this.time.now, 'setting', { key, value: key === '*' ? 'defaults' : getSettings()[key] }); // recorder hook
@@ -1053,6 +1416,16 @@ class GameScene extends Phaser.Scene {
     else if (key === 'obstacleCount') this.layoutObstacles(this.guy.body.center.x);
     else if (key === 'level') this.applyLevel(null);
     else if (key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
+    if (key === 'wallGems' || key === '*') this.resetWallGems();
+    if (key === '*') this.resetPowerups();
+    else if (key === 'lightningOn') {
+      if (getSettings().lightningOn) {
+        if (!(this.powerups || []).some((p) => p.kind === 'flash' && p.placed)) this.placeStartPowerups();
+      } else {
+        this.powerups = (this.powerups || []).filter((p) => p.kind !== 'flash');
+        if (this.powerup && this.powerup.kind === 'flash') this.powerup = null;
+      }
+    }
     this.applyUi();
   }
 
@@ -1060,7 +1433,7 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     this.hitsText.setText(`${this.hits}`).setVisible(s.showHits);
     this.bestText.setText(`Best ${this.best}`).setVisible(s.showBest);
-    const gemsOn = s.showGems && this.lv().gems; // level toggle: gem HUD hides with gems off
+    const gemsOn = s.showGems && (this.lv().gems || this.gemsGot > 0); // HUD also shows after a wall gem is collected
     this.gemsText.setText(`${this.gemsGot}`).setVisible(gemsOn);
     this.bestGemsText.setText(`Best gems ${this.bestGems}`).setVisible(s.showBest && gemsOn);
     this.hintText.setVisible(s.showHitHint);
@@ -1097,7 +1470,7 @@ class GameScene extends Phaser.Scene {
     const gx = body.center.x, top = body.y, feet = body.bottom;
     const hr = GUY.headRadius * k;
     const headY = top + hr, neck = top + 2 * hr, hip = feet - 34 * k, shoulder = neck + 6 * k;
-    gg.lineStyle(opts.line || 4, opts.color || 0xeceae4, 1);
+    gg.lineStyle(opts.line || 4, opts.color || 0xeceae4, opts.ghost ? 0.4 : 1);
     gg.strokeCircle(gx, headY, hr - 1);
     gg.lineBetween(gx, neck, gx, hip);
     const sw = Math.sin(opts.phase) * 10 * k;
@@ -1126,6 +1499,7 @@ class GameScene extends Phaser.Scene {
       gg.lineBetween(gx, hip, gx - 9 * k + sw, feet);
       gg.lineBetween(gx, hip, gx + 9 * k - sw, feet);
     }
+    if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
   }
 
   draw() {
@@ -1144,6 +1518,17 @@ class GameScene extends Phaser.Scene {
       const bob = Math.sin(now / 320 + gem.id) * 2;
       drawGem(gm, gem.x, gem.y + bob, GEM.radius * (0.4 + 0.6 * age), gem.color);
     }
+    for (const gem of this.wallGems || []) {
+      if (!this.wallGemVisible(gem, now)) continue;
+      const bob = Math.sin(now / 320 + (gem.side === 'left' ? 1 : 2)) * 2;
+      const ghost = gem.state === 'hidden';
+      if (ghost) {
+        gm.fillStyle(gem.color, 0.35).fillCircle(gem.x, gem.y + bob, GEM.radius);
+        dashCircle(gm, gem.x, gem.y + bob, GEM.radius + 4, 0xffffff, 0.95);
+      } else {
+        drawGem(gm, gem.x, gem.y + bob, GEM.radius, gem.color);
+      }
+    }
     this.drawPowerup(gm);
     if (this.sparkle) {
       const k = (now - this.sparkle.at) / 350;
@@ -1159,9 +1544,9 @@ class GameScene extends Phaser.Scene {
     // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;
     u.clear();
-    if (s.showGems && this.lv().gems) drawGem(u, 26, 63, 9, GEM_COLORS[2]);
+    if (s.showGems && (this.lv().gems || this.gemsGot > 0)) drawGem(u, 26, 63, 9, GEM_COLORS[2]);
     if (s.showColors) {
-      this.chipTexts.forEach((t, i) => { if (t.visible) u.fillStyle(hex(this.balloons[i].kind.color), 1).fillCircle(t.x, 26, 6); });
+      this.chipTexts.forEach((t, i) => { if (t.visible && this.balloons[i]) u.fillStyle(hex(this.balloons[i].kind.color), 1).fillCircle(t.x, 26, 6); });
     }
     if (this.steer.id !== null && !this.over) {
       u.lineStyle(2, 0xc9a227, 0.7).strokeCircle(this.steer.sx, FLOOR_Y + 22, 10);
@@ -1170,12 +1555,19 @@ class GameScene extends Phaser.Scene {
     this.addText.setVisible(!this.over && since < 1500).setAlpha(since < 1000 ? 1 : 1 - (since - 1000) / 500);
     this.drawHudExtras(u, s);
     this.drawArrows(u, s);
+    if (this.isFlashing(now)) {
+      const dur = Math.max(1, this.flashUntil - this.flashAt);
+      const life = (now - this.flashAt) / dur;
+      const a = (life < 0.15 ? life / 0.15 : 1 - (life - 0.15) / 0.85) * 0.55;
+      u.fillStyle(0xfff6c0, Math.max(0, a)).fillRect(0, 0, WIDTH, HEIGHT);
+    }
   }
 
   drawExtras(gg, s) {
     // Visible, active helpers only, each in its balloon color. Spacing is draw-only:
     // two helpers closer than HELPER_SPACING are drawn nudged apart (physics untouched).
-    const shown = this.helpers.filter((h) => h.active && this.helperCfg(h, s).visible && this.helperCfg(h, s).mul > 0);
+    const flash = this.isRevealed();
+    const shown = this.helpers.filter((h) => h.active && this.helperCfg(h, s).mul > 0 && (this.helperCfg(h, s).visible || flash));
     for (const h of this.helpers) { h.drawX = h.body.center.x; h.drawn = shown.includes(h); }
     shown.sort((a, b) => a.body.center.x - b.body.center.x || a.index - b.index);
     for (let i = 1; i < shown.length; i += 1) {
@@ -1188,7 +1580,8 @@ class GameScene extends Phaser.Scene {
     for (const h of shown) {
       const off = h.drawX - h.body.center.x;
       const view = { center: { x: h.drawX }, y: h.body.y, bottom: h.body.bottom, height: h.body.height };
-      this.drawStick(gg, off ? view : h.body, { phase: h.phase, swingAt: h.swingAt, color: hex(h.kind.color), line: 3 });
+      const ghost = !this.helperCfg(h, s).visible; // revealed by flash / showHidden, not found
+      this.drawStick(gg, off ? view : h.body, { phase: h.phase, swingAt: h.swingAt, color: hex(h.kind.color), line: 3, ghost });
     }
   }
   // Active power-ups with a countdown (fixed HUD, under the type chips), plus a short banner on pickup.
@@ -1205,8 +1598,23 @@ class GameScene extends Phaser.Scene {
     const f = this.puFlash;
     if (f && now - f.at < 1300 && !this.over) {
       const def = POWERUPS[f.kind];
-      this.puBanner.setText(def.instant ? `${def.name}! +${def.gems} gems` : `${def.name}!`).setColor(def.css).setAlpha(now - f.at < 900 ? 1 : 1 - (now - f.at - 900) / 400).setVisible(true);
+      const banner = def.flash ? `${def.name}!` : (def.instant ? `${def.name}! +${def.gems} gems` : `${def.name}!`);
+      this.puBanner.setText(banner).setColor(def.css).setAlpha(now - f.at < 900 ? 1 : 1 - (now - f.at - 900) / 400).setVisible(true);
     } else this.puBanner.setVisible(false);
+    this.drawEnergyBar(u, getSettings());
+  }
+
+  // Energy bar: visible from the start of the round when energy is on (Don, 11:10 AM ET).
+  drawEnergyBar(u, s) {
+    if (!s.energyOn || !s.showEnergy || this.over) return;
+    const x = 16, y = 108, w = 128, h = 10;
+    const band = this.energyColor(s);
+    const color = band === 'green' ? 0x2fd16a : (band === 'yellow' ? 0xf2c94c : 0xe5484d);
+    u.fillStyle(0x000000, 0.45).fillRect(x - 1, y - 1, w + 2, h + 2);
+    u.fillStyle(0x1a1e1a, 1).fillRect(x, y, w, h);
+    const fill = w * clamp(this.energy, 0, 100) / 100;
+    if (fill > 0) u.fillStyle(color, 1).fillRect(x, y, fill, h);
+    u.lineStyle(1, 0xeceae4, 0.7).strokeRect(x, y, w, h);
   }
 
   // One arrow per off-screen balloon at its height; if two crowd on the same
@@ -1242,7 +1650,7 @@ class GameScene extends Phaser.Scene {
   debugState() {
     const s = getSettings();
     const cam = this.cameras.main;
-    const bal = (b) => ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys } });
+    const bal = (b) => b && b.body ? ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys } }) : null;
     const firstArrow = this.arrowTexts.find((t) => t.visible);
     const firstTimer = this.timerTexts[0];
     return {
@@ -1253,9 +1661,9 @@ class GameScene extends Phaser.Scene {
       physicsPaused: this.physics.world.isPaused,
       frames: this.debugFrames || 0,
       loopFrame: this.game.loop.frame,
-      balloon: bal(this.balloons[0]),
+      balloon: bal(this.balloons[0] || this.droppedBalloon),
       balloons: this.balloons.map(bal),
-      phys: { ...this.balloons[0].phys },
+      phys: this.balloons[0] ? { ...this.balloons[0].phys } : (this.droppedBalloon ? { ...this.droppedBalloon.phys } : null),
       dropped: this.droppedBalloon ? this.droppedBalloon.id : null,
       guy: { x: this.guy.body.center.x, left: this.guy.body.x, right: this.guy.body.right, top: this.guy.body.y, feet: this.guy.body.bottom, vx: this.guy.body.velocity.x, vy: this.guy.body.velocity.y, onGround: this.onGround() },
       camera: { scrollX: cam.scrollX, width: cam.width },
@@ -1266,8 +1674,26 @@ class GameScene extends Phaser.Scene {
       helpers: this.helpers.map((h) => this.helperInfo(h, s)),
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
       hopping: this.hopping, lastFacing: this.lastFacing, runDir: this.runDir,
+      energy: Math.round(this.energy * 10) / 10,
+      energyBand: this.energyColor(s),
+      sprinting: !!this.sprinting,
+      diving: !!this.diving,
+      recovering: this.isRecovering(),
+      showHidden: !!s.showHidden,
       level: { n: this.levelNum(), toggles: this.lv() },
-      powerups: { ground: this.powerup ? { kind: this.powerup.kind, x: this.powerup.x, id: this.powerup.id } : null, active: Object.fromEntries(Object.keys(this.active).filter((k) => this.isActive(k)).map((k) => [k, (this.active[k] - this.time.now) / 1000])), hud: this.puHud.filter((t) => t.visible).map((t) => t.text), handScale: this.handScale(), speed: this.guySpeed(s), nextIn: (this.nextPowerupAt - this.time.now) / 1000 },
+      powerups: {
+        ground: this.powerup ? { kind: this.powerup.kind, x: this.powerup.x, id: this.powerup.id, state: this.powerup.state, hidden: this.powerup.state === 'hidden', placed: !!this.powerup.placed } : null,
+        groundList: (this.powerups || []).map((pu) => ({ kind: pu.kind, x: pu.x, id: pu.id, state: pu.state, hidden: pu.state === 'hidden', placed: !!pu.placed })),
+        flashing: this.isFlashing(),
+        flashLeft: this.isFlashing() ? (this.flashUntil - this.time.now) / 1000 : 0,
+        active: Object.fromEntries(Object.keys(this.active).filter((k) => this.isActive(k)).map((k) => [k, (this.active[k] - this.time.now) / 1000])),
+        hud: this.puHud.filter((t) => t.visible).map((t) => t.text),
+        handScale: this.handScale(),
+        speed: this.guySpeed(s),
+        nextIn: (this.nextPowerupAt - this.time.now) / 1000,
+      },
+      wallHits: { ...(this.wallHits || { left: 0, right: 0 }) },
+      wallGems: (this.wallGems || []).map((g) => ({ id: g.id, side: g.side, x: g.x, y: g.y, state: g.state, collected: !!g.collected, visible: this.wallGemVisible(g, this.time.now) })),
       inPuddle: this.inPuddle ? this.inPuddle.id : null,
       gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y, bonus: !!g.bonus })),
       gemsGot: this.gemsGot,
@@ -1282,6 +1708,8 @@ class GameScene extends Phaser.Scene {
         overTypes: this.overTypes.visible ? this.overTypes.text : '',
         chips: this.chipTexts.filter((t) => t.visible).map((t) => t.text),
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
+        hintText: this.hintText.text,
+        energyBar: !!(s.energyOn && s.showEnergy && !this.over),
         gameOver: this.overPanel.visible,
         timer: firstTimer.visible,
         timersShown: this.timerTexts.filter((t) => t.visible).length,
@@ -1450,8 +1878,13 @@ if (debugEnabled()) {
     placeB: (i, x, y, vx = 0, vy = 0) => { const b = sceneRef().balloons[i]; if (b) { b.body.reset(x, y); b.body.setVelocity(vx, vy); } },
     nextKinds: (ids) => { sceneRef().forceKinds = ids; },
     levelToggle: (n, key, v) => setLevelToggle(n, key, v),
-    powerup: (kind, x) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x); },
+    powerup: (kind, x, opts) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x, opts || {}); },
     hop: (dir = 1) => sceneRef().requestSideHop(dir < 0 ? -1 : 1, { source: 'debug' }),
+    wallHit: (side = 'left', n = 1) => sceneRef().forceWallHit(side, n),
+    flashNow: (secs) => { const sc = sceneRef(); const ms = Math.max(200, (secs ?? getSettings().flashSecs ?? 1) * 1000); sc.flashAt = sc.time.now; sc.flashUntil = sc.time.now + ms; },
+    setEnergy: (n) => { const sc = sceneRef(); sc.energy = Math.max(0, Math.min(100, Number(n))); sc.energyBand = sc.energyColor(); },
+    sprintNow: () => { const sc = sceneRef(); const s = getSettings(); if (!s.sprintOn) return false; sc.sprinting = true; sc.sprintDir = sc.runDir || sc.lastFacing || 1; sc.runHoldDir = sc.sprintDir; sc.runHoldAt = sc.time.now - (s.sprintHold || 1) * 1000; return true; },
+    diveNow: (dir, why = 'debug') => sceneRef().requestDive(dir < 0 ? -1 : 1, why, sceneRef().balloons[0]),
     facing: (dir) => { sceneRef().lastFacing = dir < 0 ? -1 : 1; },
     placeObs: (i, x) => { const sc = sceneRef(); const o = sc.obsList[i]; if (!o) return; o.x = x; if (o.rect) { o.rect.setPosition(x, o.rect.y); o.rect.body.updateFromGameObject(); } sc.drawObstacles(); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },

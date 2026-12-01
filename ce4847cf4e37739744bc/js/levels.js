@@ -1,10 +1,10 @@
-// Balloon 3.0 level design toggles (admin only, never shown to the player).
-// 3.0 had no level concept; this is the minimal one: an admin "Editing level N"
-// setting (1-100, the age-based framework in BUILD-PLAN.md: level N = age N),
-// which is also the level played. Each level stores four on/off switches in
-// balloon3.levels.v1. Missing = on, so play is unchanged until Don turns
-// something off. No progression or player level select yet.
-import { STORAGE_LEVELS } from './config.js?v=20261201v3p';
+// Balloon 4.0 level design toggles (admin only, never shown to the player).
+// An admin "Editing level N" setting (1-100, the age-based framework in
+// BUILD-PLAN.md: level N = age N), which is also the level played. Each level
+// stores four on/off switches in balloon3.levels.v1. Missing keys default on,
+// except level 1 starts with obstacles and ground gems off (Don, Dec 1 2026).
+// No progression or player level select yet.
+import { STORAGE_LEVELS } from './config.js?v=20261201v4a';
 
 export const LEVEL_MIN = 1;
 export const LEVEL_MAX = 100;
@@ -15,6 +15,9 @@ export const LEVEL_TOGGLES = [
   { key: 'arrows', label: 'Off-screen balloon arrows' },
 ];
 const DEFAULT_TOGGLES = Object.fromEntries(LEVEL_TOGGLES.map((t) => [t.key, true]));
+// Starting level (level 1): no crates / low walls / puddles, no extra ground gems.
+// Other levels stay all-on until Don turns something off. A saved value always wins.
+const LEVEL_START_DEFAULTS = { 1: { obstacles: false, gems: false } };
 
 let store = load();
 const listeners = new Set();
@@ -32,8 +35,9 @@ function save() {
 export const clampLevel = (n) => Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round(Number(n) || LEVEL_MIN)));
 
 export function getLevelToggles(n) {
-  const saved = store[String(clampLevel(n))] || {};
-  const out = { ...DEFAULT_TOGGLES };
+  const id = clampLevel(n);
+  const saved = store[String(id)] || {};
+  const out = { ...DEFAULT_TOGGLES, ...(LEVEL_START_DEFAULTS[id] || {}) };
   for (const k of Object.keys(out)) if (typeof saved[k] === 'boolean') out[k] = saved[k];
   return out;
 }

@@ -1,5 +1,5 @@
-// Balloon 3.0 config. Scroller: one guy, one balloon, a world ~4 screens wide.
-export const VERSION = '3.0';
+// Balloon 4.0 config. Scroller: one guy, balloons, a world ~4 screens wide.
+export const VERSION = '4.0';
 export const WIDTH = 390;
 export const HEIGHT = 844;
 export const BACKGROUND = '#0f1210';
@@ -52,7 +52,9 @@ export const POWERUPS = {
   slowmo: { label: 'SLOW-MO', name: 'Slow-mo balloons', letter: 'S', color: 0x3e8ed0, css: '#6fb0f0', fallMul: 0.5 },
   hands: { label: 'BIG HANDS', name: 'Big hands', letter: 'H', color: 0xf2c94c, css: '#f2c94c', handMul: 2 },
   burst: { label: 'GEM BURST', name: 'Gem burst', letter: 'G', color: 0xe93d82, css: '#f07aa8', gems: 5, instant: true },
+  flash: { label: 'FLASH', name: 'Lightning flash', letter: 'F', color: 0xffe066, css: '#ffe066', instant: true, flash: true },
 };
+export const REVEAL_BLINK_MS = 5000; // hidden gems / power-ups blink this long before they can be collected
 export const POWERUP = { radius: 13, lift: 18, groundSecs: 15, near: 200, far: 600 };
 export const HELPER = { width: 20, height: 56, color: 0xc9a227 };
 // Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),
