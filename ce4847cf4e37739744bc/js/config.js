@@ -84,6 +84,15 @@ export const BOARD1_SPAWN_Y = 592;
 // Board 1 step two: the blue balloon drifts in at about head height (so a walk-only
 // guy can reach it) and, at the default 10 % drift, also lands in about 3.0 s.
 export const BOARD1_BLUE_Y = 611;
+// 5.5: board 1 (and player board 2) door. A plain rectangular outline on the ground, locked at the start.
+// It sits left of the blue's fixed spawn spot, so the blue's drift path comes first and the door is the
+// far side of it. Both are inside the reachable, time-limited space: the guy is within about 940 after
+// the fifth green hit, the nearest wall only shows past 205 / 1355, so a walk to the blue (~180 px) and
+// back stays far from both (see board1WallProof). On screen from the start (guy at 780 sees 585-975)
+// and while the blue is being hit (guy near the blue sees it too).
+export const DOOR_OPEN_MS = 800;
+export const BOARD1_BLUE_X = 785;
+export const BOARD1_DOOR = { x: 700, w: 44, h: 100 };
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
 // screen. At the default walk speed and drift he cannot get there in the time one

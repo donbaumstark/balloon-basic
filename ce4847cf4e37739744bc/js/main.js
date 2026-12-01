@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5h';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -186,6 +186,8 @@ class GameScene extends Phaser.Scene {
     this.helpers = [];
     this.syncHelpers();
 
+    this.doorGfx = this.add.graphics().setDepth(2.5);
+    this.door = { state: 'locked', at: 0 };
     this.gemGfx = this.add.graphics().setDepth(4);
     this.balloonGfx = this.add.graphics().setDepth(5);
     this.guyGfx = this.add.graphics().setDepth(6);
@@ -482,6 +484,7 @@ class GameScene extends Phaser.Scene {
 
   makeBalloons() {
     const s = getSettings();
+    this.door = { state: 'locked', at: 0 }; // 5.5: every board start has a locked door
     this.foundHelpers = loadProgress().foundHelpers || [];
     if (featureOn('levelBreaksOn', s) && !this.playerScripted()) {
       this.makeLevelBreakBalloons(s);
@@ -591,7 +594,7 @@ class GameScene extends Phaser.Scene {
   spawnJumpBalloon(x = null) {
     const second = KIND_BY_ID.blue;
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
-    if (x === null) x = clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80);
+    if (x === null) x = this.board1Clean() ? BOARD1_BLUE_X : clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80); // 5.5: fixed spot on the clean boards
     const y = this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY(); // 5.3: board 1 blue drifts in at head height
     const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
@@ -2319,12 +2322,37 @@ class GameScene extends Phaser.Scene {
     if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
   }
 
+  // 5.5: the door of a clean board. Locked (dim, padlock) until the blue's last hit, then a short
+  // opening animation (DOOR_OPEN_MS), then open (gold outline, dark inside). Purely decorative.
+  drawDoor() {
+    const g = this.doorGfx;
+    g.clear();
+    if (!this.board1Clean()) return;
+    const { x, w, h } = BOARD1_DOOR;
+    const left = x - w / 2, top = FLOOR_Y - h;
+    const d = this.door || { state: 'locked' };
+    const f = d.state === 'open' ? 1 : (d.state === 'opening' ? clamp((this.time.now - d.at) / DOOR_OPEN_MS, 0, 1) : 0);
+    g.fillStyle(0x0b0d0b, 0.85).fillRect(left, top, w, h);
+    if (f > 0) g.fillStyle(0xc9a227, 0.22 * f).fillRect(left, top, w, h);
+    // the swinging panel: its width shrinks as it opens
+    const pw = (w - 6) * (1 - f);
+    if (pw > 0.5) g.fillStyle(0x3a3426, 1).fillRect(left + 3, top + 3, pw, h - 3);
+    g.lineStyle(3, f > 0 ? 0xc9a227 : 0x6a665a, f > 0 ? 1 : 0.85).strokeRect(left, top, w, h);
+    if (f < 1) { // padlock, fades out while opening
+      const a = 1 - Math.min(1, f * 2.2);
+      const cx = x, cy = top + h * 0.5;
+      g.fillStyle(0x8a8576, a).fillRect(cx - 8, cy, 16, 12);
+      g.lineStyle(3, 0x8a8576, a); g.beginPath(); g.arc(cx, cy - 1, 5.5, Math.PI, Math.PI * 2, false); g.strokePath();
+    }
+  }
+
   draw() {
     const s = getSettings();
     const g = this.balloonGfx;
     g.clear();
     for (const b of this.balloons) this.drawBalloon(g, b);
     this.drawTimers(s);
+    this.drawDoor();
 
     // Gems: gentle bob, pop-in scale when new; sparkle ring on pickup.
     const gm = this.gemGfx;
@@ -2501,6 +2529,7 @@ class GameScene extends Phaser.Scene {
       recovering: this.isRecovering(),
       showHidden: !!s.showHidden,
       winOpen: !!this.winOpen,
+      door: { on: this.board1Clean(), state: (this.door || {}).state, x: BOARD1_DOOR.x, w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
       boardStep: this.boardStep || null,
       stepHits: this.stepHits || 0,
       board1: (() => {
