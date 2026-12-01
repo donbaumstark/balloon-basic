@@ -274,8 +274,7 @@ class GameScene extends Phaser.Scene {
   // Board 1 extras on/off, or admin view entered/left: rebuild what depends on it.
   rebuildBoard1Extras() {
     if (this.levelNum() !== 1) return;
-    this.resetWallGems();
-    this.resetPowerups();
+    this.applyLevel(null); // obstacles, ground gems, power-ups and wall gems follow the viewer
     if (!this.over && !this.winOpen && this.boardStep === 1) this.makeBalloons();
   }
 
@@ -300,7 +299,12 @@ class GameScene extends Phaser.Scene {
   }
 
   // Level design toggles for the level being played (admin only).
-  lv() { return getLevelToggles(getSettings().level); }
+  // 5.3: board 1 in player view ignores any saved override: no obstacles, no ground
+  // gems (admin view still honors the saved level toggles).
+  lv() {
+    const t = getLevelToggles(getSettings().level);
+    return this.levelNum() === 1 && !isAdminView() ? { ...t, obstacles: false, gems: false } : t;
+  }
   levelNum() { return clampLevel(getSettings().level); }
 
   // Level or one of its toggles changed: apply right away.
