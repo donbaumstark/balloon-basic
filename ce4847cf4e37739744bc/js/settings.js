@@ -27,6 +27,7 @@ export const DEFAULTS = {
   hopDistance: 130,   // px a side hop carries him sideways
   tapMs: 200,         // a press shorter than this (and moving less than tapPx) is a hop tap
   tapPx: 14,          // finger movement (px) that turns a press into a run
+  airSteer: 50,       // % mid-air hop steering (hold eases air vx, air tap nudges); 0 = off
   sound: true,
   showHits: true,
   showBest: true,
@@ -62,6 +63,7 @@ export const SLIDERS = [
   { key: 'hopDistance', label: 'Hop distance (px)', min: 60, max: 320, step: 10 },
   { key: 'tapMs', label: 'Hop tap: shorter than (ms)', min: 80, max: 400, step: 10 },
   { key: 'tapPx', label: 'Hop tap: moves less than (px)', min: 4, max: 40, step: 1 },
+  { key: 'airSteer', label: 'Air steering (%, 0 = off)', min: 0, max: 100, step: 5 },
 ];
 
 export const TOGGLES = [

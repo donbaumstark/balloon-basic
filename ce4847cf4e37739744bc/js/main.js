@@ -21,6 +21,11 @@ const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
 const SWING_MS = 260;      // cosmetic arm swing after a touch
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
+// Mid-air hop steering (Dec 1 10:27 AM ET). Scaled by the 'Air steering' slider
+// (k = airSteer / 50, so the default 50 = these values; 0 = off):
+// holding a finger / key eases air vx toward dir * runSpeed * max * k at accel * k px/s^2;
+// a quick tap in the air nudges vx by nudge toward the screen half tapped (clamped to +-runSpeed).
+const AIR = { max: 1.0, accel: 900, nudge: 150 };
 const KIND_BY_ID = Object.fromEntries(BALLOON_KINDS.map((k) => [k.id, k]));
 
 function loadBest(key = STORAGE_BEST) {
@@ -400,6 +405,8 @@ class GameScene extends Phaser.Scene {
         const moved = Math.hypot(p.x - pr.x, p.y - pr.y);
         const s = getSettings();
         if (!this.over && ms < s.tapMs && moved < s.tapPx) {
+          const half = pr.x < WIDTH / 2 ? -1 : 1;
+          if (this.hopping && getSettings().airSteer > 0) { this.airNudge(half, { half: half < 0 ? 'left' : 'right' }); return; }
           const why = this.runDir ? 'running' : 'lastFacing';
           this.requestSideHop(this.runDir || this.lastFacing, { x: pr.x, y: pr.y, ms, moved, source: 'touch', why, half: pr.x < WIDTH / 2 ? 'left' : 'right' });
         }
@@ -468,8 +475,42 @@ class GameScene extends Phaser.Scene {
     this.hopVx = dir * s.hopDistance / flight;
     gb.setVelocity(this.hopVx, -vy);
     this.hopping = true;
+    this.airSeg = null;
     this.hopAt = this.time.now;
     Rec.event(this.time.now, 'hop', { side, dir, why: info.why || 'debug', guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: s.hopDistance }); // recorder hook
+    return true;
+  }
+
+  // Mid-air steering while hopping: a held finger / key eases hopVx toward that side.
+  stepAirSteer(time, s, delta, source) {
+    const k = clamp(s.airSteer, 0, 100) / 50;
+    const dir = this.runDir; // steering finger or keys this frame (computed before the hop override)
+    const why = source === 'keyboard' ? 'key' : 'hold';
+    const seg = this.airSeg;
+    if (seg && (seg.dir !== dir || seg.why !== why)) this.endAirSteer(time);
+    if (!dir || k <= 0) return;
+    if (!this.airSeg) this.airSeg = { dir, why, vxBefore: this.hopVx, at: time };
+    const goal = dir * s.runSpeed * AIR.max * k;
+    const step = AIR.accel * k * Math.min(50, delta) / 1000;
+    this.hopVx = this.hopVx < goal ? Math.min(goal, this.hopVx + step) : Math.max(goal, this.hopVx - step);
+  }
+
+  endAirSteer(time) {
+    const seg = this.airSeg;
+    if (!seg) return;
+    this.airSeg = null;
+    Rec.event(time, 'airSteer', { why: seg.why, dir: seg.dir, vxBefore: Math.round(seg.vxBefore), vxAfter: Math.round(this.hopVx), ms: Math.round(time - seg.at), guyX: Math.round(this.guy.body.center.x) }); // recorder hook
+  }
+
+  // A quick tap while airborne from a hop: one-time nudge toward the screen half tapped.
+  airNudge(dir, info = {}) {
+    const s = getSettings();
+    if (!this.hopping || this.over || s.airSteer <= 0) return false;
+    const before = this.hopVx;
+    // Toward that side by AIR.nudge, never past +-runSpeed (an already faster vx that way is kept).
+    this.hopVx = dir > 0 ? Math.max(before, Math.min(before + AIR.nudge, s.runSpeed)) : Math.min(before, Math.max(before - AIR.nudge, -s.runSpeed));
+    this.guy.body.setVelocityX(this.hopVx);
+    Rec.event(this.time.now, 'airSteer', { why: 'tap', dir, half: info.half || null, vxBefore: Math.round(before), vxAfter: Math.round(this.hopVx), guyX: Math.round(this.guy.body.center.x) }); // recorder hook
     return true;
   }
 
@@ -568,7 +609,7 @@ class GameScene extends Phaser.Scene {
   }
 
   // ---- Loop ----
-  update(time) {
+  update(time, delta = 16.7) {
     this.debugFrames = (this.debugFrames || 0) + 1;
     if (!this.over) {
       const s = getSettings();
@@ -596,8 +637,8 @@ class GameScene extends Phaser.Scene {
       if (this.hopping) {
         // In the air: keep the hop's sideways speed (re-applied, so brushing a
         // crate side doesn't kill it). Landed: back to running.
-        if (this.onGround() && this.time.now - this.hopAt > 80) this.hopping = false;
-        else vx = this.hopVx;
+        if (this.onGround() && this.time.now - this.hopAt > 80) { this.hopping = false; this.endAirSteer(time); }
+        else { this.stepAirSteer(time, s, delta, source); vx = this.hopVx; }
       }
       this.guy.body.setVelocityX(vx);
       this.stepPuddles(time);
