@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5g';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -584,7 +584,8 @@ class GameScene extends Phaser.Scene {
     const second = KIND_BY_ID.blue;
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
     if (x === null) x = clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80);
-    const b = this.makeOneBalloon(second, x, this.highBalloonY());
+    const y = this.levelNum() === 1 ? BOARD1_BLUE_Y : this.highBalloonY(); // 5.3: board 1 blue drifts in at head height
+    const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
     b.body.setGravityY(0);
@@ -598,7 +599,7 @@ class GameScene extends Phaser.Scene {
     this.boardStep = 2;
     this.syncAlias();
     this.applyUi();
-    Rec.event(this.time.now, 'boardStep', { step: 2, color: 'blue', x: Math.round(b.spawnX), y: Math.round(this.highBalloonY()) });
+    Rec.event(this.time.now, 'boardStep', { step: 2, color: 'blue', x: Math.round(b.spawnX), y: Math.round(b.spawnY) });
   }
 
   ensureSecondColor() {
@@ -666,10 +667,13 @@ class GameScene extends Phaser.Scene {
       if (rising && (y <= peak || v >= 0)) { rising = false; v = Math.max(0, v); }
     }
     const afterHit = t;
-    const stayUp = Math.max(drift, afterHit);
+    const blue = KIND_BY_ID.blue;
+    const bdv = clamp(Number(s.spawnDriftPct), 0, 100) / 100 * physicsFor(s, blue).vmax * mul;
+    const blueDrift = bdv > 1e-6 ? (floorC - BOARD1_BLUE_Y) / bdv : Infinity;
+    const stayUp = Math.max(drift, afterHit, blueDrift);
     return {
       walkSpeed: walk, startX, toWallContact, toWallOnScreen,
-      driftSecs: drift, afterHitSecs: afterHit, stayUpSecs: stayUp,
+      driftSecs: drift, blueDriftSecs: blueDrift, afterHitSecs: afterHit, stayUpSecs: stayUp,
       farthestWalkPx: stayUp * walk, nearestWallVisibleAtPx: startX - (WALL + WIDTH / 2),
       marginPx: (startX - (WALL + WIDTH / 2)) - stayUp * walk, ok: stayUp < toWallOnScreen,
     };
@@ -701,9 +705,6 @@ class GameScene extends Phaser.Scene {
     this.hoorayUntil = 0;
     if (this.hoorayText) this.hoorayText.setVisible(false);
     if (this.winOpen) return;
-    // 5.3: with no wall gems or blue jump step on board 1, five green hits pass it
-    // (5.2 passed it by collecting both wall gems after the blue step).
-    if (this.board1Clean()) { this.directPass = true; this.openWinCard(); return; }
     this.physics.resume();
     // 5.2: both the default board and the level-breaks L1 path move to the
     // pinned blue jump balloon after five green hits (board 1.2).
@@ -1625,6 +1626,9 @@ class GameScene extends Phaser.Scene {
         this.stepHits = (this.stepHits || 0) + 1;
         if (this.stepHits >= 5) this.showHooray();
       }
+      // 5.3: with no wall gems on board 1, hitting the blue step-two balloon passes the board
+      // (5.2 passed it by collecting both wall gems). Admin extras on keeps the 5.2 pass.
+      if (b.jumpBalloon && this.levelNum() === 1 && this.board1Clean(s) && !this.winOpen) { this.directPass = true; this.openWinCard(); }
       if (featureOn('fiveHitRespawn', s) && b.hits > 0 && b.hits % 5 === 0) this.tryFiveHitRespawn(b, time);
       if (featureOn('levelBreaksOn', s)) {
         if (b.jumpBalloon) this.breakHitJump = true;
