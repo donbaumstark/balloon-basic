@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5d';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5e';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -234,7 +234,7 @@ export function onSettingsChange(fn) {
 }
 
 
-// 5.1.1: one settings set, filtered by viewer. Player-usable = the Play / Show
+// 5.1.2: one settings set, filtered by viewer. Player-usable = the Play / Show
 // on screen toggles, except showHidden (its default comment marks it admin:
 // it reveals hidden figures without finding them). Filtering never writes a setting.
 export const PLAYER_TOGGLE_KEYS = [
@@ -271,7 +271,18 @@ function loadAdminView() {
   try { return localStorage.getItem(STORAGE_ADMIN_VIEW) === '1'; } catch (e) { return false; }
 }
 
+function applyAdminDom() {
+  if (typeof document === 'undefined') return;
+  const on = !!adminView;
+  document.documentElement.classList.toggle('admin-view', on);
+  if (document.body) document.body.classList.toggle('admin-view', on);
+  const show = (id) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+  show('admin-banner');
+  show('admin-panel-banner');
+}
+
 let adminView = loadAdminView();
+applyAdminDom();
 
 export const isAdminView = () => adminView;
 
@@ -280,6 +291,7 @@ export function setAdminView(on) {
   if (next === adminView) return;
   adminView = next;
   persistAdminView(adminView);
+  applyAdminDom();
   for (const fn of adminListeners) fn(adminView);
 }
 

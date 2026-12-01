@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Balloon 5.1.1</title>
+  <title>Balloon 5.1.2</title>
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#0f1210">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Balloon">
-  <link rel="manifest" href="manifest.webmanifest?v=20261201v5d">
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261201v5d">
-  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png?v=20261201v5d">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=20261201v5d">
+  <link rel="manifest" href="manifest.webmanifest?v=20261201v5e">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261201v5e">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png?v=20261201v5e">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=20261201v5e">
   <style>
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
@@ -31,8 +31,36 @@
       padding-left: max(12px, env(safe-area-inset-left, 0px));
       background: #0f1210; z-index: 2;
     }
+    #chrome-left {
+      display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto;
+    }
+    /* 5.1.2: always-visible ADMIN marker. In the chrome row (not over the canvas
+       HUD) and again at the top of the gear panel, so it stays obvious when the
+       overlay is open. Hidden entirely in player view. */
+    #admin-banner {
+      flex: 0 0 auto; display: none; box-sizing: border-box; margin: 0; padding: 3px 8px;
+      border-radius: 4px; background: #c9a227; color: #14110a;
+      font: 700 11px/1.2 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.14em; text-transform: uppercase;
+    }
+    #admin-banner:not([hidden]) { display: inline-block; }
+    #admin-panel-banner {
+      flex: 0 0 auto; display: none; box-sizing: border-box; width: 100%;
+      margin: 0 0 12px; padding: 6px 8px; border-radius: 6px; text-align: center;
+      background: #c9a227; color: #14110a;
+      font: 700 13px/1.2 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.16em; text-transform: uppercase;
+    }
+    #admin-panel-banner:not([hidden]) { display: block; }
+    html.admin-view #chrome, body.admin-view #chrome {
+      background: #1c1810; box-shadow: inset 0 -2px 0 #c9a227;
+    }
+    html.admin-view .settings-panel, body.admin-view .settings-panel {
+      border-color: #c9a227;
+    }
     #version-label {
       font: 12px ui-sans-serif, system-ui, sans-serif; color: #6f6d66; letter-spacing: 0.04em;
+      flex: 0 0 auto;
     }
     #version-label.off { visibility: hidden; }
     #settings-btn {
@@ -123,12 +151,15 @@
     #log-text[hidden] { display: none; }
     #log-close { border-color: #c9a227; color: #c9a227; }
   </style>
-  <script src="phaser.min.js?v=20261201v5d"></script>
-  <script type="module" src="js/main.js?v=20261201v5d"></script>
+  <script src="phaser.min.js?v=20261201v5e"></script>
+  <script type="module" src="js/main.js?v=20261201v5e"></script>
 </head>
 <body>
   <div id="chrome">
-    <span id="version-label">5.1.1</span>
+    <div id="chrome-left">
+      <span id="version-label">5.1.2</span>
+      <span id="admin-banner" hidden role="status" aria-live="polite">ADMIN</span>
+    </div>
     <button type="button" id="settings-btn" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3"></circle>
@@ -146,7 +177,8 @@
   </div>
   <div id="settings" hidden role="dialog" aria-labelledby="settings-title">
     <div class="settings-panel">
-      <h2 id="settings-title">Settings (5.1.1)</h2>
+      <div id="admin-panel-banner" hidden role="status">ADMIN</div>
+      <h2 id="settings-title">Settings (5.1.2)</h2>
       <div id="settings-body"></div>
       <div class="settings-actions">
         <button type="button" id="log-btn">Log</button>
