@@ -530,6 +530,7 @@ class GameScene extends Phaser.Scene {
     } else {
       this.boardStep = 1;
       this.stepHits = 0;
+      this.b4s = { attempts: 0, greenResets: 0, blueEscapes: 0, lastFail: null };
       this.balloons.push(this.spawnBoard1Green());
       if (this.board1ExtrasOn(s)) this.ensureSecondColor(); // admin test extra only
     }
@@ -569,6 +570,7 @@ class GameScene extends Phaser.Scene {
     const b = this.makeOneBalloon(kind, x, y, 0, 0, null, { H: physicsFor(getSettings(), kind).H, riseMul: 1 });
     b.drifting = true; // 5.3: drifts down at spawnDriftPct until touched (no longer pinned)
     b.board1 = true;
+    if (this.playerBoard4()) { b.board4 = 'green'; b.dir = 1; b.body.setDragX(0); } // 5.7: board 4's green sweeps side to side
     b.body.setGravityY(0);
     b.body.setVelocity(0, this.driftSpeed(b));
     return b;
@@ -710,7 +712,7 @@ class GameScene extends Phaser.Scene {
       else if (x > z.hi) { b.body.x += z.hi - x; b.body.velocity.x = Math.min(0, b.body.velocity.x); }
     }
   }
-  greenHitsNeeded(s = getSettings()) { return this.playerBoard3() ? clamp(Math.round(Number(s.board3GreenHits)) || 5, 1, 10) : 5; }
+  greenHitsNeeded(s = getSettings()) { if (this.playerBoard4()) return this.b4(s).greenHits; return this.playerBoard3() ? clamp(Math.round(Number(s.board3GreenHits)) || 5, 1, 10) : 5; }
   walkOnly(s = getSettings()) { return (this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly)) || this.playerBoard2() || (this.playerBoard3() && !hasRun()); }
   // Player view on board 1: the world has no visible end.
   wallsHidden(s = getSettings()) { return this.playerScripted(); }
@@ -1441,6 +1443,7 @@ class GameScene extends Phaser.Scene {
         }
       }
 
+      this.stepBoard4(time, delta, s);
       this.stepPresses(time);
       const recovering = this.isRecovering(time);
       const wish = (speed) => {
@@ -1543,6 +1546,70 @@ class GameScene extends Phaser.Scene {
     t.rightGap = Math.min(t.rightGap, (WORLD_W - WALL) - gb.right);
   }
 
+  // ---- 5.7 board 4: the chase ----
+  // Admin sliders (board4*), clamped so the balloons stay inside BOARD4_ZONE whatever is saved.
+  b4(s = getSettings()) {
+    const walk = s.runSpeed * (s.walkMul || 0.45);
+    const num = (v, d, lo, hi) => { const n = Number(v); return clamp(Number.isFinite(n) && n > 0 ? n : d, lo, hi); };
+    return {
+      greenSpeed: num(s.board4GreenDrift, walk * 0.5, 10, 140),
+      blueSpeed: s.runSpeed * num(s.board4BlueMul, 1.15, 0.5, 1.6),
+      blueRange: num(s.board4BlueRange, 400, 100, BOARD4_BLUE_RANGE_MAX),
+      greenHits: Math.round(num(s.board4GreenHits, 5, 1, 10)),
+    };
+  }
+
+  // Each frame: the green sweeps side to side inside its range at about half walking speed.
+  stepBoard4(time, delta, s) {
+    if (!this.playerBoard4() || this.over || this.winOpen) return;
+    const c = this.b4(s);
+    for (const b of this.balloons) {
+      if (b.board4 !== 'green') continue;
+      const x = b.body.center.x;
+      if (x <= BOARD4_GREEN.lo) b.dir = 1; else if (x >= BOARD4_GREEN.hi) b.dir = -1;
+      b.body.setVelocityX(b.dir * c.greenSpeed);
+    }
+    if (this.b4TextUntil && time >= this.b4TextUntil) { this.b4TextUntil = 0; if (this.b4Text) this.b4Text.setVisible(false); }
+  }
+
+  // The attempt failed (the green landed or its timer ran out). The count goes back to zero, no game over: the green
+  // is relaunched and the guy goes back to the start spot with full energy, so a failure always ends the run
+  // from wherever the last touch carried him (standing rule: the timer fails him, he never wanders on).
+  board4Fail(b, why) {
+    if (this.over || this.winOpen || !b || !b.board4) return;
+    const st = this.b4s || (this.b4s = { attempts: 0, greenResets: 0, blueEscapes: 0, lastFail: null });
+    st.attempts += 1; st.lastFail = { balloon: b.board4, why };
+    if (b.board4 === 'green') {
+      st.greenResets += 1;
+      this.stepHits = 0;
+      this.removeBalloonSprite(b);
+      this.balloons = this.balloons.filter((x) => x !== b);
+      this.balloons.push(this.spawnBoard1Green());
+      this.showBoard4Text('MISSED');
+    }
+    this.board4Retry();
+    this.syncAlias();
+    this.applyUi();
+    Rec.event(this.time.now, 'board4Fail', { balloon: b.board4, why, attempts: st.attempts });
+  }
+
+  board4Retry() {
+    this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
+    this.resetMoveEnergy();
+    this.hopping = false; this.hopVx = 0;
+    this.steer.id = null; this.presses.clear();
+    this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
+  }
+
+  showBoard4Text(msg) {
+    if (!this.b4Text) {
+      this.b4Text = this.add.text(WIDTH / 2, 200, '', { fontFamily: 'system-ui, sans-serif', fontStyle: '700', fontSize: '30px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 6 })
+        .setOrigin(0.5).setDepth(28).setScrollFactor(0);
+    }
+    this.b4Text.setText(msg).setVisible(true);
+    this.b4TextUntil = this.time.now + 900;
+  }
+
   // 5.4: board 1 balloon time limit. Each balloon has board1LimitSecs seconds, refilled by every
   // touch. At zero it resolves exactly like an untouched landing: it is put on the floor, so
   // checkFloor removes it and, if it was the last one, gameOver() freezes physics and clears the
@@ -1552,15 +1619,18 @@ class GameScene extends Phaser.Scene {
   stepBalloonLimits(delta, s) {
     if (this.over || this.winOpen || this.physics.world.isPaused) return;
     const lim = this.limitSecs(s);
+    const fails = [];
     for (const b of this.balloons) {
       if (lim <= 0 || b.pinned || b.inert) { b.limitLeft = null; b.limitMax = 0; continue; }
       if (b.limitLeft == null || b.limitMax !== lim) this.refillLimit(b, s);
       b.limitLeft -= Math.min(delta, 100) / 1000;
+      if (b.limitLeft <= 0 && this.playerBoard4() && b.board4) { b.limitLeft = 0; fails.push(b); continue; } // 5.7: board 4 timeouts reset the attempt, never game over
       if (b.limitLeft <= 0) {
         b.limitLeft = 0; b.timedOut = true;
         b.body.reset(b.body.center.x, FLOOR_Y - b.r); // lands, same path as a floor landing
       }
     }
+    for (const b of fails) this.board4Fail(b, 'timeout');
   }
 
   // Runs every live frame before touches are checked.
@@ -2266,7 +2336,7 @@ class GameScene extends Phaser.Scene {
   checkFloor() {
     const onFloor = (b) => b.body && (b.body.blocked.down || b.body.bottom >= FLOOR_Y - 0.5);
     if (this.board1Clean()) {
-      for (const b of this.balloons) if (onFloor(b) && !b.timedOut) this.floorBounce(b);
+      for (const b of [...this.balloons]) if (onFloor(b) && !b.timedOut) { if (this.playerBoard4() && b.board4 === 'green') this.board4Fail(b, 'landed'); else this.floorBounce(b); } // 5.7: board 4's green landing resets the count
     }
     const left = this.balloons.filter((b) => onFloor(b));
     if (!left.length) return;
