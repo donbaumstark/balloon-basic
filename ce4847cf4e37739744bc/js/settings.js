@@ -15,6 +15,8 @@ export const DEFAULTS = {
   showColors: true,   // off: every balloon draws neutral and type hints are hidden (physics unchanged)
   fallScale: 100,     // % applied to every color's fall time
   riseScale: 100,     // % applied to every color's max height
+  heightSpread: 25,   // % per-balloon spread around a color's height (0 = off)
+  riseSpread: 25,     // % per-balloon spread around rise speed (0 = off)
   ...Object.fromEntries(BALLOON_KINDS.flatMap((k) => [[`fall_${k.id}`, k.fallTime], [`rise_${k.id}`, k.rise]])),
   balloonRadius: BALLOON_TYPES[0].radius,
   runSpeed: 280,
@@ -83,6 +85,8 @@ export const SLIDERS = [
   { key: 'rampEvery', label: 'Add a balloon every (s)', min: 5, max: 120, step: 1 },
   { key: 'fallScale', label: 'All colors: fall time (%)', min: 10, max: 300, step: 5, group: 'Speed dynamic per color (admin)' },
   { key: 'riseScale', label: 'All colors: max height (%)', min: 10, max: 200, step: 5 },
+  { key: 'heightSpread', label: 'Height spread %', min: 0, max: 80, step: 5 },
+  { key: 'riseSpread', label: 'Rise speed spread %', min: 0, max: 80, step: 5 },
   ...BALLOON_KINDS.flatMap((k) => [
     { key: `fall_${k.id}`, label: `${k.label} (${k.id}): fall time (s)`, min: 3, max: 120, step: 1, kind: k.id },
     { key: `rise_${k.id}`, label: `${k.label} (${k.id}): max height (px)`, min: 40, max: 640, step: 10, kind: k.id },

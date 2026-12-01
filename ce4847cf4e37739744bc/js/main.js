@@ -103,7 +103,22 @@ function physicsFor(s, kind) {
   const g = Math.max(FLOAT_GRAVITY, (2.5 * d) / (T * T));
   const vmax = g * T - Math.sqrt(Math.max(0, g * g * T * T - 2 * g * d));
   const launch = Math.sqrt(2 * g * H);
-  return { g, vmax, launch, d, T, H };
+  return { g, vmax, launch, d, T, H, riseMul: 1, riseG: g };
+}
+
+// Per-balloon height and rise-speed spread around the color's values.
+// Rise speed is its own multiplier; rise gravity is set so the balloon still
+// reaches its personal height cap (game physics, Mario-simple and tunable).
+function spreadPhys(s, kind, keep) {
+  const base = physicsFor(s, kind);
+  const hS = Math.max(0, (s.heightSpread ?? 0) / 100);
+  const rS = Math.max(0, (s.riseSpread ?? 0) / 100);
+  const jitter = (spread) => (spread ? 1 + (Math.random() * 2 - 1) * spread : 1);
+  const H = keep && keep.H ? keep.H : Math.max(20, base.H * jitter(hS));
+  const riseMul = keep && keep.riseMul != null ? keep.riseMul : Math.max(0.2, jitter(rS));
+  const launch = riseMul * Math.sqrt(2 * base.g * H);
+  const riseG = launch * launch / (2 * H);
+  return { ...base, H, launch, riseMul, riseG };
 }
 
 // Helpers: start x offsets from the guy (staggered by color index), idle offsets
@@ -389,10 +404,10 @@ class GameScene extends Phaser.Scene {
     return out;
   }
 
-  makeOneBalloon(kind, x, y, vx = 0, vy = 0, id = null) {
+  makeOneBalloon(kind, x, y, vx = 0, vy = 0, id = null, keepPhys = null) {
     const s = getSettings();
     const r = s.balloonRadius;
-    const phys = physicsFor(s, kind);
+    const phys = spreadPhys(s, kind, keepPhys);
     const obj = this.add.circle(x, y, r, 0x000000, 0);
     this.physics.add.existing(obj);
     obj.body.setCircle(r, 0, 0);
@@ -528,12 +543,19 @@ class GameScene extends Phaser.Scene {
   refreshBalloons(rebuild, n = this.balloons.length) {
     const s = getSettings();
     n = clamp(Math.round(n), 1, MAX_BALLOONS);
-    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y }));
+    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned }));
     if (rebuild || keep.length !== this.balloons.length) {
       this.destroyBalloons();
-      for (const k of keep) this.balloons.push(this.makeOneBalloon(k.kind, k.x, Math.min(k.y, FLOOR_Y - s.balloonRadius - 2), k.vx, k.vy, k.id));
+      for (const k of keep) {
+        const nb = this.makeOneBalloon(k.kind, k.x, Math.min(k.y, FLOOR_Y - s.balloonRadius - 2), k.vx, k.vy, k.id, k.phys);
+        nb.peakY = k.peakY; nb.pinned = k.pinned;
+        this.balloons.push(nb);
+      }
     } else {
-      for (const b of this.balloons) { b.phys = physicsFor(s, b.kind); b.body.setGravityY(b.phys.g); }
+      for (const b of this.balloons) {
+        b.phys = spreadPhys(s, b.kind, b.phys);
+        if (!b.pinned) b.body.setGravityY(b.body.velocity.y < 0 ? b.phys.riseG : b.phys.g);
+      }
     }
     while (this.balloons.length < n) this.addBalloon('admin');
     this.syncAlias();
@@ -979,7 +1001,15 @@ class GameScene extends Phaser.Scene {
       // Terminal velocity per balloon: fall speed is capped; rising is not.
       for (const b of this.balloons) {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
-        else if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
+        else {
+          if (b.body.velocity.y < 0) {
+            b.body.setGravityY(b.phys.riseG || b.phys.g);
+            if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g); b.peakY = null; }
+          } else {
+            b.body.setGravityY(b.phys.g);
+            if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
+          }
+        }
       }
 
       this.stepPresses(time);
@@ -1301,15 +1331,15 @@ class GameScene extends Phaser.Scene {
     if (!best) return false;
     let rise = b.phys.H;
     if (who === 'helper') {
-      // Ability scales the rise HEIGHT: launch = sqrt(2 g H'), H' = mul x H. Above 1x it is
-      // capped so the balloon's top peaks no higher than HELPER_TOP_MARGIN under the ceiling
-      // (never below the normal rise).
+      // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
       rise = b.phys.H * hc.mul;
       if (hc.mul > 1) rise = Math.min(rise, Math.max(b.phys.H, by - r - HELPER_TOP_MARGIN));
-      bb.setVelocity(0, -Math.sqrt(2 * b.phys.g * rise));
-    } else {
-      bb.setVelocity(0, -b.phys.launch);
     }
+    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * b.phys.g * rise);
+    const riseG = launch * launch / (2 * Math.max(1, rise));
+    bb.setVelocity(0, -launch);
+    bb.setGravityY(riseG);
+    b.peakY = by - rise;
     if (who === 'guy') {
       this.lastHitAt = time;
       this.swingAt = time;
@@ -1692,7 +1722,7 @@ class GameScene extends Phaser.Scene {
     else if (key === 'maxBalloons') this.refreshBalloons(false, Math.min(this.balloons.length, getSettings().maxBalloons));
     else if (key === 'obstacleCount') this.layoutObstacles(this.guy.body.center.x);
     else if (key === 'level') this.applyLevel(null);
-    else if (key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
+    else if (key === 'fallScale' || key === 'riseScale' || key === 'heightSpread' || key === 'riseSpread' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     if (key === 'wallGems' || key === '*') this.resetWallGems();
     if (key === '*') this.resetPowerups();
     else if (key === 'lightningOn') {
