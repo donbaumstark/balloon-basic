@@ -262,6 +262,11 @@ class GameScene extends Phaser.Scene {
     this.layoutObstacles();
     this.resetGems();
     this.bindInput();
+    this.events.on('postupdate', () => { // 5.7: the guy's limits also hold right after the physics step (no frame of overshoot)
+      if (!this.guy || !this.guy.body || !this.wallsHidden()) return;
+      const gb = this.guy.body, gl = this.guyLimits(), x = gb.center.x;
+      if (x < gl.lo) { gb.x += gl.lo - x; gb.updateCenter(); gb.velocity.x = 0; } else if (x > gl.hi) { gb.x += gl.hi - x; gb.updateCenter(); gb.velocity.x = 0; }
+    });
     this.applyUi();
     this.recDir = 0; // recorder hook
     this.startRec('load');
