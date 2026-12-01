@@ -415,6 +415,12 @@ class GameScene extends Phaser.Scene {
 
   makeBalloons() {
     const s = getSettings();
+    this.foundHelpers = loadProgress().foundHelpers || [];
+    if (s.boardOn && this.levelNum() <= 2) {
+      this.makeBoardBalloons(s);
+      return;
+    }
+    this.boardStep = null;
     const n = this.startCount(s);
     this.rampAt = this.time.now;
     const kinds = this.pickKinds(n, s);
@@ -427,6 +433,94 @@ class GameScene extends Phaser.Scene {
     }
     this.lastKind = kinds[0].id;
     this.syncAlias();
+  }
+
+  // Continuous level 1-2 board. The live palette has no green, so step 1 uses
+  // Normal (red) as the first balloon; its helper is found at the far wall on
+  // level 2. Step 2 introduces Floaty (blue), sitting higher, jump required.
+  makeBoardBalloons(s) {
+    this.destroyBalloons();
+    this.rampAt = this.time.now;
+    const first = KIND_BY_ID.red;
+    const second = KIND_BY_ID.blue;
+    if (this.levelNum() >= 2) {
+      this.boardStep = 'free';
+      this.balloons.push(this.makeOneBalloon(first, BALLOON_START.x - 80, BALLOON_START.y));
+      this.balloons.push(this.makeOneBalloon(second, BALLOON_START.x + 80, BALLOON_START.y));
+      this.placeFarHelper();
+    } else {
+      this.boardStep = 1;
+      this.stepHits = 0;
+      this.balloons.push(this.makeOneBalloon(first, BALLOON_START.x, BALLOON_START.y));
+    }
+    this.lastKind = this.balloons[0].kind.id;
+    this.syncAlias();
+  }
+
+  highBalloonY() { return FLOOR_Y - 190; }
+
+  startBoardStep2() {
+    const second = KIND_BY_ID.blue;
+    const gx = this.guy.body.center.x;
+    const x = clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80);
+    const b = this.makeOneBalloon(second, x, this.highBalloonY());
+    b.pinned = true;
+    b.body.setGravityY(0);
+    b.body.setVelocity(0, 0);
+    this.balloons.push(b);
+    this.boardStep = 2;
+    this.syncAlias();
+    this.applyUi();
+    Rec.event(this.time.now, 'boardStep', { step: 2, color: 'blue', x: Math.round(x), y: Math.round(this.highBalloonY()) });
+  }
+
+  showHooray() {
+    if (this.boardStep !== 1) return;
+    this.boardStep = 'hooray';
+    this.hoorayUntil = this.time.now + 1800;
+    if (!this.hoorayText) {
+      this.hoorayText = this.add.text(WIDTH / 2, 200, 'HOORAY!', { fontFamily: 'system-ui, sans-serif', fontStyle: '700', fontSize: '36px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 6 })
+        .setOrigin(0.5).setDepth(28).setScrollFactor(0);
+    }
+    this.hoorayText.setVisible(true);
+    this.physics.pause();
+    Rec.event(this.time.now, 'hooray', { step: 1, hits: this.stepHits });
+  }
+
+  endHooray() {
+    this.hoorayUntil = 0;
+    if (this.hoorayText) this.hoorayText.setVisible(false);
+    if (this.winOpen) return;
+    this.physics.resume();
+    this.startBoardStep2();
+  }
+
+  placeFarHelper() {
+    const h = (this.helpers || []).find((x) => x.kind.id === 'red');
+    if (!h) return;
+    const found = (this.foundHelpers || []).includes('red');
+    const x = found ? BALLOON_START.x + 70 : WORLD_W - WALL - HELPER.width / 2 - 2;
+    h.body.reset(x, FLOOR_Y - HELPER.height / 2);
+    h.target = null;
+  }
+
+  findBoardHelper(side) {
+    const s = getSettings();
+    if (!s.boardOn || this.levelNum() < 2 || side !== 'right') return;
+    if ((this.foundHelpers || []).includes('red')) return;
+    this.foundHelpers = [...(this.foundHelpers || []), 'red'];
+    saveProgress({ foundHelpers: this.foundHelpers, reached: Math.max(loadProgress().reached, 2) });
+    const h = (this.helpers || []).find((x) => x.kind.id === 'red');
+    if (h) h.swingAt = this.time.now;
+    Rec.event(this.time.now, 'helperFound', { color: 'red', how: 'farWall' });
+  }
+
+  onBoardContinue(next) {
+    if (!getSettings().boardOn) return;
+    this.foundHelpers = loadProgress().foundHelpers || [];
+    this.boardStep = 'free';
+    this.placeFarHelper();
+    this.applyUi();
   }
 
   // Keep the round's balloons when an admin slider changes, rebuilding bodies
@@ -470,6 +564,7 @@ class GameScene extends Phaser.Scene {
 
   // Ramp: start with startBalloons, add one every rampEvery s up to maxBalloons.
   stepRamp(time, s) {
+    if (s.boardOn && this.levelNum() <= 2) { this.rampAt = time; return; }
     if (!s.rampOn || !this.balloons.length || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
     if (time - this.rampAt >= s.rampEvery * 1000) { this.rampAt = time; this.addBalloon('ramp'); }
   }
@@ -878,10 +973,14 @@ class GameScene extends Phaser.Scene {
   // ---- Loop ----
   update(time, delta = 16.7) {
     this.debugFrames = (this.debugFrames || 0) + 1;
-    if (!this.over) {
+    if (this.boardStep === 'hooray' && this.hoorayUntil && time >= this.hoorayUntil) this.endHooray();
+    if (!this.over && !this.winOpen) {
       const s = getSettings();
       // Terminal velocity per balloon: fall speed is capped; rising is not.
-      for (const b of this.balloons) if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
+      for (const b of this.balloons) {
+        if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
+        else if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
+      }
 
       this.stepPresses(time);
       const recovering = this.isRecovering(time);
@@ -958,7 +1057,8 @@ class GameScene extends Phaser.Scene {
   helperCfg(h, s) {
     const id = h.kind.id;
     const ability = clamp(Number(s[`helperAbility_${id}`]) || 0, 0, 100);
-    return { on: !!s[`helperOn_${id}`], visible: !!s[`helperVis_${id}`], ability, mul: ability / 50 };
+    const found = !!(s.boardOn && (this.foundHelpers || []).includes(id));
+    return { on: !!s[`helperOn_${id}`] || found, visible: !!s[`helperVis_${id}`] || found, ability, mul: ability / 50, found };
   }
   helperAny(s) { return BALLOON_KINDS.some((k) => s[`helperOn_${k.id}`]); }
 
@@ -1216,6 +1316,11 @@ class GameScene extends Phaser.Scene {
       this.hits += 1;
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
+      if (b.pinned) { b.pinned = false; b.body.setGravityY(b.phys.g); if (this.boardStep === 2) this.boardStep = 'free'; }
+      if (getSettings().boardOn && this.boardStep === 1 && b.kind.id === 'red') {
+        this.stepHits = (this.stepHits || 0) + 1;
+        if (this.stepHits >= 5) this.showHooray();
+      }
     }
     const silent = who === 'helper' && !hc.visible; // invisible helper: no sound, no effects, no HUD change
     if (s.sound && !silent) playPop();
@@ -1252,6 +1357,7 @@ class GameScene extends Phaser.Scene {
     this.wallHitAt[side] = time;
     this.wallHits[side] = (this.wallHits[side] || 0) + 1;
     Rec.event(time, 'wallHit', { side, hits: this.wallHits[side], hopping: this.hopping, guyX: Math.round(this.guy.body.center.x) }); // recorder hook
+    this.findBoardHelper(side);
     const g = (this.wallGems || []).find((x) => x.side === side && !x.collected);
     if (g && g.state === 'hidden' && this.wallHits[side] >= s.wallGemTouches) {
       g.state = 'blink';
@@ -1552,6 +1658,8 @@ class GameScene extends Phaser.Scene {
 
   restart() {
     if (this.winOpen) { const card = document.getElementById('level-up'); if (card) card.hidden = true; this.winOpen = false; this.physics.resume(); }
+    if (this.hoorayText) this.hoorayText.setVisible(false);
+    this.hoorayUntil = 0;
     this.over = false;
     this.hits = 0;
     this.gemsGot = 0;
@@ -1874,6 +1982,10 @@ class GameScene extends Phaser.Scene {
       recovering: this.isRecovering(),
       showHidden: !!s.showHidden,
       winOpen: !!this.winOpen,
+      boardStep: this.boardStep || null,
+      stepHits: this.stepHits || 0,
+      foundHelpers: [...(this.foundHelpers || [])],
+      pinned: (this.balloons || []).filter((b) => b.pinned).map((b) => b.id),
       winCard: !!(typeof document !== 'undefined' && document.getElementById('level-up') && !document.getElementById('level-up').hidden),
       level: { n: this.levelNum(), toggles: this.lv() },
       powerups: {

@@ -62,6 +62,7 @@ export const DEFAULTS = {
   winGateOn: true,    // 5.0: collecting both wall gems passes level 1
   levelUpCongrats: 'Congratulations!',
   levelUpLesson: 'Rule one',
+  boardOn: true,      // 5.0: continuous level 1-2 board with steps and pauses
   sound: true,
   showHits: true,
   showBest: true,
@@ -132,6 +133,7 @@ export const TOGGLES = [
   { key: 'sprintOn', label: 'Sprint', group: 'Sprint and dive (admin)' },
   { key: 'diveOn', label: 'Dive', group: 'Sprint and dive (admin)' },
   { key: 'winGateOn', label: 'Level-1 win gate', group: 'Level up (admin)' },
+  { key: 'boardOn', label: 'Level 1-2 board', group: 'Level up (admin)' },
   { key: 'showHidden', label: 'Show hidden figures', group: 'Play' },
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },
