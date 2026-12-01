@@ -1259,7 +1259,18 @@ class GameScene extends Phaser.Scene {
         let vx = 0, source = 'touch';
         const tx = this.steerTargetX();
         if (tx !== null) {
-          const dx = tx - this.guy.body.center.x;
+          let dx = tx - this.guy.body.center.x;
+          // 5.3: no slowdown near a wall. At a world edge the camera stops following,
+          // so the guy walks off-center toward the wall and the finger-distance speed
+          // ramp (full speed only at fullSpeedPx from the finger) faded to a stop short
+          // of the wall. While the camera is pinned at an edge and the finger is on the
+          // wall side of screen center, measure from screen center instead: the same
+          // speed he had just before the camera pinned, held right into the wall.
+          const cam = this.cameras.main;
+          const cx = cam.scrollX + WIDTH / 2;
+          const pinnedRight = cam.scrollX >= (this.playRight ?? WORLD_W) - WIDTH - 0.5;
+          const pinnedLeft = cam.scrollX <= (this.playLeft ?? 0) + 0.5;
+          if ((pinnedRight && tx - cx > STEER_DEAD) || (pinnedLeft && cx - tx > STEER_DEAD)) dx = tx - cx;
           const adx = Math.abs(dx);
           if (adx > STEER_DEAD) {
             // Speed rises steadily from the 6 px deadzone to full speed at fullSpeedPx (default 150).
