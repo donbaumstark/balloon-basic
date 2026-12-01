@@ -1,5 +1,5 @@
 // Balloon 4.0 config. Scroller: one guy, balloons, a world ~4 screens wide.
-export const VERSION = '5.1.2';
+export const VERSION = '5.2';
 export const WIDTH = 390;
 export const HEIGHT = 844;
 export const BACKGROUND = '#0f1210';
@@ -25,6 +25,7 @@ export const BALLOON_START = { x: WORLD_W / 2, y: 170 };
 // ground, seconds) and max height (px a touch sends it up). Admin sliders per
 // color override these defaults; the % sliders scale all colors.
 export const BALLOON_KINDS = [
+  { id: 'green', label: 'Starter', color: '#2fd16a', fallTime: 40, rise: 300 },
   { id: 'red', label: 'Normal', color: '#e5484d', fallTime: 30, rise: 420 },
   { id: 'blue', label: 'Floaty', color: '#3e8ed0', fallTime: 60, rise: 500 },
   { id: 'purple', label: 'Heavy', color: '#8e4ec6', fallTime: 15, rise: 260 },
@@ -70,6 +71,11 @@ export const GUY = {
   headRadius: 12,
   handRadius: 10,
 };
+// Board 1 (5.2): green starter at walk-in head height, offset to the side.
+// Launch height and fall gravity are capped/sped so five hits come fast and
+// the side walls cannot be reached while the balloon is in the air.
+export const BOARD1_SPAWN_DX = 70;
+export const board1HeadY = () => FLOOR_Y - GUY.height + GUY.headRadius;
 
 // Mid-air re-hit rule.
 // OFF (default): one balloon hit per jump, and a hit only counts when the

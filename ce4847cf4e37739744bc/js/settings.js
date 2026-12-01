@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5e';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5f';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -77,6 +77,11 @@ export const DEFAULTS = {
   topBoardPuOn: false,
   topBoardPuMax: 1,       // offers per board when energy reaches 100% from below
   clearWallsOnGameOver: true,
+  // 5.2 board 1 (admin). Launch cap is px of rise per hit; fall mul speeds
+  // board-1 gravity on the way up and down so the balloon lands before the
+  // guy can run from spawn to a side wall.
+  board1LaunchH: 90,
+  board1FallMul: 12,
   sound: true,
   showHits: true,
   showBest: true,
@@ -137,6 +142,8 @@ export const SLIDERS = [
   { key: 'diveRecover', label: 'Dive ground recovery (s)', min: 0.2, max: 3, step: 0.1 },
   { key: 'diveHeight', label: 'Dive height (px)', min: 80, max: 280, step: 10 },
   { key: 'diveDistance', label: 'Dive distance (px)', min: 80, max: 400, step: 10 },
+  { key: 'board1LaunchH', label: 'Board 1 launch cap (px)', min: 40, max: 200, step: 5, group: 'Board 1 (admin)' },
+  { key: 'board1FallMul', label: 'Board 1 gravity / fall x', min: 2, max: 30, step: 0.5 },
 ];
 
 export const TOGGLES = [
@@ -234,7 +241,7 @@ export function onSettingsChange(fn) {
 }
 
 
-// 5.1.2: one settings set, filtered by viewer. Player-usable = the Play / Show
+// 5.2: one settings set, filtered by viewer. Player-usable = the Play / Show
 // on screen toggles, except showHidden (its default comment marks it admin:
 // it reveals hidden figures without finding them). Filtering never writes a setting.
 export const PLAYER_TOGGLE_KEYS = [

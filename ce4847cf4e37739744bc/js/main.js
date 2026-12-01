@@ -8,17 +8,17 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds,
-} from './config.js?v=20261201v5e';
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, board1HeadY,
+} from './config.js?v=20261201v5f';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
   isAdminView, setAdminView, onAdminViewChange, bindAdminEntry, isPlayerToggle,
-} from './settings.js?v=20261201v5e';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5e';
-import * as Sound from './sound.js?v=20261201v5e';
-import * as Rec from './recorder.js?v=20261201v5e'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5e';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5e';
+} from './settings.js?v=20261201v5f';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5f';
+import * as Sound from './sound.js?v=20261201v5f';
+import * as Rec from './recorder.js?v=20261201v5f'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5f';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5f';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -468,9 +468,9 @@ class GameScene extends Phaser.Scene {
     this.syncAlias();
   }
 
-  // Continuous level 1-2 board. The live palette has no green, so step 1 uses
-  // Normal (red) as the first balloon; its helper is found at the far wall on
-  // level 2. Step 2 introduces Floaty (blue), sitting higher, jump required.
+  // Continuous level 1-2 board. 5.2: board 1 is only the green starter, pinned
+  // at walk-in head height beside the guy. Five hits move to step two, the
+  // existing pinned blue jump balloon. Level 2 is unchanged (red + blue).
   makeBoardBalloons(s) {
     this.destroyBalloons();
     this.rampAt = this.time.now;
@@ -484,25 +484,56 @@ class GameScene extends Phaser.Scene {
     } else {
       this.boardStep = 1;
       this.stepHits = 0;
-      this.balloons.push(this.makeOneBalloon(first, BALLOON_START.x, BALLOON_START.y));
+      this.balloons.push(this.spawnBoard1Green());
     }
     this.lastKind = this.balloons[0].kind.id;
     this.syncAlias();
   }
 
-  // 5.1 level breaks (admin toggle): L1 red only; later levels accumulate adds from LEVELS.
+  // 5.1 level breaks (admin toggle): L1 is the same green-only board 1 start;
+  // later levels accumulate adds from LEVELS (blue is not present at L1 start).
   makeLevelBreakBalloons(s) {
     this.destroyBalloons();
     this.rampAt = this.time.now;
     const adds = accumulatedAdds(this.levelNum());
-    this.boardStep = adds.has('jumpBalloon') ? 'free' : 1;
     this.stepHits = 0;
-    this.balloons.push(this.makeOneBalloon(KIND_BY_ID.red, BALLOON_START.x, BALLOON_START.y));
-    if (adds.has('jumpBalloon')) this.spawnJumpBalloon();
+    if (this.levelNum() <= 1) {
+      this.boardStep = 1;
+      this.balloons.push(this.spawnBoard1Green());
+    } else {
+      this.boardStep = adds.has('jumpBalloon') ? 'free' : 1;
+      this.balloons.push(this.makeOneBalloon(KIND_BY_ID.red, BALLOON_START.x, BALLOON_START.y));
+      if (adds.has('jumpBalloon')) this.spawnJumpBalloon();
+    }
     if (adds.has('secondColor')) this.ensureSecondColor();
     if (this.levelNum() >= 2) this.placeFarHelper();
     this.lastKind = this.balloons[0].kind.id;
     this.syncAlias();
+  }
+
+  // 5.2: the only balloon on board 1 start. Pinned, no gravity, at head height
+  // to the side of the guy so he walks into it. No other balloon is spawned.
+  spawnBoard1Green() {
+    const x = BALLOON_START.x + BOARD1_SPAWN_DX;
+    const y = board1HeadY();
+    // No height/rise-speed spread: board-1 airtime has to stay under the
+    // run-to-wall budget, so the first balloon is deterministic.
+    const kind = KIND_BY_ID.green;
+    const b = this.makeOneBalloon(kind, x, y, 0, 0, null, { H: physicsFor(getSettings(), kind).H, riseMul: 1 });
+    b.pinned = true;
+    b.board1 = true;
+    b.body.setGravityY(0);
+    b.body.setVelocity(0, 0);
+    return b;
+  }
+
+  isBoard1Starter(b) {
+    return !!(b && (b.board1 || (this.boardStep === 1 && b.kind && b.kind.id === 'green')));
+  }
+
+  board1GravityMul(s = getSettings()) {
+    const mul = Number(s.board1FallMul);
+    return Number.isFinite(mul) && mul > 0 ? mul : 12;
   }
 
   highBalloonY() { return FLOOR_Y - 190; }
@@ -575,7 +606,8 @@ class GameScene extends Phaser.Scene {
     if (this.hoorayText) this.hoorayText.setVisible(false);
     if (this.winOpen) return;
     this.physics.resume();
-    if (featureOn('levelBreaksOn', getSettings()) && this.levelNum() < 2) return;
+    // 5.2: both the default board and the level-breaks L1 path move to the
+    // pinned blue jump balloon after five green hits (board 1.2).
     this.startBoardStep2();
   }
 
@@ -620,14 +652,16 @@ class GameScene extends Phaser.Scene {
   refreshBalloons(rebuild, n = this.balloons.length) {
     const s = getSettings();
     n = clamp(Math.round(n), 1, MAX_BALLOONS);
-    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned, inert: b.inert, spawnX: b.spawnX, spawnY: b.spawnY, hits: b.hits, jumpBalloon: b.jumpBalloon, breakColor: b.breakColor }));
+    // Board 1 start is green-only; a start-count slider must not add others.
+    if (this.boardStep === 1) n = Math.min(n, Math.max(1, this.balloons.length));
+    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned, inert: b.inert, spawnX: b.spawnX, spawnY: b.spawnY, hits: b.hits, jumpBalloon: b.jumpBalloon, breakColor: b.breakColor, board1: b.board1 }));
     if (rebuild || keep.length !== this.balloons.length) {
       this.destroyBalloons();
       for (const k of keep) {
         const nb = this.makeOneBalloon(k.kind, k.x, Math.min(k.y, FLOOR_Y - s.balloonRadius - 2), k.vx, k.vy, k.id, k.phys);
         nb.peakY = k.peakY; nb.pinned = k.pinned; nb.inert = k.inert;
         nb.spawnX = k.spawnX; nb.spawnY = k.spawnY; nb.hits = k.hits;
-        nb.jumpBalloon = k.jumpBalloon; nb.breakColor = k.breakColor;
+        nb.jumpBalloon = k.jumpBalloon; nb.breakColor = k.breakColor; nb.board1 = k.board1;
         if (nb.pinned || nb.inert) { nb.body.setGravityY(0); nb.body.setVelocity(0, 0); }
         this.balloons.push(nb);
       }
@@ -1104,12 +1138,14 @@ class GameScene extends Phaser.Scene {
       for (const b of this.balloons) {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
         else {
+          const board1 = this.isBoard1Starter(b) && this.boardStep === 1;
+          const fallMul = board1 ? this.board1GravityMul(getSettings()) : 1;
           if (b.body.velocity.y < 0) {
-            b.body.setGravityY(b.phys.riseG || b.phys.g);
-            if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g); b.peakY = null; }
+            b.body.setGravityY(b.phys.riseG || b.phys.g * fallMul);
+            if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g * fallMul); b.peakY = null; }
           } else {
-            b.body.setGravityY(b.phys.g);
-            if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
+            b.body.setGravityY(b.phys.g * fallMul);
+            if (b.body.velocity.y > this.fallCap(b) * fallMul) b.body.velocity.y = this.fallCap(b) * fallMul;
           }
         }
       }
@@ -1437,12 +1473,15 @@ class GameScene extends Phaser.Scene {
     }
     if (!best) return false;
     let rise = b.phys.H;
+    const board1 = this.isBoard1Starter(b) && this.boardStep === 1;
+    if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
-      rise = b.phys.H * hc.mul;
+      rise = rise * hc.mul;
       if (hc.mul > 1) rise = Math.min(rise, Math.max(b.phys.H, by - r - HELPER_TOP_MARGIN));
     }
-    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * b.phys.g * rise);
+    const gHit = b.phys.g * (board1 ? this.board1GravityMul(s) : 1);
+    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * gHit * rise);
     const riseG = launch * launch / (2 * Math.max(1, rise));
     let newVx = 0;
     if (featureOn('lateralNudge', s)) {
@@ -1461,8 +1500,8 @@ class GameScene extends Phaser.Scene {
       b.hits = (b.hits || 0) + 1;
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
-      if (b.pinned || b.inert) { b.pinned = false; b.inert = false; b.body.setGravityY(b.phys.g); if (this.boardStep === 2) this.boardStep = 'free'; }
-      if (getSettings().boardOn && this.boardStep === 1 && b.kind.id === 'red') {
+      if (b.pinned || b.inert) { b.pinned = false; b.inert = false; b.body.setGravityY(riseG); if (this.boardStep === 2) this.boardStep = 'free'; }
+      if (this.boardStep === 1 && this.isBoard1Starter(b)) {
         this.stepHits = (this.stepHits || 0) + 1;
         if (this.stepHits >= 5) this.showHooray();
       }
@@ -2168,7 +2207,7 @@ class GameScene extends Phaser.Scene {
   debugState() {
     const s = getSettings();
     const cam = this.cameras.main;
-    const bal = (b) => b && b.body ? ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys }, hits: b.hits || 0, spawnX: b.spawnX, spawnY: b.spawnY, pinned: !!b.pinned, inert: !!b.inert, jumpBalloon: !!b.jumpBalloon, breakColor: !!b.breakColor }) : null;
+    const bal = (b) => b && b.body ? ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys }, hits: b.hits || 0, spawnX: b.spawnX, spawnY: b.spawnY, pinned: !!b.pinned, inert: !!b.inert, jumpBalloon: !!b.jumpBalloon, breakColor: !!b.breakColor, board1: !!b.board1 }) : null;
     const firstArrow = this.arrowTexts.find((t) => t.visible);
     const firstTimer = this.timerTexts[0];
     return {
@@ -2202,6 +2241,17 @@ class GameScene extends Phaser.Scene {
       winOpen: !!this.winOpen,
       boardStep: this.boardStep || null,
       stepHits: this.stepHits || 0,
+      board1: (() => {
+        const st = getSettings();
+        const b = (this.balloons || []).find((x) => x.board1 || (x.kind && x.kind.id === 'green' && this.boardStep === 1)) || this.balloons[0];
+        return {
+          launchH: st.board1LaunchH, fallMul: st.board1FallMul,
+          count: (this.balloons || []).length,
+          kinds: (this.balloons || []).map((x) => x.kind.id),
+          spawnX: b ? b.spawnX : null, spawnY: b ? b.spawnY : null,
+          headY: board1HeadY(), dx: BOARD1_SPAWN_DX,
+        };
+      })(),
       foundHelpers: [...(this.foundHelpers || [])],
       pinned: (this.balloons || []).filter((b) => b.pinned).map((b) => b.id),
       goneBalloons: (this.goneBalloons || []).map((g) => ({ id: g.id, color: g.kind.id, spawnX: g.spawnX, spawnY: g.spawnY, leftPlayAt: g.leftPlayAt, reason: g.reason })),
@@ -2275,7 +2325,7 @@ function buildSettingsPanel(getScene) {
     const s = getSettings();
     const admin = isAdminView();
     body.innerHTML = '';
-    title.textContent = admin ? 'Settings (5.1.2, admin)' : 'Settings (5.1.2)';
+    title.textContent = admin ? 'Settings (5.2, admin)' : 'Settings (5.2)';
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('log-btn', admin);
     show('reset-walls', admin);
