@@ -1029,8 +1029,10 @@ class GameScene extends Phaser.Scene {
         return;
       }
       this.presses.set(p.id, { x: p.x, y: p.y, lastX: p.x, t: this.time.now });
+      this.ch1PointerDown(p); // 5.10: board 7+ swipe-down ball
     });
     this.input.on('pointermove', (p) => {
+      this.ch1PointerMove(p); // 5.10: a quick swipe down curls him into the ball
       if (p.id === this.steer.id) { this.steer.sx = p.x; return; }
       const pr = this.presses.get(p.id);
       if (!pr) return;
@@ -1067,6 +1069,7 @@ class GameScene extends Phaser.Scene {
           unlockAudio();
           if (this.over && this.time.now - this.overAt > 450) this.restart();
         }
+        if (['ArrowDown', 'KeyS'].includes(e.code) && !e.repeat) this.ch1RequestBall('key'); // 5.10: desktop ball
         if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code) && !e.repeat) Rec.input(this.time.now, 'key', { source: 'keyboard', key: e.code, down: true }); // recorder hook
       });
       kb.on('keyup', (e) => { // recorder hook
@@ -1107,7 +1110,7 @@ class GameScene extends Phaser.Scene {
     const grounded = this.onGround();
     const side = dir < 0 ? 'left' : 'right';
     Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, dir, why: info.why || 'debug', half: info.half || null, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
-    if (this.hopLocked(s) || this.ch1NoHop() || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
+    if (this.hopLocked(s) || this.ch1NoHop(info) || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
     const G = GUY.gravity;
     const h = Math.max(HOP.minHeight, (this.playerBoard2() || this.playerBoard3() || this.ch1Late()) ? DEFAULTS.hopHeight : s.hopHeight); // 5.5: board 2 hop height is fixed, so the blue's hover height is tuned to it
     const vy = Math.sqrt(2 * G * h);
@@ -1625,7 +1628,7 @@ class GameScene extends Phaser.Scene {
       if (dir !== this.recDir) { this.recDir = dir; Rec.input(time, 'direction', { source, dir }); }
       this.runPhase += (Math.abs(vx) / Math.max(1, s.runSpeed)) * 0.25;
       this.preStep(time, s);
-      for (const b of this.balloons) this.checkHit(time, s, b, this.guy.body, 'guy');
+      if (!this.ch1Ball()) for (const b of this.balloons) this.checkHit(time, s, b, this.guy.body, 'guy'); // 5.10: rolled up, his arms are tucked in
       this.checkGems(time, s);
       const b0 = this.balloons[0];
       if (b0) {
@@ -2783,7 +2786,7 @@ class GameScene extends Phaser.Scene {
     gg.clear();
     this.drawExtras(gg, s);
     this.sprintDrew = false;
-    this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping, sprint: !!this.sprinting && !this.diving, facing: this.sprintDir || this.lastFacing || 1 });
+    if (!this.ch1DrawBall(gg)) this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping, sprint: !!this.sprinting && !this.diving, facing: this.sprintDir || this.lastFacing || 1 });
 
     // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;

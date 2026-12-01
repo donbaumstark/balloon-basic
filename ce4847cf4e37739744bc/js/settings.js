@@ -121,6 +121,11 @@ export const DEFAULTS = {
   board6PopLimit: 3,      // spike pops that fail the board
   board6SteerVx: 110,     // sideways speed of a full-edge steered hit (px/s, capped at walk speed 126)
   board6SpikeW: 120,      // spike strip width (px)
+  board7GreenHits: 5,     // clean green hits in a row that unlock the ball
+  board7PopLimit: 3,      // spike pops that fail board 7
+  ballMaxSecs: 5.0,       // one roll lasts at most this long, then he pops out (5.0 s x walk 126 px/s = about 630 px)
+  ballCooldownSecs: 2.0,  // after any pop-out, no new roll for this long
+  ballDrain: 15,          // energy %/s while rolled up; he pops out at 10%
 };
 
 export const SLIDERS = [
@@ -187,6 +192,11 @@ export const SLIDERS = [
   { key: 'board6PopLimit', label: 'Board 6 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board6SteerVx', label: 'Steer strength (px/s sideways, max walk 126)', min: 20, max: 126, step: 2 },
   { key: 'board6SpikeW', label: 'Board 6 spike strip width (px)', min: 60, max: 200, step: 10 },
+  { key: 'board7GreenHits', label: 'Board 7 clean green hits to unlock the ball', min: 1, max: 10, step: 1 },
+  { key: 'board7PopLimit', label: 'Board 7 spike pops that fail the board', min: 1, max: 9, step: 1 },
+  { key: 'ballMaxSecs', label: 'Ball: longest roll (s)', min: 1, max: 8, step: 0.5 },
+  { key: 'ballCooldownSecs', label: 'Ball: cooldown after a pop-out (s)', min: 0, max: 5, step: 0.5 },
+  { key: 'ballDrain', label: 'Ball: energy drain (%/s)', min: 0, max: 40, step: 1 },
 ];
 
 export const TOGGLES = [

@@ -7,7 +7,7 @@ import { FLOOR_Y, GUY, WIDTH, HEIGHT, BALLOON_START } from './config.js?v=202612
 import { getSettings, isAdminView } from './settings.js?v=20261201v5chb';
 import { playPop, playChime } from './sound.js?v=20261201v5chb';
 import * as Rec from './recorder.js?v=20261201v5chb';
-import { hasPush, markPush, hasSteer, markSteer } from './progress.js?v=20261201v5chb';
+import { hasPush, markPush, hasSteer, markSteer, hasBall, markBall } from './progress.js?v=20261201v5chb';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Horizontal hand reach from the guy's center to a balloon center he can still touch:
@@ -34,7 +34,19 @@ export const BOARDS = {
     wind: 25, windHoldMs: 1500,
     blue: { x: 860, y: 560, pinned: true, safeOnly: true },
   },
+  // 5.10 board 7: the ball. A low gap (a slab hanging to 46 px above the floor) closes a pocket on the right;
+  // only the rolled-up ball (34 px tall) fits under it. The blue waits in the pocket. Spikes carry in (3 pops fail).
+  7: {
+    word: 'BALL!', sub: 'SWIPE DOWN TO ROLL',
+    zone: [540, 1180],
+    spikes: { x: 900 },
+    ceil: { x1: 1040, x2: 1080, top: 300, gap: 46 },
+    wall: { x1: 1240, x2: 1260, top: 300 },
+    greenMaxX: 1000, blueMinX: 1120,
+    blue: { x: 1170, y: 592, pinned: true },
+  },
 };
+const BALL_H = 34;
 
 export const ch1Methods = {
   ch1Late() { const n = this.levelNum(); return n >= 5 && n <= 8 && !!BOARDS[n] && !isAdminView(); },
@@ -61,10 +73,22 @@ export const ch1Methods = {
       this.ch1Block = { obj: r, body: r.body, w: b.w, h: b.h, track: b.track };
       this.ch1BlockCol = this.physics.add.collider(this.guy, r);
     }
+    this.ch1Solids = [];
+    for (const k of ['ceil', 'wall']) {
+      const o = c[k]; if (!o) continue;
+      const bottom = k === 'ceil' ? FLOOR_Y - o.gap : FLOOR_Y;
+      const r = this.add.rectangle((o.x1 + o.x2) / 2, (o.top + bottom) / 2, o.x2 - o.x1, bottom - o.top, 0x000000, 0);
+      this.physics.add.existing(r, true);
+      this.ch1Solids.push({ kind: k, obj: r, col: this.physics.add.collider(this.guy, r), x1: o.x1, x2: o.x2, top: o.top, bottom });
+    }
     if (!this.ch1Gfx) this.ch1Gfx = this.add.graphics().setDepth(3);
     this.ch1Camera();
   },
   ch1Teardown() {
+    if (this.ch1 && this.ch1.ball) { const gb = this.guy.body; gb.setSize(GUY.width, GUY.height, false); gb.setOffset(0, 0); this.ch1.ball = null; }
+    if (this.ch1Swipes) this.ch1Swipes.clear();
+    for (const o of this.ch1Solids || []) { o.col.destroy(); o.obj.destroy(); }
+    this.ch1Solids = [];
     if (this.ch1BlockCol) { this.ch1BlockCol.destroy(); this.ch1BlockCol = null; }
     if (this.ch1Block) { this.ch1Block.obj.destroy(); this.ch1Block = null; }
     if (this.ch1Gfx) this.ch1Gfx.clear();
@@ -85,15 +109,78 @@ export const ch1Methods = {
     if (!this.ch1Late()) return null;
     if (n === 5 && !hasPush()) { markPush(); Rec.event(this.time.now, 'pushUnlocked', {}); return BOARDS[5]; }
     if (n === 6 && !hasSteer()) { markSteer(); Rec.event(this.time.now, 'steerUnlocked', {}); return BOARDS[6]; }
+    if (n === 7 && !hasBall()) { markBall(); Rec.event(this.time.now, 'ballUnlocked', {}); return BOARDS[7]; }
     return null;
   },
   ch1SpeedCap(s = getSettings()) {
     if (!this.ch1Late()) return Infinity;
     if (this.ch1 && this.ch1.pushing) return this.ch1PushSpeed(s);
+    if (this.ch1Ball()) return s.runSpeed * (s.walkMul || 0.45); // 5.10: the ball rolls at walk speed at most
     return Infinity;
   },
   ch1PushSpeed(s = getSettings()) { return clamp(Number(s.board5PushSpeed) || 90, 30, s.runSpeed * (s.walkMul || 0.45)); },
-  ch1NoHop() { return false; },
+  // No hop while rolled up; a tap (a hop request) pops him out early instead.
+  ch1NoHop(info) { if (!this.ch1Ball()) return false; if (info) this.ch1EndBall('tap'); return true; },
+
+  // ---- 5.10 ball (boards 7-8) ----
+  ch1Ball() { return !!(this.ch1 && this.ch1.ball); },
+  ch1BallMax(s = getSettings()) { return clamp(Number(s.ballMaxSecs) || 5, 1, 10); },
+  ch1BallCooldown(s = getSettings()) { return clamp(Number(s.ballCooldownSecs ?? 2), 0, 6); },
+  ch1EnergyShown() { return isAdminView() || hasBall(); },
+  ch1BallAllowed(time = this.time.now) {
+    if (!this.ch1Late() || this.levelNum() < 7 || !hasBall() || !this.ch1 || this.over || this.winOpen) return false;
+    if (this.ch1.ball || this.hopping || this.diving || !this.onGround()) return false;
+    if (time < (this.ch1.ballCoolUntil || 0)) return false;
+    const s = getSettings();
+    if (s.energyOn && this.energy <= 10) return false;
+    return true;
+  },
+  ch1RequestBall(why = 'swipe') {
+    const time = this.time.now;
+    if (!this.ch1BallAllowed(time)) { if (this.ch1Late() && this.levelNum() >= 7) Rec.event(time, 'ballRefused', { why, cooling: !!(this.ch1 && time < (this.ch1.ballCoolUntil || 0)), unlocked: hasBall() }); return false; }
+    const gb = this.guy.body;
+    gb.setSize(GUY.width, BALL_H, false); gb.setOffset(0, GUY.height - BALL_H);
+    this.ch1.ball = { at: time, until: time + this.ch1BallMax() * 1000, x0: gb.center.x, why };
+    Rec.event(time, 'ballStart', { why, guyX: Math.round(gb.center.x), energy: Math.round(this.energy) });
+    return true;
+  },
+  ch1EndBall(why) {
+    const b = this.ch1 && this.ch1.ball; if (!b) return false;
+    const time = this.time.now, gb = this.guy.body;
+    gb.setSize(GUY.width, GUY.height, false); gb.setOffset(0, 0);
+    // standing up under the low gap: step to the nearest clear side
+    const c = this.ch1Cfg(); const cl = c && c.ceil; let moved = 0;
+    if (cl) {
+      const half = GUY.width / 2, x = gb.center.x;
+      if (x + half > cl.x1 && x - half < cl.x2) {
+        const L = cl.x1 - half - 1, R = cl.x2 + half + 1; const to = (x - L) <= (R - x) ? L : R;
+        moved = to - x; this.guy.x += moved;
+      }
+    }
+    gb.reset(this.guy.x, this.guy.y); gb.setVelocity(0, 0);
+    this.ch1.ball = null; this.ch1.ballCoolUntil = time + this.ch1BallCooldown() * 1000;
+    this.ch1.lastRoll = { secs: Math.round((time - b.at) / 100) / 10, px: Math.round(Math.abs(gb.center.x - moved - b.x0)), why, moved: Math.round(moved) };
+    Rec.event(time, 'ballEnd', { why, ...this.ch1.lastRoll, energy: Math.round(this.energy) });
+    return true;
+  },
+  // Swipe down: the finger moves down 40+ px within 350 ms, mostly vertical.
+  ch1PointerDown(p) { if (!this.ch1Swipes) this.ch1Swipes = new Map(); this.ch1Swipes.set(p.id, { x: p.x, y: p.y, t: this.time.now }); },
+  ch1PointerMove(p) {
+    const m = this.ch1Swipes; const a = m && m.get(p.id); if (!a) return;
+    const dy = p.y - a.y, dx = p.x - a.x, dt = this.time.now - a.t;
+    if (dt > 350) { m.delete(p.id); return; }
+    if (dy >= 40 && dy > 1.5 * Math.abs(dx)) { m.delete(p.id); this.ch1RequestBall('swipe'); }
+  },
+  ch1DrawBall(gg) {
+    if (!this.ch1Ball()) return false;
+    const gb = this.guy.body, r = BALL_H / 2, x = gb.center.x, y = gb.bottom - r;
+    const a = (x - this.ch1.ball.x0) / r; // rolls as it moves
+    gg.lineStyle(4, 0xeceae4, 1).strokeCircle(x, y, r - 2);
+    gg.lineBetween(x + Math.cos(a) * (r - 2), y + Math.sin(a) * (r - 2), x - Math.cos(a) * (r - 2), y - Math.sin(a) * (r - 2));
+    gg.lineStyle(3, 0xeceae4, 1); // two little arms
+    gg.lineBetween(x - r + 3, y - 4, x - r - 6, y - 12); gg.lineBetween(x + r - 3, y - 4, x + r + 6, y - 12);
+    return true;
+  },
 
   // ---- blue placement ----
   ch1PlaceBlue(b) {
@@ -143,7 +230,7 @@ export const ch1Methods = {
     if (!counts) Rec.event(this.time.now, 'doorHitOverSpikes', { x: Math.round(x) });
     return counts;
   },
-  ch1PopLimit(s = getSettings()) { return clamp(Math.round(Number(s.board6PopLimit)) || 3, 1, 9); },
+  ch1PopLimit(s = getSettings()) { return clamp(Math.round(Number(s[`board${this.levelNum()}PopLimit`] ?? s.board6PopLimit)) || 3, 1, 9); },
   // A spike pop: the balloon is gone. Green: the count resets and it comes back in 1 s. Blue: back in 1 s.
   // The pop limit fails the board (same Game Over card as the timer).
   ch1Pop(b, time) {
@@ -226,8 +313,22 @@ export const ch1Methods = {
         this.ch1.respawnGreenAt = 0; this.balloons.push(this.spawnBoard1Green()); this.syncAlias(); this.applyUi(); Rec.event(time, 'greenRespawn', {});
       }
     }
+    // 5.10 ball: ends at the cap (default 5 s) or at 10% energy, whichever is first; drains energy while rolling
+    const ball = this.ch1.ball;
+    if (ball) {
+      if (time >= ball.until) this.ch1EndBall('cap');
+      else if (s.energyOn && this.energy <= 10) this.ch1EndBall('energy');
+      else if (s.energyOn) this.energy = Math.max(0, this.energy - (Number(s.ballDrain) || 15) * Math.min(50, delta) / 1000);
+    }
+    // board 7: greens stay left of the low gap, the blue stays in the pocket
+    for (const b of this.balloons) {
+      const bb = b.body; if (!bb) continue;
+      if (!b.jumpBalloon && c.greenMaxX && bb.center.x > c.greenMaxX) { bb.x -= bb.center.x - c.greenMaxX; if (bb.velocity.x > 0) bb.velocity.x = 0; }
+      if (b.jumpBalloon && c.blueMinX && bb.center.x < c.blueMinX) { bb.x += c.blueMinX - bb.center.x; if (bb.velocity.x < 0) bb.velocity.x = 0; }
+    }
     // The balloon safe zone is held by main.js clampBalloonsToZone (boundsZone -> ch1BoundsZone); balloons also rest on the block.
     if (this.ch1Block) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, this.ch1Block.obj);
+    for (const o of this.ch1Solids || []) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, o.obj); // 5.10: the low gap and pocket wall are solid for balloons too
     // Blue respawn: if the blue timed out while the green is still up, it comes back at its spot (hits reset).
     if (this.boardStep === 2 && !this.over && !this.balloons.some((b) => b.jumpBalloon)) {
       if (!this.ch1.respawnBlueAt) this.ch1.respawnBlueAt = time + 1000;
@@ -256,6 +357,11 @@ export const ch1Methods = {
       if (k >= 1) this.ch1.popFx = null;
       else { g.lineStyle(3, 0xffffff, 1 - k); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.lineBetween(fx.x + Math.cos(a) * 10 * (1 + k * 2), fx.y + Math.sin(a) * 10 * (1 + k * 2), fx.x + Math.cos(a) * 18 * (1 + k * 2), fx.y + Math.sin(a) * 18 * (1 + k * 2)); } }
     }
+    for (const o of this.ch1Solids || []) {
+      g.fillStyle(0x3b4450, 1).fillRect(o.x1, o.top, o.x2 - o.x1, o.bottom - o.top);
+      g.lineStyle(2, 0x252b33, 1).strokeRect(o.x1 + 1, o.top + 1, o.x2 - o.x1 - 2, o.bottom - o.top - 2);
+      if (o.kind === 'ceil') g.fillStyle(0xe0b04a, 1).fillRect(o.x1, o.bottom - 6, o.x2 - o.x1, 6); // the gap's edge
+    }
     const bl = this.ch1Block;
     if (bl) {
       const x = bl.body.x, y = bl.body.y, w = bl.w, h = bl.h;
@@ -272,6 +378,7 @@ export const ch1Methods = {
     const out = [];
     if (this.ch1Block) out.push({ kind: 'block', top: this.ch1Block.body.top, bottom: this.ch1Block.body.bottom });
     const sr = this.ch1SpikeRange(); if (sr) out.push({ kind: 'spikes', top: FLOOR_Y - 12, bottom: FLOOR_Y });
+    for (const o of this.ch1Solids || []) out.push({ kind: o.kind === 'ceil' ? 'low gap' : 'pocket wall', top: o.top, bottom: o.bottom });
     if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
     return out;
   },
@@ -284,6 +391,8 @@ export const ch1Methods = {
       camera: { lo: this.cameras.main._bounds ? this.cameras.main._bounds.x : null, w: this.cameras.main._bounds ? this.cameras.main._bounds.width : null, scrollX: this.cameras.main.scrollX },
       steer: hasSteer(), spikes: this.ch1SpikeRange(), popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
       block: bl ? { x: bl.body.center.x, top: bl.body.top, left: bl.body.left, right: bl.body.right, track: bl.track } : null,
+      ball: this.ch1Ball(), ballUnlocked: hasBall(), ballAllowed: this.ch1BallAllowed(), lastRoll: this.ch1 ? this.ch1.lastRoll || null : null, guyH: this.guy.body.height,
+      ballCoolUntil: this.ch1 ? this.ch1.ballCoolUntil || 0 : 0, solids: (this.ch1Solids || []).map((o) => ({ kind: o.kind, x1: o.x1, x2: o.x2, top: o.top, bottom: o.bottom })),
       pops: this.ch1 ? this.ch1.pops : 0, minGuyX: this.ch1 ? this.ch1.minGuyX : null, maxGuyX: this.ch1 ? this.ch1.maxGuyX : null,
     };
   },
