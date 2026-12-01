@@ -128,7 +128,7 @@ export const DEFAULTS = {
   ballDrain: 15,          // energy %/s while rolled up; he pops out at 10%
   board8GreenHits: 5,     // clean green hits in a row that bring board 8's blue
   board8PopLimit: 3,      // spike pops that fail board 8
-  board9GreenHits: 5,     // clean green hits in a row that bring the red helper and the blue
+  board9GreenHits: 5,     // clean green hits in a row that bring the blue (no helper since 5.7.3)
   board9PopLimit: 3,      // spike pops that fail board 9
   board10GreenHits: 5,    // clean green hits in a row that bring board 10's blue
   board10PopLimit: 3,     // spike pops that fail board 10
@@ -205,7 +205,7 @@ export const SLIDERS = [
   { key: 'ballDrain', label: 'Ball: energy drain (%/s)', min: 0, max: 40, step: 1 },
   { key: 'board8GreenHits', label: 'Board 8 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
   { key: 'board8PopLimit', label: 'Board 8 spike pops that fail the board', min: 1, max: 9, step: 1 },
-  { key: 'board9GreenHits', label: 'Board 9 clean green hits to bring the helper', min: 1, max: 10, step: 1 },
+  { key: 'board9GreenHits', label: 'Board 9 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
   { key: 'board9PopLimit', label: 'Board 9 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board10GreenHits', label: 'Board 10 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
   { key: 'board10PopLimit', label: 'Board 10 spike pops that fail the board', min: 1, max: 9, step: 1 },
