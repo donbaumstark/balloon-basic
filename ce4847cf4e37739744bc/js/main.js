@@ -245,7 +245,7 @@ class GameScene extends Phaser.Scene {
     this.puBanner = this.add.text(WIDTH / 2, 150, '', { ...font, fontSize: '20px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 }).setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
     this.resetPowerups();
     this.resetWallGems();
-    this.addText = this.add.text(WIDTH / 2, 120, '+1 BALLOON', { ...font, fontSize: '22px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 5 })
+    this.addText = this.add.text(WIDTH / 2, 190, '+1 BALLOON', { ...font, fontSize: '22px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 5 })
       .setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
     this.addedAt = -1e9;
     this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false).setScrollFactor(0);
