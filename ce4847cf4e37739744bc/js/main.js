@@ -1483,15 +1483,24 @@ class GameScene extends Phaser.Scene {
 
   // Stick figure, always two arms. After a touch both arms swing up in a V
   // for a moment (eye candy only; the launch already happened).
+  // While sprinting: lean forward, a longer stride, and a few short speed lines
+  // trailing behind (draw only; no gameplay effect). Arms still work.
   drawStick(gg, body, opts) {
     const k = body.height / GUY.height;
     const gx = body.center.x, top = body.y, feet = body.bottom;
     const hr = GUY.headRadius * k;
     const headY = top + hr, neck = top + 2 * hr, hip = feet - 34 * k, shoulder = neck + 6 * k;
+    const sprint = !!opts.sprint;
+    const face = opts.facing || 1;
+    const lean = (sprint && !opts.armsUp) ? 8 * k * face : 0;
+    const headX = gx + lean;
+    const neckX = gx + lean * 0.75;
+    const shx = gx + lean * 0.55;
     gg.lineStyle(opts.line || 4, opts.color || 0xeceae4, opts.ghost ? 0.4 : 1);
-    gg.strokeCircle(gx, headY, hr - 1);
-    gg.lineBetween(gx, neck, gx, hip);
-    const sw = Math.sin(opts.phase) * 10 * k;
+    gg.strokeCircle(headX, headY, hr - 1);
+    gg.lineBetween(neckX, neck, gx, hip);
+    const amp = sprint && !opts.armsUp ? 16 : 10;
+    const sw = Math.sin(opts.phase) * amp * k;
     const elapsed = this.time.now - opts.swingAt;
     if (opts.armsUp) {
       // Hop: both arms straight up in a V for the whole hop.
@@ -1503,19 +1512,32 @@ class GameScene extends Phaser.Scene {
       const up = top - 14 * k, down = shoulder + 26 * k;
       const handY = up + (down - up) * t;
       const spread = 15 * k * (opts.handScale || 1);
-      gg.lineBetween(gx, shoulder, gx - spread, handY);
-      gg.lineBetween(gx, shoulder, gx + spread, handY);
+      gg.lineBetween(shx, shoulder, shx - spread, handY);
+      gg.lineBetween(shx, shoulder, shx + spread, handY);
     } else {
-      gg.lineBetween(gx, shoulder, gx - 12 * k - sw * 0.4, shoulder + 26 * k);
-      gg.lineBetween(gx, shoulder, gx + 12 * k - sw * 0.4, shoulder + 26 * k);
+      gg.lineBetween(shx, shoulder, shx - 12 * k - sw * 0.4, shoulder + 26 * k);
+      gg.lineBetween(shx, shoulder, shx + 12 * k - sw * 0.4, shoulder + 26 * k);
     }
     if (opts.armsUp) {
       // Tucked hop legs (same as the 2.0 jump pose).
       gg.lineBetween(gx, hip, gx - 10 * k, feet - 10 * k); gg.lineBetween(gx - 10 * k, feet - 10 * k, gx - 8 * k, feet);
       gg.lineBetween(gx, hip, gx + 10 * k, feet - 10 * k); gg.lineBetween(gx + 10 * k, feet - 10 * k, gx + 8 * k, feet);
     } else {
-      gg.lineBetween(gx, hip, gx - 9 * k + sw, feet);
-      gg.lineBetween(gx, hip, gx + 9 * k - sw, feet);
+      const stride = sprint ? 16 : 9;
+      gg.lineBetween(gx, hip, gx - stride * k + sw, feet);
+      gg.lineBetween(gx, hip, gx + stride * k - sw, feet);
+    }
+    if (sprint) {
+      this.sprintDrew = true;
+      const c = opts.color || 0xeceae4;
+      for (let i = 0; i < 3; i += 1) {
+        const y = shoulder + 8 * k + i * 9 * k;
+        const flicker = ((Math.floor(this.time.now / 70) + i) % 3);
+        const back = gx - face * (20 * k + flicker * 5 * k);
+        const len = 11 * k + (i % 2) * 4 * k;
+        gg.lineStyle(2, c, 0.55);
+        gg.lineBetween(back, y, back - face * len, y - 1.5 * k);
+      }
     }
     if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
   }
@@ -1557,7 +1579,8 @@ class GameScene extends Phaser.Scene {
     const gg = this.guyGfx;
     gg.clear();
     this.drawExtras(gg, s);
-    this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping });
+    this.sprintDrew = false;
+    this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping, sprint: !!this.sprinting && !this.diving, facing: this.sprintDir || this.lastFacing || 1 });
 
     // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;
@@ -1695,6 +1718,7 @@ class GameScene extends Phaser.Scene {
       energy: Math.round(this.energy * 10) / 10,
       energyBand: this.energyColor(s),
       sprinting: !!this.sprinting,
+      sprintDraw: !!this.sprintDrew,
       diving: !!this.diving,
       recovering: this.isRecovering(),
       showHidden: !!s.showHidden,
