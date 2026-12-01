@@ -643,8 +643,8 @@ class GameScene extends Phaser.Scene {
       this.board3BlueDir = doorDir;
     }
     if (x === null) x = this.board1Clean() ? BOARD1_BLUE_X : clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80); // 5.5: fixed spot on the clean boards
-    const baseY = this.playerBoard4() ? BOARD4_BLUE_Y : (this.playerBoard2() ? BOARD2_BLUE_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY())); // 5.7: board 4 blue stays just above standing reach
-    const y = this.earlySpawnY(baseY);
+    const baseY = this.playerBoard4() ? BOARD4_BLUE_Y : (this.playerBoard2() ? BOARD2_BLUE_MAX_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY())); // 5.7: board 4 blue stays just above standing reach
+    const y = this.playerScripted() ? baseY : this.earlySpawnY(baseY); // 5.7.3: a locked blue waits exactly at its gate height (board 2: the hop-reach cap, 526), never lifted out of reach
     const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
