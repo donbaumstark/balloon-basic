@@ -2633,17 +2633,26 @@ class GameScene extends Phaser.Scene {
     if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
   }
 
-  doorX() { return this.playerBoard3() ? (this.board3DoorX ?? null) : (this.playerBoard4() ? BOARD4_DOOR_X : BOARD1_DOOR.x); }
+  // Don 4:43 PM: player board 2 has no door. Boards 1, 3 and 4 keep theirs.
+  doorX() { if (this.playerBoard2()) return null; return this.playerBoard3() ? (this.board3DoorX ?? null) : (this.playerBoard4() ? BOARD4_DOOR_X : BOARD1_DOOR.x); }
+  hasBoardDoor() { return this.board1Clean() && !this.playerBoard2(); }
   doorHitsNeeded(s = getSettings()) { return clamp(Math.round(Number(s.doorHits) || 3), 1, 8); }
 
   // The last blue hit: freeze play like the HOORAY beat, run the door-opening animation, then show the card.
   startDoorOpen(time) {
-    this.boardStep = 'door';
-    this.door = { state: 'opening', at: time };
-    this.doorUntil = time + DOOR_OPEN_MS;
     this.directPass = true;
     this.steer.id = null; this.presses.clear();
     this.physics.pause();
+    // Board 2: no door and no opening animation. Three blue hits still show the board-complete card.
+    if (this.playerBoard2()) {
+      this.door = { state: 'open', at: time };
+      Rec.event(time, 'boardComplete', { level: 2, noDoor: true });
+      if (!this.winOpen) this.openWinCard();
+      return;
+    }
+    this.boardStep = 'door';
+    this.door = { state: 'opening', at: time };
+    this.doorUntil = time + DOOR_OPEN_MS;
     Rec.event(time, 'doorOpen', { level: this.levelNum() });
   }
   finishDoor() {
@@ -2657,7 +2666,7 @@ class GameScene extends Phaser.Scene {
   drawDoor() {
     const g = this.doorGfx;
     g.clear();
-    if (!this.board1Clean()) return;
+    if (!this.hasBoardDoor()) return;
     const { w, h } = BOARD1_DOOR;
     const x = this.doorX();
     if (x === null) return; // 5.6: board 3's door appears with the blue (its spot depends on where the guy stood)
@@ -2865,7 +2874,7 @@ class GameScene extends Phaser.Scene {
       run: { unlocked: hasRun(), walkOnly: this.walkOnly(s), sprintLocked: this.sprintLocked(), hopCap: Number.isFinite(this.hopSpeedCap(s)) ? this.hopSpeedCap(s) : null, speed: this.guySpeed(s), greenHitsNeeded: this.greenHitsNeeded(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'RUN!'), energy: this.energy },
       jump: { unlocked: hasJump(), hopLocked: this.hopLocked(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'JUMP!'), flashAlpha: this.jumpFlashRect ? this.jumpFlashRect.alpha : 0, sub: !!(this.jumpSubText && this.jumpSubText.visible) },
       xTrack: this.xTrack ? { ...this.xTrack } : null,
-      door: { on: this.board1Clean(), state: (this.door || {}).state, x: this.doorX(), w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
+      door: { on: this.hasBoardDoor(), state: (this.door || {}).state, x: this.doorX(), w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
       boardStep: this.boardStep || null,
       stepHits: this.stepHits || 0,
       board1: (() => {
