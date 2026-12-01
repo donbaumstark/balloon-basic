@@ -40,10 +40,27 @@ export const BOARDS = {
     word: 'BALL!', sub: 'SWIPE DOWN TO ROLL',
     zone: [540, 1180],
     spikes: { x: 900 },
-    ceil: { x1: 1040, x2: 1080, top: 300, gap: 46 },
-    wall: { x1: 1240, x2: 1260, top: 300 },
+    solids: [
+      { kind: 'ceil', x1: 1040, x2: 1080, top: 300, bottom: FLOOR_Y - 46 },
+      { kind: 'wall', x1: 1240, x2: 1260, top: 300, bottom: FLOOR_Y },
+    ],
     greenMaxX: 1000, blueMinX: 1120,
     blue: { x: 1170, y: 592, pinned: true },
+  },
+  // 5.11 board 8: the first chain, no new ability. Push the block flush to a ledge (top 100 px up: a floor hop
+  // can't reach it, a hop from the block can), hop up, roll under a low gap over the ledge, and hit the blue
+  // in the far pocket. The chain is the only way there. Spikes carry in (3 pops fail).
+  8: {
+    zone: [540, 1220],
+    block: { x: 640, w: 56, h: 44, track: [600, 972] },
+    spikes: { x: 900 },
+    solids: [
+      { kind: 'ledge', x1: 1000, x2: 1270, top: FLOOR_Y - 100, bottom: FLOOR_Y },
+      { kind: 'ceil', x1: 1080, x2: 1130, top: 300, bottom: FLOOR_Y - 100 - 46 },
+      { kind: 'wall', x1: 1270, x2: 1290, top: 300, bottom: FLOOR_Y },
+    ],
+    greenMaxX: 960, blueMinX: 1150,
+    blue: { x: 1200, y: 496, pinned: true },
   },
 };
 const BALL_H = 34;
@@ -74,12 +91,10 @@ export const ch1Methods = {
       this.ch1BlockCol = this.physics.add.collider(this.guy, r);
     }
     this.ch1Solids = [];
-    for (const k of ['ceil', 'wall']) {
-      const o = c[k]; if (!o) continue;
-      const bottom = k === 'ceil' ? FLOOR_Y - o.gap : FLOOR_Y;
-      const r = this.add.rectangle((o.x1 + o.x2) / 2, (o.top + bottom) / 2, o.x2 - o.x1, bottom - o.top, 0x000000, 0);
+    for (const o of c.solids || []) {
+      const r = this.add.rectangle((o.x1 + o.x2) / 2, (o.top + o.bottom) / 2, o.x2 - o.x1, o.bottom - o.top, 0x000000, 0);
       this.physics.add.existing(r, true);
-      this.ch1Solids.push({ kind: k, obj: r, col: this.physics.add.collider(this.guy, r), x1: o.x1, x2: o.x2, top: o.top, bottom });
+      this.ch1Solids.push({ ...o, obj: r, col: this.physics.add.collider(this.guy, r) });
     }
     if (!this.ch1Gfx) this.ch1Gfx = this.add.graphics().setDepth(3);
     this.ch1Camera();
@@ -149,8 +164,8 @@ export const ch1Methods = {
     const time = this.time.now, gb = this.guy.body;
     gb.setSize(GUY.width, GUY.height, false); gb.setOffset(0, 0);
     // standing up under the low gap: step to the nearest clear side
-    const c = this.ch1Cfg(); const cl = c && c.ceil; let moved = 0;
-    if (cl) {
+    let moved = 0;
+    for (const cl of (this.ch1Solids || []).filter((o) => o.kind === 'ceil')) {
       const half = GUY.width / 2, x = gb.center.x;
       if (x + half > cl.x1 && x - half < cl.x2) {
         const L = cl.x1 - half - 1, R = cl.x2 + half + 1; const to = (x - L) <= (R - x) ? L : R;
@@ -256,7 +271,12 @@ export const ch1Methods = {
     return b.body.center.y < b.hoverY - 1 ? Math.max(v, 30) : 0;
   },
   // Landing surface under a balloon (floor or a solid top).
-  ch1SurfaceY(b) { return FLOOR_Y; },
+  ch1SurfaceY(b) { const L = this.ch1LedgeUnder(b); return L ? L.top : FLOOR_Y; },
+  // 5.11: the ledge a balloon is over (its center x inside, its bottom near or above the top)
+  ch1LedgeUnder(b) {
+    const x = b.body.center.x, bot = b.body.bottom;
+    return (this.ch1Solids || []).find((o) => o.kind === 'ledge' && x > o.x1 && x < o.x2 && bot <= o.top + 8) || null;
+  },
   ch1FloorBounced(b) {
     if (!this.ch1Late()) return;
     if (this.boardStep === 1 && this.isBoard1Starter(b) && (this.stepHits || 0) > 0) {
@@ -329,6 +349,16 @@ export const ch1Methods = {
     // The balloon safe zone is held by main.js clampBalloonsToZone (boundsZone -> ch1BoundsZone); balloons also rest on the block.
     if (this.ch1Block) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, this.ch1Block.obj);
     for (const o of this.ch1Solids || []) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, o.obj); // 5.10: the low gap and pocket wall are solid for balloons too
+    // 5.11: a balloon landing on the ledge is a landing like the floor: it bounces; a timed-out one leaves (#12: the blue comes back at its spot)
+    for (const b of [...this.balloons]) {
+      const bb = b.body; if (!bb || b.pinned || b.drifting) continue;
+      const L = this.ch1LedgeUnder(b); if (!L || bb.bottom < L.top - 1.5 || bb.velocity.y < 0) continue;
+      if (!b.timedOut) { this.floorBounce(b); continue; }
+      Rec.event(time, 'balloonLeave', { reason: 'timeout', id: b.id, color: b.kind.id, x: Math.round(bb.center.x), on: 'ledge' });
+      const staying = this.balloons.filter((x) => x !== b);
+      if (!staying.length) { this.gameOver(b); return 0; }
+      this.removeBalloonSprite(b); this.balloons = staying; this.syncAlias(); this.applyUi();
+    }
     // Blue respawn: if the blue timed out while the green is still up, it comes back at its spot (hits reset).
     if (this.boardStep === 2 && !this.over && !this.balloons.some((b) => b.jumpBalloon)) {
       if (!this.ch1.respawnBlueAt) this.ch1.respawnBlueAt = time + 1000;
@@ -358,7 +388,8 @@ export const ch1Methods = {
       else { g.lineStyle(3, 0xffffff, 1 - k); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.lineBetween(fx.x + Math.cos(a) * 10 * (1 + k * 2), fx.y + Math.sin(a) * 10 * (1 + k * 2), fx.x + Math.cos(a) * 18 * (1 + k * 2), fx.y + Math.sin(a) * 18 * (1 + k * 2)); } }
     }
     for (const o of this.ch1Solids || []) {
-      g.fillStyle(0x3b4450, 1).fillRect(o.x1, o.top, o.x2 - o.x1, o.bottom - o.top);
+      g.fillStyle(o.kind === 'ledge' ? 0x6b5640 : 0x3b4450, 1).fillRect(o.x1, o.top, o.x2 - o.x1, o.bottom - o.top);
+      if (o.kind === 'ledge') g.fillStyle(0x8f7556, 1).fillRect(o.x1, o.top, o.x2 - o.x1, 6);
       g.lineStyle(2, 0x252b33, 1).strokeRect(o.x1 + 1, o.top + 1, o.x2 - o.x1 - 2, o.bottom - o.top - 2);
       if (o.kind === 'ceil') g.fillStyle(0xe0b04a, 1).fillRect(o.x1, o.bottom - 6, o.x2 - o.x1, 6); // the gap's edge
     }
@@ -378,7 +409,7 @@ export const ch1Methods = {
     const out = [];
     if (this.ch1Block) out.push({ kind: 'block', top: this.ch1Block.body.top, bottom: this.ch1Block.body.bottom });
     const sr = this.ch1SpikeRange(); if (sr) out.push({ kind: 'spikes', top: FLOOR_Y - 12, bottom: FLOOR_Y });
-    for (const o of this.ch1Solids || []) out.push({ kind: o.kind === 'ceil' ? 'low gap' : 'pocket wall', top: o.top, bottom: o.bottom });
+    for (const o of this.ch1Solids || []) out.push({ kind: { ceil: 'low gap', wall: 'pocket wall', ledge: 'ledge' }[o.kind], top: o.top, bottom: o.bottom });
     if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
     return out;
   },
