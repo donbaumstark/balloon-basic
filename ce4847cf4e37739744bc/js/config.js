@@ -93,8 +93,10 @@ export const BOARD1_BLUE_Y = 611;
 export const DOOR_OPEN_MS = 800;
 // 5.5 board 2: the blue hovers above walking reach. Hands reach up to y = 586 - 46 = 540 standing and to
 // 506 - 46 = 460 at the top of a default 80 px hop, so the blue spawns at 480 and is put back to at most
-// 480 after every hit; it drifts down 46 px in the 2.5 s limit, so it never gets below 526 (walk reach 540).
+// 480 after every hit. Don 4:34 PM: the time limit no longer pops balloons, so the blue is clamped at
+// BOARD2_BLUE_MAX_Y (526) and hovers there instead of drifting into walk reach (540).
 export const BOARD2_BLUE_Y = 480;
+export const BOARD2_BLUE_MAX_Y = 526;
 export const BOARD1_BLUE_X = 785;
 // 5.6 bounds rule (Don, 3:14 PM): the timer must fail the guy before he can reach a wall or hidden content.
 // Reach per touch = fastest speed x time limit + hand reach. Balloon x is clamped to a safe zone so that the

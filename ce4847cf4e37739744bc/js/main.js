@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5k';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -615,6 +615,10 @@ class GameScene extends Phaser.Scene {
       x = gx + doorDir * dist;
       if (z) x = clamp(x, z.lo, z.hi);
       this.board3DoorX = x + doorDir * BOARD3_DOOR_GAP; // the door stands past the blue, away from the guy
+      // Walk-only reach from this origin (speed x the 2.5 s figure) stays short of the blue; Run covers it.
+      // The figure only sizes the reach. It does not pop the balloon.
+      this.board3Origin = gx;
+      this.board3BlueDir = doorDir;
     }
     if (x === null) x = this.board1Clean() ? BOARD1_BLUE_X : clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80); // 5.5: fixed spot on the clean boards
     const y = this.playerBoard4() ? BOARD4_BLUE_Y : (this.playerBoard2() ? BOARD2_BLUE_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY())); // 5.7: board 4 blue stays just above standing reach
@@ -633,6 +637,11 @@ class GameScene extends Phaser.Scene {
     if (this.playerBoard4()) { // 5.7: the green is gone, the moving blue is released at its spawn
       for (const g of this.balloons.filter((x) => x.board4 === 'green')) this.removeBalloonSprite(g);
       this.balloons = this.balloons.filter((x) => x.board4 !== 'green');
+    } else if (this.playerScripted()) {
+      // Don 4:34 PM: a balloon leaves only on the floor, and a fail happens only at 0 balloons.
+      // When the blue takes over on boards 1-3, the green is removed so a missed blue is a real empty-board fail.
+      for (const b of [...this.balloons]) this.removeBalloonSprite(b);
+      this.balloons = [];
     }
     const b = this.spawnJumpBalloon(this.playerBoard4() ? BOARD4_BLUE_SPAWN_X : null);
     this.boardStep = 2;
@@ -697,8 +706,9 @@ class GameScene extends Phaser.Scene {
     if (this.playerBoard4()) return { lo: BOARD4_BAND.lo, hi: BOARD4_BAND.hi }; // 5.7: board 4's reachable area = the balloon zone + hand reach
     return { lo: (this.playLeft ?? 0) + BOARD1_VIEW_MARGIN, hi: (this.playRight ?? WORLD_W) - BOARD1_VIEW_MARGIN };
   }
-  // Balloon safe zone (player boards 1-3): a balloon touched at the zone edge, then the guy running away for the whole time
-  // limit, still stops short of his limits by BOUNDS_MARGIN. Null when the time limit is off (admin) or in admin view.
+  // Balloon safe zone (player boards 1-3): sized from fastest speed x the 2.5 s figure + hand reach + margin, so a
+  // balloon at the zone edge still leaves the guy short of his hidden limits. The figure only sizes the zone; it does
+  // not pop balloons (Don 4:34 PM). Null when the figure is off (admin) or in admin view. Board 4 uses a fixed chase zone.
   boundsZone(s = getSettings()) {
     if (!this.playerScripted()) return null;
     if (this.playerBoard4()) return { lo: BOARD4_ZONE.lo, hi: BOARD4_ZONE.hi, reach: BOARD4_BAND.hi - BOARD4_ZONE.hi, speedMax: s.runSpeed, limit: this.limitSecs(s) }; // 5.7: fixed chase zone, balloons are the primary range gate
@@ -715,12 +725,34 @@ class GameScene extends Phaser.Scene {
   // Keep every balloon inside the zone (a hit's sideways kick or a drift can never walk it, and the guy after it, toward a wall).
   clampBalloonsToZone(s) {
     const z = this.boundsZone(s);
-    if (!z) return;
     for (const b of this.balloons) {
-      const x = b.body.center.x;
-      if (x < z.lo) { b.body.x += z.lo - x; b.body.velocity.x = Math.max(0, b.body.velocity.x); }
-      else if (x > z.hi) { b.body.x += z.hi - x; b.body.velocity.x = Math.min(0, b.body.velocity.x); }
+      if (z) {
+        const x = b.body.center.x;
+        if (x < z.lo) { b.body.x += z.lo - x; b.body.velocity.x = Math.max(0, b.body.velocity.x); }
+        else if (x > z.hi) { b.body.x += z.hi - x; b.body.velocity.x = Math.min(0, b.body.velocity.x); }
+      }
+      // Board 2 blue stays above standing reach (the hop gate) by hovering at BOARD2_BLUE_MAX_Y.
+      if (this.playerBoard2() && b.jumpBalloon && b.body.center.y > BOARD2_BLUE_MAX_Y) {
+        b.body.reset(b.body.center.x, BOARD2_BLUE_MAX_Y);
+        b.body.setVelocity(0, 0);
+      }
     }
+  }
+  // Board 3 Run gate without popping the blue mid-air: if Run is still locked, Max cannot walk or hop farther
+  // toward the blue than a walk covers in the 2.5 s figure (315 px). That stays short of the 500 px spawn.
+  // Once Run is unlocked, this extra stop is off and his normal hidden limits apply.
+  board3WalkStop(s = getSettings()) {
+    if (!this.playerBoard3() || hasRun() || this.board3Origin == null || !this.balloons.some((b) => b.jumpBalloon)) return null;
+    const lim = this.limitSecs(s) || 2.5;
+    const travel = s.runSpeed * (s.walkMul || 0.45) * lim;
+    const o = this.board3Origin, dir = this.board3BlueDir || 1, gl = this.guyLimits();
+    if (dir > 0) return { lo: gl.lo, hi: Math.min(gl.hi, o + travel) };
+    return { lo: Math.max(gl.lo, o - travel), hi: gl.hi };
+  }
+  effectiveGuyLimits(s = getSettings()) {
+    const gl = this.guyLimits(), w = this.board3WalkStop(s);
+    if (!w) return gl;
+    return { lo: Math.max(gl.lo, w.lo), hi: Math.min(gl.hi, w.hi) };
   }
   greenHitsNeeded(s = getSettings()) { if (this.playerBoard4()) return this.b4(s).greenHits; return this.playerBoard3() ? clamp(Math.round(Number(s.board3GreenHits)) || 5, 1, 10) : 5; }
   walkOnly(s = getSettings()) { return (this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly)) || this.playerBoard2() || (this.playerBoard3() && !hasRun()); }
@@ -1439,7 +1471,16 @@ class GameScene extends Phaser.Scene {
       // Terminal velocity per balloon: fall speed is capped; rising is not.
       for (const b of this.balloons) {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
-        else if (b.drifting) { b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } // 5.3: slow drift until touched
+        else if (b.drifting) {
+          b.body.setGravityY(0);
+          // Board 2 blue: stop the drift at the hover cap so the hop gate holds without a time-limit pop.
+          if (this.playerBoard2() && b.jumpBalloon && b.body.center.y >= BOARD2_BLUE_MAX_Y) {
+            b.body.reset(b.body.center.x, BOARD2_BLUE_MAX_Y);
+            b.body.setVelocity(0, 0);
+          } else {
+            b.body.setVelocity(0, this.driftSpeed(b, s));
+          }
+        } // 5.3: slow drift until touched
         else {
           const board1 = this.board1Flight(b);
           const fallMul = board1 ? this.board1GravityMul(getSettings()) : 1;
@@ -1516,13 +1557,13 @@ class GameScene extends Phaser.Scene {
       }
       // 5.3: board 1 in player view never shows a side wall (see board1WallProof).
       if (this.wallsHidden(s)) {
-        const gx0 = this.guy.body.center.x, gl = this.guyLimits();
+        const gx0 = this.guy.body.center.x, gl = this.effectiveGuyLimits(s);
         if ((gx0 <= gl.lo && vx < 0) || (gx0 >= gl.hi && vx > 0)) { vx = 0; if (this.hopping) this.hopVx = 0; }
       }
       this.stepEnergy(time, s, delta, vx);
       this.guy.body.setVelocityX(vx);
       if (this.wallsHidden(s)) { // 5.6: hard stop: a mid-air nudge cannot creep him past the hidden limits
-        const gl = this.guyLimits(), gc = this.guy.body.center.x;
+        const gl = this.effectiveGuyLimits(s), gc = this.guy.body.center.x;
         if (gc < gl.lo) { this.guy.body.x += gl.lo - gc; this.guy.body.velocity.x = 0; } else if (gc > gl.hi) { this.guy.body.x += gl.hi - gc; this.guy.body.velocity.x = 0; }
       }
       this.stepPuddles(time);
@@ -1671,27 +1712,15 @@ class GameScene extends Phaser.Scene {
     this.b4TextUntil = this.time.now + 900;
   }
 
-  // 5.4: board 1 balloon time limit. Each balloon has board1LimitSecs seconds, refilled by every
-  // touch. At zero it resolves exactly like an untouched landing: it is put on the floor, so
-  // checkFloor removes it and, if it was the last one, gameOver() freezes physics and clears the
-  // finger. The guy cannot keep walking after that. Only on clean board 1 (players, admin default).
+  // 5.4: board1LimitSecs still sizes the balloon safe zone and the board 3 walk-vs-Run reach
+  // (fastest speed x the figure + hand reach). Don 4:34 PM: it no longer pops or removes a balloon.
+  // A balloon leaves play only when it touches the floor. Game over or a failed try only when none remain
+  // (board 4 floor contact is a failed try: green respawns, blue returns to spawn).
   limitSecs(s = getSettings()) { return this.board1Clean(s) ? clamp(Number(s.board1LimitSecs) || 0, 0, 10) : 0; }
   refillLimit(b, s = getSettings()) { const lim = this.limitSecs(s); b.limitMax = lim; b.limitLeft = lim > 0 ? lim : null; }
   stepBalloonLimits(delta, s) {
-    if (this.over || this.winOpen || this.physics.world.isPaused) return;
-    const lim = this.limitSecs(s);
-    const fails = [];
-    for (const b of this.balloons) {
-      if (lim <= 0 || b.pinned || b.inert) { b.limitLeft = null; b.limitMax = 0; continue; }
-      if (b.limitLeft == null || b.limitMax !== lim) this.refillLimit(b, s);
-      b.limitLeft -= Math.min(delta, 100) / 1000;
-      if (b.limitLeft <= 0 && this.playerBoard4() && b.board4) { b.limitLeft = 0; fails.push(b); continue; } // 5.7: board 4 timeouts reset the attempt, never game over
-      if (b.limitLeft <= 0) {
-        b.limitLeft = 0; b.timedOut = true;
-        b.body.reset(b.body.center.x, FLOOR_Y - b.r); // lands, same path as a floor landing
-      }
-    }
-    for (const b of fails) this.board4Fail(b, 'timeout');
+    // Do not tick a fail ring and never teleport, despawn, or fail a board 4 try mid-air.
+    for (const b of this.balloons) { b.limitLeft = null; b.limitMax = 0; b.timedOut = false; }
   }
 
   // Runs every live frame before touches are checked.
@@ -2378,28 +2407,12 @@ class GameScene extends Phaser.Scene {
     if (b.obj) { if (b.obj.body) b.obj.body.enable = false; b.obj.destroy(); }
   }
 
-  // 5.5: on the clean boards (board 1; player board 2) ground contact is NOT a lose condition.
-  // A balloon that reaches the floor bounces back up high enough for the hands (rise 100 px, the
-  // same launch rule as a hit) and stays hittable. Only the time limit ending it (timedOut) fails.
-  floorBounce(b) {
-    const s = getSettings();
-    const rise = Math.min(b.phys.H, 100);
-    const mul = this.board1GravityMul(s);
-    const g = b.phys.g * mul;
-    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * g * rise);
-    b.drifting = false; b.pinned = false; b.inert = false;
-    b.body.reset(b.body.center.x, FLOOR_Y - b.r - 3);
-    b.body.setVelocity(0, -launch);
-    b.body.setGravityY(launch * launch / (2 * Math.max(1, rise)));
-    b.peakY = b.body.center.y - rise;
-    b.bounces = (b.bounces || 0) + 1;
-    Rec.event(this.time.now, 'floorBounce', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x) });
-  }
-
+  // Don 4:34 PM: a balloon pops only on first floor contact (no bounce). Game over only when 0 remain.
+  // Board 4 floor contact is a failed try, not game over: the green relaunches, the blue returns to spawn.
   checkFloor() {
     const onFloor = (b) => b.body && (b.body.blocked.down || b.body.bottom >= FLOOR_Y - 0.5);
-    if (this.board1Clean()) {
-      for (const b of [...this.balloons]) if (onFloor(b) && !b.timedOut) { if (this.playerBoard4() && b.board4 === 'green') this.board4Fail(b, 'landed'); else this.floorBounce(b); } // 5.7: board 4's green landing resets the count
+    if (this.playerBoard4()) {
+      for (const b of [...this.balloons]) if (onFloor(b) && b.board4) this.board4Fail(b, 'landed');
     }
     const left = this.balloons.filter((b) => onFloor(b));
     if (!left.length) return;
@@ -2409,9 +2422,9 @@ class GameScene extends Phaser.Scene {
       this.goneBalloons.push({
         id: b.id, kind: b.kind, phys: b.phys,
         spawnX: b.spawnX ?? b.body.center.x, spawnY: b.spawnY ?? b.body.center.y,
-        leftPlayAt: this.time.now, hits: b.hits || 0, reason: b.timedOut ? 'timeout' : 'floor',
+        leftPlayAt: this.time.now, hits: b.hits || 0, reason: 'floor',
       });
-      Rec.event(this.time.now, 'balloonLeave', { reason: b.timedOut ? 'timeout' : 'floor', id: b.id, color: b.kind.id, balloonType: b.kind.label, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), remaining: staying.length }); // recorder hook
+      Rec.event(this.time.now, 'balloonLeave', { reason: 'floor', id: b.id, color: b.kind.id, balloonType: b.kind.label, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), remaining: staying.length }); // recorder hook
     }
     if (!staying.length) this.gameOver(left[left.length - 1]);
     for (const b of left) this.removeBalloonSprite(b);
