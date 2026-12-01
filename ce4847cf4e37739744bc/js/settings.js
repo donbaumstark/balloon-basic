@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3h';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3i';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -6,7 +6,10 @@ export const COLOR_CHOICES = [
 ];
 
 export const DEFAULTS = {
-  balloonCount: 1,    // balloons in play at once
+  startBalloons: 2,   // balloons at the start of a round
+  rampOn: true,       // add a balloon every rampEvery s, up to maxBalloons
+  rampEvery: 25,      // s between added balloons
+  maxBalloons: 5,     // most balloons in play at once (admin up to MAX_BALLOONS)
   balloonKind: 'random', // 'random' or a color id from BALLOON_KINDS
   showColors: true,   // off: every balloon draws neutral and type hints are hidden (physics unchanged)
   fallScale: 100,     // % applied to every color's fall time
@@ -32,7 +35,9 @@ export const DEFAULTS = {
 };
 
 export const SLIDERS = [
-  { key: 'balloonCount', label: 'Balloons in play', min: 1, max: MAX_BALLOONS, step: 1, group: 'Balloons (admin)' },
+  { key: 'startBalloons', label: 'Balloons at the start', min: 1, max: MAX_BALLOONS, step: 1, group: 'Balloons (admin)' },
+  { key: 'maxBalloons', label: 'Most balloons in play', min: 1, max: MAX_BALLOONS, step: 1 },
+  { key: 'rampEvery', label: 'Add a balloon every (s)', min: 5, max: 120, step: 1 },
   { key: 'fallScale', label: 'All colors: fall time (%)', min: 10, max: 300, step: 5, group: 'Speed dynamic per color (admin)' },
   { key: 'riseScale', label: 'All colors: max height (%)', min: 10, max: 200, step: 5 },
   ...BALLOON_KINDS.flatMap((k) => [
@@ -48,6 +53,7 @@ export const SLIDERS = [
 ];
 
 export const TOGGLES = [
+  { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
   { key: 'helperOn', label: 'Auto helper', group: 'Auto helper (admin)' },
   ...BALLOON_KINDS.map((k) => ({ key: `helper_${k.id}`, label: `Helper handles ${k.label} (${k.id})`, group: 'Auto helper (admin)' })),
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },

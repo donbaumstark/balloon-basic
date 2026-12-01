@@ -8,13 +8,13 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, debugEnabled,
-} from './config.js?v=20261201v3h';
+} from './config.js?v=20261201v3i';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3h';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3h';
-import * as Sound from './sound.js?v=20261201v3h';
-import * as Rec from './recorder.js?v=20261201v3h'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3i';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3i';
+import * as Sound from './sound.js?v=20261201v3i';
+import * as Rec from './recorder.js?v=20261201v3i'; // 3.0 session recorder (read-only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -149,6 +149,9 @@ class GameScene extends Phaser.Scene {
     this.arrowSide = 0;
     this.arrowsShown = [];
 
+    this.addText = this.add.text(WIDTH / 2, 120, '+1 BALLOON', { ...font, fontSize: '22px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 5 })
+      .setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
+    this.addedAt = -1e9;
     this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false).setScrollFactor(0);
     const bg = this.add.rectangle(0, 0, 300, 290, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
     this.overTitle = this.add.text(0, -110, 'Game over', { ...font, fontSize: '32px', color: '#eceae4' }).setOrigin(0.5);
@@ -247,9 +250,12 @@ class GameScene extends Phaser.Scene {
   }
 
   // Start of a round: n balloons spread around the middle, staggered heights.
+  startCount(s) { return clamp(Math.round(Math.min(s.startBalloons, s.maxBalloons)), 1, MAX_BALLOONS); }
+
   makeBalloons() {
     const s = getSettings();
-    const n = clamp(Math.round(s.balloonCount), 1, MAX_BALLOONS);
+    const n = this.startCount(s);
+    this.rampAt = this.time.now;
     const kinds = this.pickKinds(n, s);
     this.destroyBalloons();
     const gap = n > 1 ? Math.min(300, (WORLD_W - 2 * WALL - 200) / (n - 1)) : 0;
@@ -264,9 +270,9 @@ class GameScene extends Phaser.Scene {
 
   // Keep the round's balloons when an admin slider changes, rebuilding bodies
   // (radius) or physics (fall/height) in place; count changes add/remove.
-  refreshBalloons(rebuild) {
+  refreshBalloons(rebuild, n = this.balloons.length) {
     const s = getSettings();
-    const n = clamp(Math.round(s.balloonCount), 1, MAX_BALLOONS);
+    n = clamp(Math.round(n), 1, MAX_BALLOONS);
     const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y }));
     if (rebuild || keep.length !== this.balloons.length) {
       this.destroyBalloons();
@@ -274,15 +280,37 @@ class GameScene extends Phaser.Scene {
     } else {
       for (const b of this.balloons) { b.phys = physicsFor(s, b.kind); b.body.setGravityY(b.phys.g); }
     }
-    while (this.balloons.length < n) {
-      const used = new Set(this.balloons.map((b) => b.kind.id));
-      const kind = BALLOON_KINDS.find((k) => !used.has(k.id)) || BALLOON_KINDS[this.balloons.length % BALLOON_KINDS.length];
-      const fixed = s.balloonKind !== 'random' && KIND_BY_ID[s.balloonKind];
-      const x = clamp(this.guy.body.center.x + (this.balloons.length % 2 ? 200 : -200), WALL + 60, WORLD_W - WALL - 60);
-      this.balloons.push(this.makeOneBalloon(fixed || kind, x, BALLOON_START.y));
-      Rec.event(this.time.now, 'balloonAdded', { id: this.balloonSeq, color: (fixed || kind).id }); // recorder hook
-    }
+    while (this.balloons.length < n) this.addBalloon('admin');
     this.syncAlias();
+  }
+
+  // One more balloon (ramp or admin): a color not in play if possible, high
+  // up, 250-450 px to one side of the guy so it is reachable.
+  addBalloon(reason) {
+    const s = getSettings();
+    const used = new Set(this.balloons.map((b) => b.kind.id));
+    const fixed = s.balloonKind !== 'random' && KIND_BY_ID[s.balloonKind];
+    const fresh = BALLOON_KINDS.filter((k) => !used.has(k.id));
+    const pool = fresh.length ? fresh : BALLOON_KINDS;
+    const kind = fixed || pool[Math.floor(Math.random() * pool.length)];
+    const gx = this.guy.body.center.x;
+    let side = Math.random() < 0.5 ? -1 : 1;
+    let x = gx + side * (250 + Math.random() * 200);
+    if (x < WALL + 60 || x > WORLD_W - WALL - 60) { side = -side; x = gx + side * (250 + Math.random() * 200); }
+    x = clamp(x, WALL + 60, WORLD_W - WALL - 60);
+    const b = this.makeOneBalloon(kind, x, 110);
+    this.balloons.push(b);
+    this.syncAlias();
+    this.addedAt = this.time.now;
+    Rec.event(this.time.now, 'balloonAdded', { reason, id: b.id, color: kind.id, balloonType: kind.label, x: Math.round(x), count: this.balloons.length }); // recorder hook
+    this.applyUi();
+    return b;
+  }
+
+  // Ramp: start with startBalloons, add one every rampEvery s up to maxBalloons.
+  stepRamp(time, s) {
+    if (!s.rampOn || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
+    if (time - this.rampAt >= s.rampEvery * 1000) { this.rampAt = time; this.addBalloon('ramp'); }
   }
 
   syncAlias() {
@@ -383,7 +411,7 @@ class GameScene extends Phaser.Scene {
   }
 
   // Runs every live frame before touches are checked.
-  preStep(time, s) { this.stepHelper(time, s); }
+  preStep(time, s) { this.stepRamp(time, s); this.stepHelper(time, s); }
 
   helperHandles(b, s) { return !!s[`helper_${b.kind.id}`]; } // real type, even when colors are hidden
 
@@ -648,7 +676,9 @@ class GameScene extends Phaser.Scene {
   onSettings(key) {
     Rec.event(this.time.now, 'setting', { key, value: key === '*' ? 'defaults' : getSettings()[key] }); // recorder hook
     if (key === 'balloonRadius' || key === '*') this.refreshBalloons(true);
-    else if (key === 'balloonCount' || key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
+    else if (key === 'startBalloons') this.refreshBalloons(false, this.startCount(getSettings()));
+    else if (key === 'maxBalloons') this.refreshBalloons(false, Math.min(this.balloons.length, getSettings().maxBalloons));
+    else if (key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     this.applyUi();
   }
 
@@ -664,11 +694,11 @@ class GameScene extends Phaser.Scene {
     if (v) v.classList.toggle('off', !s.showVersion);
     // Type chips: hidden entirely when colors are hidden.
     const n = this.balloons.length;
-    const step = 40;
+    const step = Math.min(40, 200 / Math.max(1, n));
     this.chipTexts.forEach((t, i) => {
       if (i >= n || !s.showColors) { t.setVisible(false); return; }
       const k = this.balloons[i].kind;
-      t.setText(k.label).setColor(k.color).setPosition(WIDTH / 2 + (i - (n - 1) / 2) * step, 34).setVisible(true);
+      t.setText(n > 4 ? k.label[0] : k.label).setColor(k.color).setPosition(WIDTH / 2 + (i - (n - 1) / 2) * step, 34).setVisible(true);
     });
   }
 
@@ -749,6 +779,8 @@ class GameScene extends Phaser.Scene {
     if (this.steer.id !== null && !this.over) {
       u.lineStyle(2, 0xc9a227, 0.7).strokeCircle(this.steer.sx, FLOOR_Y + 22, 10);
     }
+    const since = this.time.now - this.addedAt;
+    this.addText.setVisible(!this.over && since < 1500).setAlpha(since < 1000 ? 1 : 1 - (since - 1000) / 500);
     this.drawHudExtras(u, s);
     this.drawArrows(u, s);
   }
@@ -867,7 +899,7 @@ function buildSettingsPanel(getScene) {
 
     for (const sl of SLIDERS) {
       if (sl.group) group(sl.group);
-      if (sl.key === 'balloonCount') body.appendChild(crow);
+      if (sl.key === 'startBalloons') body.appendChild(crow);
       const row = document.createElement('label');
       row.className = 'settings-row';
       const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = sl.label;
