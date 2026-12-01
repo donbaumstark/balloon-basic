@@ -8,15 +8,15 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-} from './config.js?v=20261201v5a';
+} from './config.js?v=20261201v5b';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v5a';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5a';
-import * as Sound from './sound.js?v=20261201v5a';
-import * as Rec from './recorder.js?v=20261201v5a'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5a';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5a';
+} from './settings.js?v=20261201v5b';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5b';
+import * as Sound from './sound.js?v=20261201v5b';
+import * as Rec from './recorder.js?v=20261201v5b'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5b';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5b';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -2218,10 +2218,27 @@ const game = new Phaser.Game({
   backgroundColor: BACKGROUND,
   antialias: true,
   physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } },
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, parent: 'game', expandParent: false },
   input: { activePointers: 3 },
   scene: GameScene,
 });
+
+// Keep FIT sized to the flex region below the top bar (safe-area padding can land after the first measure).
+// Phaser's refresh() uses the cached parentSize; measure first or the canvas stays
+// at the old height and autoCenter pulls it up under the bar (negative marginTop).
+{
+  const host = document.getElementById('game');
+  const refreshScale = () => {
+    if (!game.scale) return;
+    game.scale.getParentBounds();
+    game.scale.refresh();
+  };
+  if (host && typeof ResizeObserver !== 'undefined') new ResizeObserver(refreshScale).observe(host);
+  window.addEventListener('resize', refreshScale);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', refreshScale);
+  game.events.once('ready', refreshScale);
+  requestAnimationFrame(refreshScale);
+}
 
 const sceneRef = () => game.scene.getScene('game');
 buildSettingsPanel(sceneRef);
