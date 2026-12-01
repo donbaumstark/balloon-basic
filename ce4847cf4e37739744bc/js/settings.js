@@ -80,6 +80,11 @@ export const DEFAULTS = {
   // 5.2 board 1 (admin). Launch cap is px of rise per hit; fall mul speeds
   // board-1 gravity on the way up and down so the balloon lands before the
   // guy can run from spawn to a side wall.
+  // 5.3: board 1 extras (admin only). Off (default): board 1 has no wall gems, no
+  // Lightning pickups, no random power-up drops and no second-color balloon, in
+  // both views. On (admin view only): the 5.2 extras come back for testing.
+  // Players never get them on board 1, whatever this says.
+  board1Extras: false,
   board1LaunchH: 90,
   board1FallMul: 12,
   sound: true,
@@ -149,6 +154,7 @@ export const SLIDERS = [
 export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
   { key: 'lightningOn', label: 'Lightning power-up', group: 'Power-ups (admin)' },
+  { key: 'board1Extras', label: 'Board 1 extras: wall gems, Lightning, random power-ups, 2nd color', group: 'Board 1 (admin)' },
   { key: 'wallGems', label: 'Wall gems', group: 'Wall gems (admin)' },
   { key: 'wallBreakOn', label: 'Wall breaking', group: 'Wall gems (admin)' },
   { key: 'energyOn', label: 'Energy pool', group: 'Energy (admin)' },

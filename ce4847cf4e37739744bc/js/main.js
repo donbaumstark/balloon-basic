@@ -263,7 +263,16 @@ class GameScene extends Phaser.Scene {
     this.startRec('load');
     this.unsub = onSettingsChange((s, key) => this.onSettings(key));
     this.unsubLv = onLevelChange((n, key) => { if (n === this.levelNum()) this.applyLevel(key); });
-    this.events.once('shutdown', () => { if (this.unsub) this.unsub(); if (this.unsubLv) this.unsubLv(); });
+    this.unsubAdmin = onAdminViewChange(() => { this.rebuildBoard1Extras(); this.applyUi(); });
+    this.events.once('shutdown', () => { if (this.unsub) this.unsub(); if (this.unsubLv) this.unsubLv(); if (this.unsubAdmin) this.unsubAdmin(); });
+  }
+
+  // Board 1 extras on/off, or admin view entered/left: rebuild what depends on it.
+  rebuildBoard1Extras() {
+    if (this.levelNum() !== 1) return;
+    this.resetWallGems();
+    this.resetPowerups();
+    if (!this.over && !this.winOpen && this.boardStep === 1) this.makeBalloons();
   }
 
   // Level design toggles for the level being played (admin only).
@@ -485,6 +494,7 @@ class GameScene extends Phaser.Scene {
       this.boardStep = 1;
       this.stepHits = 0;
       this.balloons.push(this.spawnBoard1Green());
+      if (this.board1ExtrasOn(s)) this.ensureSecondColor(); // admin test extra only
     }
     this.lastKind = this.balloons[0].kind.id;
     this.syncAlias();
@@ -560,6 +570,7 @@ class GameScene extends Phaser.Scene {
   }
 
   ensureSecondColor() {
+    if (this.board1Clean()) return; // 5.3: no purple Heavy balloon on board 1
     if (this.balloons.some((b) => b.kind.id === 'purple' || b.breakColor)) return;
     const cap = Math.min(getSettings().maxBalloons || MAX_BALLOONS, MAX_BALLOONS);
     if (this.balloons.length >= cap) return;
@@ -582,8 +593,16 @@ class GameScene extends Phaser.Scene {
     this.applyUi();
   }
 
+  // 5.3: board 1 extras (wall gems, placed Lightning, random power-up drops, the
+  // purple second color) exist only in admin view with the admin toggle on.
+  // Players never see them on board 1. Other boards are unchanged.
+  board1ExtrasOn(s = getSettings()) { return isAdminView() && !!s.board1Extras; }
+  board1Clean(s = getSettings()) { return this.levelNum() === 1 && !this.board1ExtrasOn(s); }
+  wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s); }
+
   doorsAllowed(s = getSettings()) {
     if (!s.wallBreakOn) return false;
+    if (this.board1Clean(s)) return false; // board 1 walls stay solid; the pass is five green hits
     if (featureOn('levelBreaksOn', s) && !accumulatedAdds(this.levelNum()).has('firstDoor')) return false;
     return true;
   }
@@ -605,6 +624,9 @@ class GameScene extends Phaser.Scene {
     this.hoorayUntil = 0;
     if (this.hoorayText) this.hoorayText.setVisible(false);
     if (this.winOpen) return;
+    // 5.3: with no wall gems or blue jump step on board 1, five green hits pass it
+    // (5.2 passed it by collecting both wall gems after the blue step).
+    if (this.board1Clean()) { this.directPass = true; this.openWinCard(); return; }
     this.physics.resume();
     // 5.2: both the default board and the level-breaks L1 path move to the
     // pinned blue jump balloon after five green hits (board 1.2).
@@ -1311,7 +1333,7 @@ class GameScene extends Phaser.Scene {
   // Level 1: one visible lightning pickup and one hidden one, so the flash has something to reveal.
   placeStartPowerups() {
     const s = getSettings();
-    if (this.levelNum() !== 1 || !s.lightningOn) return;
+    if (this.levelNum() !== 1 || !s.lightningOn || this.board1Clean(s)) return; // 5.3: none on board 1 for players
     const time = this.time.now;
     this.spawnPowerup(time, s, 'flash', 1280, { placed: true, hidden: false });
     this.spawnPowerup(time, s, 'flash', 280, { placed: true, hidden: true });
@@ -1319,6 +1341,7 @@ class GameScene extends Phaser.Scene {
   }
 
   spawnPowerup(time, s, kind = null, x = null, opts = {}) {
+    if (this.board1Clean(s) && !opts.force) return null; // 5.3: no power-ups at all on board 1 (placed, random drop, top-of-board)
     const kinds = Object.keys(POWERUPS);
     const allowed = (k) => k && (k !== 'burst' || this.lv().gems) && (k !== 'flash' || s.lightningOn);
     // Lightning is placed once per round on level 1, never from the timer pool.
@@ -1554,7 +1577,7 @@ class GameScene extends Phaser.Scene {
     this.wallHitAt = { left: 0, right: 0 };
     const s = getSettings();
     this.restoreWallProgress();
-    if (!s.wallGems) { this.wallGems = []; return; }
+    if (!this.wallGemsOn(s)) { this.wallGems = []; return; }
     this.wallGems = [
       { id: 'left', side: 'left', x: WALL + GEM.radius + 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[4], state: 'hidden', revealedAt: 0, collected: false, needLeave: false },
       { id: 'right', side: 'right', x: WORLD_W - WALL - GEM.radius - 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[3], state: 'hidden', revealedAt: 0, collected: false, needLeave: false },
@@ -1569,7 +1592,7 @@ class GameScene extends Phaser.Scene {
   }
 
   registerWallHit(time, s, side, force = false) {
-    if (!s.wallGems || (side !== 'left' && side !== 'right')) return;
+    if (side !== 'left' && side !== 'right') return;
     const cool = Math.max(0, s.wallHitMs || 300);
     if (!force && time - (this.wallHitAt[side] || 0) < cool) return;
     this.wallHitAt[side] = time;
@@ -1607,7 +1630,7 @@ class GameScene extends Phaser.Scene {
   }
 
   stepWallGems(time, s) {
-    if (!s.wallGems) return;
+    const gemsOn = this.wallGemsOn(s);
     for (const g of this.wallGems || []) {
       if (!g.collected && g.state === 'blink' && time - g.revealedAt >= REVEAL_BLINK_MS) g.state = 'solid';
     }
@@ -1627,6 +1650,7 @@ class GameScene extends Phaser.Scene {
     else if (leftStage === 'open' && this.hopping && this.overlapsDoor(b, 'left')) side = 'left';
     else if (rightStage === 'open' && this.hopping && this.overlapsDoor(b, 'right')) side = 'right';
     if (side) this.registerWallHit(time, s, side, false);
+    if (!gemsOn) return;
     const reach = GUY.width / 2 + GEM.radius;
     const gx = b.center.x;
     const onFloor = b.bottom >= FLOOR_Y - 40;
@@ -1701,8 +1725,19 @@ class GameScene extends Phaser.Scene {
     this.breakHitColor = false;
     this.breakHitDoor = false;
     Rec.event(this.time.now, 'levelContinue', { level: next }); // recorder hook
+    if (this.directPass) this.enterBoardFresh();
     this.onBoardContinue && this.onBoardContinue(next);
     this.applyUi();
+  }
+
+  // 5.3: the board that follows a five-hit pass starts fresh: guy back at the
+  // start spot, new balloons for the new board (score, Best and gems carry over).
+  enterBoardFresh() {
+    this.directPass = false;
+    this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
+    this.hopping = false; this.hopVx = 0; this.resetMoveEnergy();
+    this.makeBalloons();
+    this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
   }
 
   wallGemVisible(g, now) {
@@ -1907,6 +1942,7 @@ class GameScene extends Phaser.Scene {
     if (this.winOpen) { const card = document.getElementById('level-up'); if (card) card.hidden = true; this.winOpen = false; this.physics.resume(); }
     if (this.hoorayText) this.hoorayText.setVisible(false);
     this.hoorayUntil = 0;
+    this.directPass = false;
     this.over = false;
     this.hits = 0;
     this.gemsGot = 0;
@@ -1954,6 +1990,7 @@ class GameScene extends Phaser.Scene {
     else if (key === 'fallScale' || key === 'riseScale' || key === 'heightSpread' || key === 'riseSpread' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     if (key === 'scrollTimeMarks' || key === 'walkMul' || key === 'runSpeed' || key === '*') this.redrawWorld();
     if (key === 'wallGems' || key === '*') this.resetWallGems();
+    if (key === 'board1Extras') this.rebuildBoard1Extras();
     if (key === 'levelBreaksOn' || key === '*') { this.makeBalloons(); this.applyLevel && this.applyLevel(null); }
     if (key === '*') this.resetPowerups();
     else if (key === 'lightningOn') {
@@ -2559,7 +2596,7 @@ if (debugEnabled()) {
     placeB: (i, x, y, vx = 0, vy = 0) => { const b = sceneRef().balloons[i]; if (b) { b.body.reset(x, y); b.body.setVelocity(vx, vy); } },
     nextKinds: (ids) => { sceneRef().forceKinds = ids; },
     levelToggle: (n, key, v) => setLevelToggle(n, key, v),
-    powerup: (kind, x, opts) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x, opts || {}); },
+    powerup: (kind, x, opts) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x, { force: true, ...(opts || {}) }); },
     hop: (dir = 1) => sceneRef().requestSideHop(dir < 0 ? -1 : 1, { source: 'debug' }),
     wallHit: (side = 'left', n = 1) => sceneRef().forceWallHit(side, n),
     resetWalls: () => sceneRef().resetWallSave(),
