@@ -161,7 +161,7 @@ export const HIT_ASSIST = {
 };
 
 // Admin point release shown bottom-right on the admin page.
-export const ADMIN_VERSION = '1.6';
+export const ADMIN_VERSION = '1.7';
 
 // Gold = Mylar helium balloon. Floating: negative gravity, so it rises to
 // the ceiling and stays there. Tapping it knocks it loose: it falls like

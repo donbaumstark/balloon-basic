@@ -463,10 +463,9 @@ class GameScene extends Phaser.Scene {
     // once balloons were lost so 5 golds can no longer be made, the round
     // ends through the normal floor flow (restart with one red, or Tap to
     // play if untouched / PAUSE_AFTER_EVERY_ROUND). No win screen.
-    if (this.goldReach() < GOLD_TARGET) {
-      this.endRound(null);
-      if (!this.idle) this.showBanner('Short round', 1400);
-    }
+    // 1.7 (Don, Nov 30 7:12 PM ET): short-round check removed. A fallen
+    // balloon only removes itself; play continues with whatever is left.
+    // Score is now the most balloons in the air at once.
   }
 
   // Most golds this round can still end up with: golds up now plus what
