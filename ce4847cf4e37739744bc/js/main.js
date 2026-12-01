@@ -1825,6 +1825,10 @@ class GameScene extends Phaser.Scene {
     return best;
   }
 
+  // 5.3: the time-to-ground timer (and the seconds on the off-screen arrows) is
+  // admin only. Whatever an old save says, it is off when admin view is off.
+  timerOn(s = getSettings()) { return isAdminView() && !!s.showTimer; }
+
   // Per-balloon timers above each balloon. If two crowd (labels overlap),
   // only the sooner one shows.
   drawTimers(s) {
@@ -1832,7 +1836,7 @@ class GameScene extends Phaser.Scene {
     this.timerValue = times.length ? times[0].t : null;
     this.timerTimes = times.map((x) => x.t);
     for (const tt of this.timerTexts) tt.setVisible(false);
-    if (this.over || !s.showTimer || !this.lv().timers) return; // level toggle: timers off
+    if (this.over || !this.timerOn(s) || !this.lv().timers) return; // level toggle: timers off; 5.3 admin view only
     const placed = [];
     for (const it of [...times].sort((a, b) => a.t - b.t)) {
       if (it.b.inert || !Number.isFinite(it.t)) continue; // five-hit respawn: no timer until touched
@@ -2200,7 +2204,7 @@ class GameScene extends Phaser.Scene {
       u.lineStyle(2, 0xeceae4, 0.9).strokeTriangle(ax, ay, ax - side * 22, ay - 15, ax - side * 22, ay + 15);
       const v = it.t;
       this.arrowTexts[it.i].setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '').setPosition(ax - side * 44, ay)
-        .setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4')).setVisible(s.showTimer && this.lv().timers);
+        .setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4')).setVisible(this.timerOn(s) && this.lv().timers);
     }
   }
 
