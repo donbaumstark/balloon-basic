@@ -11,7 +11,7 @@ import {
   balloonCountKey,
   settingsStorageKey,
   EASY_RUN_SPEED,
-} from './config.js?v=20261130k';
+} from './config.js?v=20261130l';
 
 // One-time bump (Nov 30 2026): a stored Run speed still at the old 450
 // default moves to EASY_RUN_SPEED. A speed you set yourself is kept.
@@ -43,7 +43,7 @@ export const DEFAULTS = {
 
 export const SLIDERS = [
   { key: 'balloons', label: 'Balloons', min: 0, max: MAX_BALLOONS, step: 1, uiStep: 1 },
-  { key: 'gravityY', label: 'Drop speed', min: 10, max: 400, step: 5, uiStep: 0.5 },
+  { key: 'gravityY', label: 'Drop speed', min: 1, max: 400, step: 1, uiStep: 0.5 },
   { key: 'drag', label: 'Drag', min: 0.9, max: 1, step: 0.005, uiStep: 0.5 },
   { key: 'bounce', label: 'Bounce', min: 0, max: 1, step: 0.05, uiStep: 0.5 },
   { key: 'maxVelocityY', label: 'Max speed', min: 80, max: 800, step: 10, uiStep: 0.5 },

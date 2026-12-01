@@ -2,13 +2,13 @@
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   REHIT_MIN_VY, REHIT_COOLDOWN_MS, OBSTACLES, STORAGE_BEST, debugEnabled,
-} from './config.js?v=20261130v3c';
+} from './config.js?v=20261130v3d';
 import {
   DEFAULTS, SLIDERS, TOGGLES, COLOR_CHOICES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261130v3c';
-import { unlockAudio, playPop, popCount } from './sound.js?v=20261130v3c';
-import * as Sound from './sound.js?v=20261130v3c';
-import * as Rec from './recorder.js?v=20261130v3c'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261130v3d';
+import { unlockAudio, playPop, popCount } from './sound.js?v=20261130v3d';
+import * as Sound from './sound.js?v=20261130v3d';
+import * as Rec from './recorder.js?v=20261130v3d'; // 3.0 session recorder (read-only)
 
 const JOY = { restX: 96, restY: FLOOR_Y + 80, radius: 46, knob: 22, dead: 0.15 };
 const HIT_HINT = { x: WIDTH * 0.75, y: FLOOR_Y + 80 };

@@ -3,10 +3,10 @@
 // bounds, drag, max velocity, gravity) with setDamping(true) as specified.
 // https://github.com/phaserjs/examples/blob/master/public/src/physics/arcade/dragon%20movement.js
 
-import { physics as P, GOLD, WIDTH, HEIGHT } from './config.js?v=20261130k';
+import { physics as P, GOLD, WIDTH, HEIGHT } from './config.js?v=20261130l';
 
 let goldBounds = null;
-import { getSettings, maxVelocityXFor, colorPhysics } from './settings.js?v=20261130k';
+import { getSettings, maxVelocityXFor, colorPhysics } from './settings.js?v=20261130l';
 
 export function applyArcadeBody(sprite) {
   const s = getSettings();

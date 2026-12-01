@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=2026113020c';
+import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=2026113020d';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -25,7 +25,7 @@ export const DEFAULTS = {
 };
 
 export const SLIDERS = [
-  { key: 'balloonGravity', label: 'Balloon fall speed (gravity)', min: 10, max: 800, step: 10 },
+  { key: 'balloonGravity', label: 'Balloon fall speed (gravity)', min: 1, max: 800, step: 1 },
   { key: 'balloonRadius', label: 'Balloon size (hitbox radius)', min: 20, max: 60, step: 1 },
   { key: 'hitPower', label: 'Hit power', min: 250, max: 900, step: 10 },
   { key: 'sidePush', label: 'Side push on hit', min: 0, max: 400, step: 10 },
