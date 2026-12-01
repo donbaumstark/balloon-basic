@@ -1896,6 +1896,7 @@ class GameScene extends Phaser.Scene {
     this.continuing = false;
     saveProgress({ reached: Math.max(loadProgress().reached, next) });
     this.physics.resume();
+    this.resetMoveEnergy(); // 5.5: a board always starts with full energy (continued, replayed or new)
     this.steer.id = null;
     this.presses.clear();
     this.breakHitJump = false;
