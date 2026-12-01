@@ -4,7 +4,7 @@
 //   color  the earned color
 //   icon   simple 48x48 drawing, SVG shapes using currentColor (stroke) and the earned/gray color
 //   earned (progress) => bool: what earns it today
-import { loadProgress, hasJump, hasRun, hasPush, hasSteer } from './progress.js?v=20261201v5chb';
+import { loadProgress, hasJump, hasRun, hasPush, hasSteer, hasBall } from './progress.js?v=20261201v5chb';
 
 // 5.5: Jump is earned by the fifth green hit on board 2 (saved ability; boards 3+ imply it). Run: board 3 and later.
 const gotJump = (p) => hasJump(p);
@@ -22,7 +22,8 @@ export const BADGES = [
   // 5.9: Steer (aimed hit), earned by the fifth clean green hit on board 6 (saved; board 7+ saves count it).
   { id: 'steer', name: 'Steer', color: '#7fd1e6', earned: (p) => hasSteer(p),
     icon: '<circle cx="30" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="4"/><path d="M8 40 Q14 26 24 24 M24 24 L18 22 M24 24 L22 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' },
-  { id: 'ball', name: 'Ball', color: '#e56b6b', earned: () => false,
+  // 5.10: Ball (roll up), earned by the fifth clean green hit on board 7 (saved; board 8+ saves count it).
+  { id: 'ball', name: 'Ball', color: '#e56b6b', earned: (p) => hasBall(p),
     icon: '<circle cx="24" cy="24" r="14" fill="currentColor"/><ellipse cx="19" cy="18" rx="4" ry="6" fill="#fff" opacity="0.35"/>' },
   { id: 'dive', name: 'Dive', color: '#5aa9e6', earned: () => false,
     icon: '<path d="M8 10 Q36 10 36 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M27 26 L36 38 L45 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' },
