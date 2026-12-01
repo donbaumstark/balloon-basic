@@ -28,6 +28,9 @@ export const DEFAULTS = {
   wallGems: true,     // two hidden gems, one on each edge wall
   wallGemTouches: 5,  // wall touches needed to reveal that wall's gem
   wallHitMs: 300,     // anti-spam cooldown between counted wall touches
+  wallBreakOn: true,  // 5.0: walls open at wallOpenHits and vanish at wallVanishHits
+  wallOpenHits: 10,   // touches to become walk-through (still looks solid; bounce on this touch)
+  wallVanishHits: 20, // touches to vanish completely
   obstacleCount: 5,   // crates / low walls / puddles across the world
   hopHeight: 80,      // px (quick tap on the left/right half of the screen = side hop)
   hopDistance: 130,   // px a side hop carries him sideways
@@ -90,6 +93,8 @@ export const SLIDERS = [
   { key: 'flashSecs', label: 'Lightning flash duration (s)', min: 1, max: 5, step: 1 },
   { key: 'wallGemTouches', label: 'Touches to reveal a wall gem', min: 1, max: 20, step: 1, group: 'Wall gems (admin)' },
   { key: 'wallHitMs', label: 'Wall-hit anti-spam (ms)', min: 50, max: 1000, step: 50 },
+  { key: 'wallOpenHits', label: 'Touches to walk through a wall', min: 2, max: 30, step: 1 },
+  { key: 'wallVanishHits', label: 'Touches to vanish a wall', min: 3, max: 40, step: 1 },
   { key: 'obstacleCount', label: 'Obstacles on the ground', min: 0, max: 10, step: 1, group: 'Obstacles and hop (admin)' },
   { key: 'hopHeight', label: 'Hop height (px)', min: 64, max: 220, step: 2 },
   { key: 'hopDistance', label: 'Hop distance (px)', min: 60, max: 320, step: 10 },
@@ -118,6 +123,7 @@ export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
   { key: 'lightningOn', label: 'Lightning flash power-up', group: 'Power-ups (admin)' },
   { key: 'wallGems', label: 'Wall gems', group: 'Wall gems (admin)' },
+  { key: 'wallBreakOn', label: 'Wall breaking', group: 'Wall gems (admin)' },
   { key: 'energyOn', label: 'Energy pool', group: 'Energy (admin)' },
   { key: 'showEnergy', label: 'Energy bar', group: 'Energy (admin)' },
   { key: 'sprintOn', label: 'Sprint', group: 'Sprint and dive (admin)' },

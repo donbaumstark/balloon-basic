@@ -89,6 +89,8 @@ export const STORAGE_BEST = 'balloon3.best.v1';
 export const STORAGE_BEST_GEMS = 'balloon3.bestGems.v1';
 export const STORAGE_LOG = 'balloon3.log.v1';
 export const STORAGE_LEVELS = 'balloon3.levels.v1'; // per-level design toggles (admin)
+export const STORAGE_WALLS = 'balloon3.walls.v1'; // per-level per-wall break state (open / gone)
+export const STORAGE_PROGRESS = 'balloon3.progress.v1'; // reached level, found helpers
 
 export const debugEnabled = () =>
   typeof location !== 'undefined' && /(?:\?|&)debug(?:&|=|$)/.test(location.search);

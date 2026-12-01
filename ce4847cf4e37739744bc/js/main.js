@@ -16,6 +16,7 @@ import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201
 import * as Sound from './sound.js?v=20261201v4c';
 import * as Rec from './recorder.js?v=20261201v4c'; // 3.0 session recorder (read-only)
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4c';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v4c';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -277,21 +278,84 @@ class GameScene extends Phaser.Scene {
   }
 
   // ---- World: floor, walls at both map ends, faint markers so scrolling reads ----
+  // playLeft / playRight open by one screen when an edge wall becomes a door.
   drawWorld() {
-    const g = this.add.graphics().setDepth(1);
-    g.fillStyle(0x161a17, 1).fillRect(0, FLOOR_Y, WORLD_W, HEIGHT - FLOOR_Y);
-    for (let i = 0; i < WORLD_W / WIDTH; i += 1) {
-      g.fillStyle(i % 2 ? 0x121512 : 0x101311, 1).fillRect(i * WIDTH, 0, WIDTH, FLOOR_Y);
+    this.playLeft = 0;
+    this.playRight = WORLD_W;
+    this.wallStageMap = { left: 'solid', right: 'solid' };
+    this.pendingOpen = { left: false, right: false };
+    this.worldGfx = this.add.graphics().setDepth(1);
+    this.wallGfx = this.add.graphics().setDepth(2);
+    this.redrawWorld();
+  }
+
+  wallStage(side) { return (this.wallStageMap && this.wallStageMap[side]) || 'solid'; }
+
+  redrawWorld() {
+    const L = this.playLeft ?? 0, R = this.playRight ?? WORLD_W;
+    const g = this.worldGfx;
+    g.clear();
+    g.fillStyle(0x161a17, 1).fillRect(L, FLOOR_Y, R - L, HEIGHT - FLOOR_Y);
+    for (let x = L; x < R; x += WIDTH) {
+      const i = Math.round(x / WIDTH);
+      g.fillStyle(i % 2 ? 0x121512 : 0x101311, 1).fillRect(x, 0, Math.min(WIDTH, R - x), FLOOR_Y);
     }
     g.lineStyle(2, 0x1d211e, 1);
-    for (let x = 65; x < WORLD_W; x += 130) g.lineBetween(x, 40, x, FLOOR_Y - 40);
-    g.lineStyle(3, 0x3a3e3a, 1).lineBetween(0, 1.5, WORLD_W, 1.5); // ceiling
-    g.lineStyle(4, 0x6f6d66, 1).lineBetween(0, FLOOR_Y, WORLD_W, FLOOR_Y);
+    for (let x = L + 65; x < R; x += 130) g.lineBetween(x, 40, x, FLOOR_Y - 40);
+    g.lineStyle(3, 0x3a3e3a, 1).lineBetween(L, 1.5, R, 1.5);
+    g.lineStyle(4, 0x6f6d66, 1).lineBetween(L, FLOOR_Y, R, FLOOR_Y);
     g.lineStyle(2, 0x3a3e3a, 1);
-    for (let x = 0; x <= WORLD_W; x += 65) g.lineBetween(x, FLOOR_Y + 2, x, FLOOR_Y + 12);
-    // Walls at the map ends.
-    g.fillStyle(0x6f6d66, 1).fillRect(0, 0, WALL, FLOOR_Y).fillRect(WORLD_W - WALL, 0, WALL, FLOOR_Y);
-    g.fillStyle(0xc9a227, 1).fillRect(WALL - 2, 0, 2, FLOOR_Y).fillRect(WORLD_W - WALL, 0, 2, FLOOR_Y);
+    for (let x = L; x <= R; x += 65) g.lineBetween(x, FLOOR_Y + 2, x, FLOOR_Y + 12);
+    // New outer ends (solid world bounds after a door opens).
+    g.fillStyle(0x6f6d66, 1).fillRect(L, 0, WALL, FLOOR_Y).fillRect(R - WALL, 0, WALL, FLOOR_Y);
+    g.fillStyle(0xc9a227, 1).fillRect(L + WALL - 2, 0, 2, FLOOR_Y).fillRect(R - WALL, 0, 2, FLOOR_Y);
+    this.redrawDoors();
+  }
+
+  redrawDoors() {
+    const g = this.wallGfx;
+    g.clear();
+    const drawDoor = (x, stage) => {
+      if (stage === 'gone') return;
+      g.fillStyle(0x6f6d66, 1).fillRect(x, 0, WALL, FLOOR_Y);
+      g.fillStyle(0xc9a227, 1).fillRect(x + (x < WORLD_W / 2 ? WALL - 2 : 0), 0, 2, FLOOR_Y);
+    };
+    drawDoor(0, this.wallStage('left'));
+    drawDoor(WORLD_W - WALL, this.wallStage('right'));
+  }
+
+  applyWorldBounds() {
+    const leftOpen = this.wallStage('left') !== 'solid';
+    const rightOpen = this.wallStage('right') !== 'solid';
+    this.playLeft = leftOpen ? -WIDTH : 0;
+    this.playRight = rightOpen ? WORLD_W + WIDTH : WORLD_W;
+    this.physics.world.setBounds(this.playLeft + WALL, 0, (this.playRight - this.playLeft) - 2 * WALL, FLOOR_Y);
+    this.cameras.main.setBounds(this.playLeft, 0, this.playRight - this.playLeft, HEIGHT);
+    this.redrawWorld();
+  }
+
+  overlapsDoor(body, side) {
+    if (side === 'left') return body.x < WALL && body.right > 0;
+    return body.right > WORLD_W - WALL && body.x < WORLD_W;
+  }
+
+  restoreWallProgress() {
+    const saved = loadWalls(this.levelNum());
+    this.wallStageMap = { left: saved.left.stage, right: saved.right.stage };
+    this.wallHits = this.wallHits || { left: 0, right: 0 };
+    for (const side of ['left', 'right']) {
+      if (saved[side].stage !== 'solid') this.wallHits[side] = Math.max(this.wallHits[side] || 0, saved[side].hits);
+    }
+    this.pendingOpen = { left: false, right: false };
+    this.applyWorldBounds();
+  }
+
+  resetWallSave() {
+    clearWalls();
+    this.wallStageMap = { left: 'solid', right: 'solid' };
+    this.pendingOpen = { left: false, right: false };
+    this.resetWallGems();
+    this.applyWorldBounds();
   }
 
   // Obstacle hook: static bodies from config (empty in 3.0).
@@ -1166,6 +1230,7 @@ class GameScene extends Phaser.Scene {
     this.wallHits = { left: 0, right: 0 };
     this.wallHitAt = { left: 0, right: 0 };
     const s = getSettings();
+    this.restoreWallProgress();
     if (!s.wallGems) { this.wallGems = []; return; }
     this.wallGems = [
       { id: 'left', side: 'left', x: WALL + GEM.radius + 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[4], state: 'hidden', revealedAt: 0, collected: false, needLeave: false },
@@ -1194,6 +1259,25 @@ class GameScene extends Phaser.Scene {
       g.needLeave = true; // 5th wall touch only starts the blink; collect by running or hopping into the gem
       Rec.event(time, 'wallGemReveal', { side, hits: this.wallHits[side], x: Math.round(g.x) }); // recorder hook
     }
+    if (s.wallBreakOn) {
+      const openAt = Math.max(s.wallGemTouches || 5, s.wallOpenHits || 10);
+      const vanishAt = Math.max(openAt, s.wallVanishHits || 20);
+      const hits = this.wallHits[side];
+      const stage = this.wallStage(side);
+      if (stage === 'solid' && hits >= openAt) {
+        this.wallStageMap[side] = 'open';
+        this.pendingOpen[side] = true; // bounce on this touch; walk-through starts next frame
+        saveWall(this.levelNum(), side, { stage: 'open', hits });
+        Rec.event(time, 'wallOpen', { side, hits, x: side === 'left' ? 0 : WORLD_W }); // recorder hook
+      } else if (stage === 'open' && hits >= vanishAt) {
+        this.wallStageMap[side] = 'gone';
+        saveWall(this.levelNum(), side, { stage: 'gone', hits });
+        this.redrawDoors();
+        Rec.event(time, 'wallVanish', { side, hits }); // recorder hook
+      } else if (stage === 'open' || stage === 'gone') {
+        saveWall(this.levelNum(), side, { stage, hits });
+      }
+    }
   }
 
   stepWallGems(time, s) {
@@ -1201,10 +1285,21 @@ class GameScene extends Phaser.Scene {
     for (const g of this.wallGems || []) {
       if (!g.collected && g.state === 'blink' && time - g.revealedAt >= REVEAL_BLINK_MS) g.state = 'solid';
     }
+    if (this.pendingOpen && (this.pendingOpen.left || this.pendingOpen.right)) {
+      this.pendingOpen = { left: false, right: false };
+      this.applyWorldBounds();
+    }
     const b = this.guy.body;
     let side = null;
-    if (b.blocked.left || b.x <= WALL + 0.6) side = 'left';
-    else if (b.blocked.right || b.right >= WORLD_W - WALL - 0.6) side = 'right';
+    const leftStage = this.wallStage('left');
+    const rightStage = this.wallStage('right');
+    // Solid walls: same count as today (blocked or overlapping the edge).
+    if (leftStage === 'solid' && (b.blocked.left || b.x <= WALL + 0.6)) side = 'left';
+    else if (rightStage === 'solid' && (b.blocked.right || b.right >= WORLD_W - WALL - 0.6)) side = 'right';
+    // Walk-through (still visible): walking or running through does not count
+    // (left undecided). A hop that overlaps the door still counts toward vanish.
+    else if (leftStage === 'open' && this.hopping && this.overlapsDoor(b, 'left')) side = 'left';
+    else if (rightStage === 'open' && this.hopping && this.overlapsDoor(b, 'right')) side = 'right';
     if (side) this.registerWallHit(time, s, side, false);
     const reach = GUY.width / 2 + GEM.radius;
     const gx = b.center.x;
@@ -1721,7 +1816,7 @@ class GameScene extends Phaser.Scene {
       dropped: this.droppedBalloon ? this.droppedBalloon.id : null,
       guy: { x: this.guy.body.center.x, left: this.guy.body.x, right: this.guy.body.right, top: this.guy.body.y, feet: this.guy.body.bottom, vx: this.guy.body.velocity.x, vy: this.guy.body.velocity.y, onGround: this.onGround() },
       camera: { scrollX: cam.scrollX, width: cam.width },
-      world: { width: WORLD_W, wall: WALL },
+      world: { width: WORLD_W, wall: WALL, playLeft: this.playLeft ?? 0, playRight: this.playRight ?? WORLD_W, wallStages: { ...(this.wallStageMap || { left: 'solid', right: 'solid' }) } },
       steering: this.steer.id !== null,
       presses: this.presses.size,
       helper: { on: this.helperAny(s), height: HELPER.height, handles: BALLOON_KINDS.filter((k) => s[`helperOn_${k.id}`]).map((k) => k.id), active: this.helpers.filter((h) => h.active).map((h) => h.kind.id) },
@@ -1884,6 +1979,10 @@ function buildSettingsPanel(getScene) {
   document.getElementById('settings-close').addEventListener('click', () => open(false));
   root.addEventListener('click', (e) => { if (e.target === root) open(false); });
   document.getElementById('settings-reset').addEventListener('click', () => { restoreDefaults(); render(); });
+  document.getElementById('reset-walls').addEventListener('click', () => {
+    const sc = getScene();
+    if (sc) sc.resetWallSave();
+  });
   document.getElementById('reset-best').addEventListener('click', () => {
     saveBest(0);
     saveBest(0, STORAGE_BEST_GEMS);
@@ -1936,6 +2035,7 @@ if (debugEnabled()) {
     powerup: (kind, x, opts) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x, opts || {}); },
     hop: (dir = 1) => sceneRef().requestSideHop(dir < 0 ? -1 : 1, { source: 'debug' }),
     wallHit: (side = 'left', n = 1) => sceneRef().forceWallHit(side, n),
+    resetWalls: () => sceneRef().resetWallSave(),
     flashNow: (secs) => { const sc = sceneRef(); const ms = Math.max(200, (secs ?? getSettings().flashSecs ?? 1) * 1000); sc.flashAt = sc.time.now; sc.flashUntil = sc.time.now + ms; },
     setEnergy: (n) => { const sc = sceneRef(); sc.energy = Math.max(0, Math.min(100, Number(n))); sc.energyBand = sc.energyColor(); },
     sprintNow: () => { const sc = sceneRef(); const s = getSettings(); if (!s.sprintOn) return false; sc.sprinting = true; sc.sprintDir = sc.runDir || sc.lastFacing || 1; sc.runHoldDir = sc.sprintDir; sc.runHoldAt = sc.time.now - (s.sprintHold || 1) * 1000; return true; },
