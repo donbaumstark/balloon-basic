@@ -34,6 +34,15 @@ export const NEUTRAL_BALLOON = '#b8b4aa'; // "Show balloon colors" off: every ba
 export const MAX_BALLOONS = 8; // admin ceiling for balloons in play
 // Auto helper (3.0, admin only): a smaller gold buddy that keeps only its
 // assigned balloon colors up, using the same touch rule. Never collects anything.
+// Ground obstacles (3.0). The guy has no jump button: tapping a balloon makes
+// him hop toward it, and the hop is the only way over a crate or a low wall.
+// Puddles slow him. Balloons pass through obstacles (only the ground ends the game).
+export const OBSTACLE_KINDS = {
+  crate: { w: 34, h: 34, solid: true, color: 0x8a6a3e, edge: 0xc9a227 },
+  wall: { w: 18, h: 52, solid: true, color: 0x6f6d66, edge: 0xeceae4 },
+  puddle: { w: 84, h: 6, slow: 0.45, color: 0x2f7bff, edge: 0x9fc4ff },
+};
+export const HOP = { minHeight: 64, tapSlop: 14 }; // min hop height clears the 52 px wall
 export const HELPER = { width: 20, height: 56, color: 0xc9a227 };
 // Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),
 // colors from the open-palm stone design.

@@ -7,14 +7,14 @@
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
-  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, debugEnabled,
-} from './config.js?v=20261201v3i';
+  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, debugEnabled,
+} from './config.js?v=20261201v3j';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3i';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3i';
-import * as Sound from './sound.js?v=20261201v3i';
-import * as Rec from './recorder.js?v=20261201v3i'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3j';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3j';
+import * as Sound from './sound.js?v=20261201v3j';
+import * as Rec from './recorder.js?v=20261201v3j'; // 3.0 session recorder (read-only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -101,6 +101,16 @@ class GameScene extends Phaser.Scene {
     this.physics.add.existing(this.guy);
     this.guy.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
     if (this.obstacles) this.physics.add.collider(this.guy, this.obstacles);
+    // Ground obstacles (crates, low walls: solid for the guy only; puddles slow him).
+    this.obsGroup = this.physics.add.staticGroup();
+    this.obsGfx = this.add.graphics().setDepth(3);
+    this.obsList = [];
+    this.obsSeq = 0;
+    this.physics.add.collider(this.guy, this.obsGroup, (guy, rect) => this.onObstacleTouch(rect));
+    this.inPuddle = null;
+    this.hopping = false;
+    this.hopVx = 0;
+    this.hopTap = null; // pointer id of a balloon tap (not a steering finger)
 
     // Auto helper (admin): smaller gold buddy; no collider with the guy.
     this.helper = this.add.rectangle(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
@@ -163,6 +173,7 @@ class GameScene extends Phaser.Scene {
     this.overPanel.add([bg, this.overTitle, this.overGems, this.overHits, this.overBest, this.overTypes, this.overTap]);
 
     this.makeBalloons();
+    this.layoutObstacles();
     this.resetGems();
     this.bindInput();
     this.applyUi();
@@ -177,6 +188,7 @@ class GameScene extends Phaser.Scene {
     const list = this.balloons.map((b) => ({ id: b.id, color: b.kind.id, type: b.kind.label, fallTime: Math.round(b.phys.T * 10) / 10, maxHeight: Math.round(b.phys.H), vmax: Math.round(b.phys.vmax * 10) / 10 }));
     Rec.setMeta({ balloons: list, showColors: getSettings().showColors });
     Rec.event(this.time.now, 'balloons', { balloons: list, showColors: getSettings().showColors });
+    if (this.obsList) Rec.event(this.time.now, 'obstacles', { list: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: Math.round(o.x), w: o.w, h: o.h })) });
   }
 
   // ---- World: floor, walls at both map ends, faint markers so scrolling reads ----
@@ -328,6 +340,8 @@ class GameScene extends Phaser.Scene {
         if (this.time.now - this.overAt > 450) this.restart();
         return;
       }
+      const tapped = this.balloonAt(p.x + this.cameras.main.scrollX, p.y);
+      if (tapped) { this.hopTap = p.id; this.requestHop(tapped, p); return; }
       if (this.steer.id === null) {
         this.steer.id = p.id; this.steer.sx = p.x;
         Rec.input(this.time.now, 'steerDown', { source: 'touch', x: Math.round(p.x), y: Math.round(p.y), worldX: Math.round(p.x + this.cameras.main.scrollX) }); // recorder hook
@@ -337,6 +351,7 @@ class GameScene extends Phaser.Scene {
       if (p.id === this.steer.id) this.steer.sx = p.x;
     });
     const release = (p) => {
+      if (p.id === this.hopTap) { this.hopTap = null; return; }
       if (p.id !== this.steer.id) return;
       Rec.input(this.time.now, 'steerUp', { source: 'touch' }); // recorder hook
       this.steer.id = null;
@@ -366,13 +381,132 @@ class GameScene extends Phaser.Scene {
     return b.blocked.down || b.touching.down;
   }
 
+  // Balloon under a tap (world coordinates), nearest first; a little slop for fingers.
+  balloonAt(wx, wy) {
+    let best = null;
+    for (const b of this.balloons) {
+      const d = Math.hypot(wx - b.body.center.x, wy - b.body.center.y);
+      if (d <= b.r + HOP.tapSlop && (!best || d < best.d)) best = { b, d };
+    }
+    return best ? best.b : null;
+  }
+
+  // Hop toward a tapped balloon: only from the ground (or a crate top). The
+  // arc reaches hopHeight; sideways it carries up to hopDistance (less if the
+  // balloon is closer). Both arms go up for the whole hop.
+  requestHop(b, p) {
+    const s = getSettings();
+    const gb = this.guy.body;
+    const grounded = this.onGround();
+    Rec.input(this.time.now, 'hopTap', { source: 'touch', balloonId: b.id, color: b.kind.id, x: Math.round(p.x), y: Math.round(p.y), grounded }); // recorder hook
+    if (!grounded || this.hopping) return false;
+    const G = GUY.gravity;
+    const h = Math.max(HOP.minHeight, s.hopHeight);
+    const vy = Math.sqrt(2 * G * h);
+    const flight = (2 * vy) / G;
+    const dx = b.body.center.x - gb.center.x;
+    const dist = Math.min(s.hopDistance, Math.abs(dx));
+    this.hopVx = Math.abs(dx) < 6 ? 0 : Math.sign(dx) * dist / flight;
+    gb.setVelocity(this.hopVx, -vy);
+    this.hopping = true;
+    this.hopAt = this.time.now;
+    Rec.event(this.time.now, 'hop', { balloonId: b.id, color: b.kind.id, guyX: Math.round(gb.center.x), targetX: Math.round(b.body.center.x), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: Math.round(dist) }); // recorder hook
+    return true;
+  }
+
   steerTargetX() {
     if (this.steer.id === null) return null;
     return this.steer.sx + this.cameras.main.scrollX;
   }
 
   // Guy's run speed right now (power-ups / obstacles hook in here).
-  guySpeed(s) { return s.runSpeed; }
+  guySpeed(s) { return s.runSpeed * (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1); }
+
+  // ---- Obstacles ----
+  // Random layout per round: spread out, off the start spot, inside the walls.
+  layoutObstacles(avoidX = BALLOON_START.x) {
+    const s = getSettings();
+    this.obsGroup.clear(true, true);
+    this.obsList = [];
+    this.inPuddle = null;
+    const kinds = ['crate', 'wall', 'puddle'];
+    const n = clamp(Math.round(s.obstacleCount), 0, 10);
+    const gap = clamp((WORLD_W - 2 * WALL - 180 - 260) / Math.max(1, n) - 75, 30, 150); // tighter when there are many
+    for (let i = 0; i < n; i += 1) {
+      const kind = kinds[i % kinds.length];
+      const k = OBSTACLE_KINDS[kind];
+      let x = null;
+      for (let tries = 0; tries < 400 && x === null; tries += 1) {
+        const c = WALL + 90 + Math.random() * (WORLD_W - 2 * WALL - 180);
+        if (Math.abs(c - avoidX) < 130) continue;
+        if (this.obsList.some((o) => Math.abs(o.x - c) < (o.w + k.w) / 2 + gap)) continue;
+        x = c;
+      }
+      if (x === null) continue;
+      this.obsSeq += 1;
+      const o = { id: this.obsSeq, kind, x, w: k.w, h: k.h, solid: !!k.solid };
+      if (o.solid) {
+        const rect = this.add.rectangle(x, FLOOR_Y - k.h / 2, k.w, k.h, 0x000000, 0);
+        this.obsGroup.add(rect);
+        rect.setData('obs', o);
+        o.rect = rect;
+      }
+      this.obsList.push(o);
+    }
+    this.obsGroup.refresh();
+    this.drawObstacles();
+    // Gems that now sit on an obstacle move elsewhere.
+    for (const g of this.gems) if (this.blockedSpot(g.x)) g.x = this.pickGemX(s);
+    Rec.event(this.time.now, 'obstacles', { list: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: Math.round(o.x), w: o.w, h: o.h })) }); // recorder hook
+  }
+
+  // Is x on (or right next to) an obstacle? Gems and pickups stay off them.
+  blockedSpot(x) { return this.obsList.some((o) => Math.abs(o.x - x) < o.w / 2 + 24); }
+
+  drawObstacles() {
+    const g = this.obsGfx;
+    g.clear();
+    for (const o of this.obsList) {
+      const k = OBSTACLE_KINDS[o.kind];
+      const left = o.x - o.w / 2, top = FLOOR_Y - o.h;
+      if (o.kind === 'puddle') {
+        g.fillStyle(k.color, 0.55).fillEllipse(o.x, FLOOR_Y - 2, o.w, 10);
+        g.lineStyle(1.5, k.edge, 0.7).strokeEllipse(o.x, FLOOR_Y - 2, o.w, 10);
+      } else if (o.kind === 'crate') {
+        g.fillStyle(k.color, 1).fillRect(left, top, o.w, o.h);
+        g.lineStyle(2, k.edge, 0.8).strokeRect(left + 1, top + 1, o.w - 2, o.h - 2);
+        g.lineBetween(left + 3, top + 3, left + o.w - 3, top + o.h - 3);
+        g.lineBetween(left + o.w - 3, top + 3, left + 3, top + o.h - 3);
+      } else {
+        g.fillStyle(k.color, 1).fillRect(left, top, o.w, o.h);
+        g.lineStyle(1.5, k.edge, 0.5);
+        for (let y = top + 13; y < FLOOR_Y; y += 13) g.lineBetween(left, y, left + o.w, y);
+        g.strokeRect(left, top, o.w, o.h);
+      }
+    }
+  }
+
+  // Solid obstacle contact (bump into it or land on it): logged once per touch.
+  onObstacleTouch(rect) {
+    const o = rect.getData('obs');
+    if (!o) return;
+    const now = this.time.now;
+    if (this.lastObs === o.id && now - this.lastObsAt < 400) { this.lastObsAt = now; return; }
+    this.lastObs = o.id; this.lastObsAt = now;
+    const gb = this.guy.body;
+    Rec.event(now, 'obstacle', { id: o.id, kind: o.kind, x: Math.round(o.x), guyX: Math.round(gb.center.x), onTop: gb.touching.down, side: gb.touching.left ? 'left' : (gb.touching.right ? 'right' : null), hopping: this.hopping }); // recorder hook
+  }
+
+  // Puddle enter / leave (feet in it on the ground).
+  stepPuddles(time) {
+    const gb = this.guy.body;
+    const p = gb.bottom >= FLOOR_Y - 1 ? this.obsList.find((o) => o.kind === 'puddle' && Math.abs(o.x - gb.center.x) < o.w / 2) : null;
+    if ((p && p.id) !== (this.inPuddle && this.inPuddle.id)) {
+      if (this.inPuddle) Rec.event(time, 'obstacle', { id: this.inPuddle.id, kind: 'puddle', exit: true, guyX: Math.round(gb.center.x) }); // recorder hook
+      if (p) Rec.event(time, 'obstacle', { id: p.id, kind: 'puddle', enter: true, x: Math.round(p.x), guyX: Math.round(gb.center.x) }); // recorder hook
+      this.inPuddle = p || null;
+    }
+  }
 
   // ---- Loop ----
   update(time) {
@@ -395,7 +529,14 @@ class GameScene extends Phaser.Scene {
         const kAxis = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
         if (kAxis !== 0) { vx = kAxis * speed; source = 'keyboard'; }
       }
+      if (this.hopping) {
+        // In the air: keep the hop's sideways speed (re-applied, so brushing a
+        // crate side doesn't kill it). Landed: back to running.
+        if (this.onGround() && this.time.now - this.hopAt > 80) this.hopping = false;
+        else vx = this.hopVx;
+      }
       this.guy.body.setVelocityX(vx);
+      this.stepPuddles(time);
       const dir = Math.sign(vx); // recorder hook: run direction changes
       if (dir !== this.recDir) { this.recDir = dir; Rec.input(time, 'direction', { source, dir }); }
       this.runPhase += (Math.abs(vx) / Math.max(1, s.runSpeed)) * 0.25;
@@ -548,6 +689,7 @@ class GameScene extends Phaser.Scene {
   checkGems(time, s) {
     const gx = this.guy.body.center.x;
     const reach = GUY.width / 2 + GEM.radius;
+    if (this.guy.body.bottom < FLOOR_Y - 40) return this.syncGemCount(time, s); // in the air over it: no pickup
     for (let i = this.gems.length - 1; i >= 0; i -= 1) {
       const gem = this.gems[i];
       if (Math.abs(gem.x - gx) > reach) continue;
@@ -671,13 +813,14 @@ class GameScene extends Phaser.Scene {
   }
 
   // Hook for later features: reset per-round state.
-  resetRound() {}
+  resetRound() { this.hopping = false; this.hopVx = 0; this.layoutObstacles(); }
 
   onSettings(key) {
     Rec.event(this.time.now, 'setting', { key, value: key === '*' ? 'defaults' : getSettings()[key] }); // recorder hook
     if (key === 'balloonRadius' || key === '*') this.refreshBalloons(true);
     else if (key === 'startBalloons') this.refreshBalloons(false, this.startCount(getSettings()));
     else if (key === 'maxBalloons') this.refreshBalloons(false, Math.min(this.balloons.length, getSettings().maxBalloons));
+    else if (key === 'obstacleCount') this.layoutObstacles(this.guy.body.center.x);
     else if (key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     this.applyUi();
   }
@@ -727,7 +870,12 @@ class GameScene extends Phaser.Scene {
     gg.lineBetween(gx, neck, gx, hip);
     const sw = Math.sin(opts.phase) * 10 * k;
     const elapsed = this.time.now - opts.swingAt;
-    if (elapsed < SWING_MS) {
+    if (opts.armsUp) {
+      // Hop: both arms straight up in a V for the whole hop.
+      const spread = 15 * k * (opts.handScale || 1);
+      gg.lineBetween(gx, shoulder, gx - spread, top - 14 * k);
+      gg.lineBetween(gx, shoulder, gx + spread, top - 14 * k);
+    } else if (elapsed < SWING_MS) {
       const t = clamp((elapsed / SWING_MS - 0.5) * 2, 0, 1); // up, hold, then back down
       const up = top - 14 * k, down = shoulder + 26 * k;
       const handY = up + (down - up) * t;
@@ -738,8 +886,14 @@ class GameScene extends Phaser.Scene {
       gg.lineBetween(gx, shoulder, gx - 12 * k - sw * 0.4, shoulder + 26 * k);
       gg.lineBetween(gx, shoulder, gx + 12 * k - sw * 0.4, shoulder + 26 * k);
     }
-    gg.lineBetween(gx, hip, gx - 9 * k + sw, feet);
-    gg.lineBetween(gx, hip, gx + 9 * k - sw, feet);
+    if (opts.armsUp) {
+      // Tucked hop legs (same as the 2.0 jump pose).
+      gg.lineBetween(gx, hip, gx - 10 * k, feet - 10 * k); gg.lineBetween(gx - 10 * k, feet - 10 * k, gx - 8 * k, feet);
+      gg.lineBetween(gx, hip, gx + 10 * k, feet - 10 * k); gg.lineBetween(gx + 10 * k, feet - 10 * k, gx + 8 * k, feet);
+    } else {
+      gg.lineBetween(gx, hip, gx - 9 * k + sw, feet);
+      gg.lineBetween(gx, hip, gx + 9 * k - sw, feet);
+    }
   }
 
   draw() {
@@ -767,7 +921,7 @@ class GameScene extends Phaser.Scene {
     const gg = this.guyGfx;
     gg.clear();
     this.drawExtras(gg, s);
-    this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale() });
+    this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping });
 
     // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;
@@ -844,6 +998,9 @@ class GameScene extends Phaser.Scene {
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
       helper: { on: !!s.helperOn, x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helper_${k.id}`]).map((k) => k.id) },
+      obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
+      hopping: this.hopping,
+      inPuddle: this.inPuddle ? this.inPuddle.id : null,
       gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y, bonus: !!g.bonus })),
       gemsGot: this.gemsGot,
       bestGems: this.bestGems,
@@ -980,6 +1137,8 @@ if (debugEnabled()) {
     place: (x, y, vx = 0, vy = 0) => { const sc = sceneRef(); sc.balloon.body.reset(x, y); sc.balloon.body.setVelocity(vx, vy); },
     placeB: (i, x, y, vx = 0, vy = 0) => { const b = sceneRef().balloons[i]; if (b) { b.body.reset(x, y); b.body.setVelocity(vx, vy); } },
     nextKinds: (ids) => { sceneRef().forceKinds = ids; },
+    hop: (i = 0) => sceneRef().requestHop(sceneRef().balloons[i], { x: 0, y: 0 }),
+    placeObs: (i, x) => { const sc = sceneRef(); const o = sc.obsList[i]; if (!o) return; o.x = x; if (o.rect) { o.rect.setPosition(x, o.rect.y); o.rect.body.updateFromGameObject(); } sc.drawObstacles(); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },
     camera: () => ({ scrollX: sceneRef().cameras.main.scrollX }),
     placeGem: (i, x) => { const g = sceneRef().gems[i]; if (g) g.x = x; },

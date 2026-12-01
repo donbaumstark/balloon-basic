@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3i';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3j';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -19,6 +19,9 @@ export const DEFAULTS = {
   runSpeed: 280,
   gemCount: 6,        // gems on the ground at once
   gemSpacing: 140,    // min px between gems
+  obstacleCount: 5,   // crates / low walls / puddles across the world
+  hopHeight: 80,      // px (tap a balloon to hop toward it)
+  hopDistance: 130,   // px, most a hop carries him sideways
   sound: true,
   showHits: true,
   showBest: true,
@@ -48,6 +51,9 @@ export const SLIDERS = [
   { key: 'runSpeed', label: 'Guy run speed', min: 100, max: 600, step: 10 },
   { key: 'gemCount', label: 'Gems on the ground', min: 1, max: 20, step: 1, group: 'Gems (admin)' },
   { key: 'gemSpacing', label: 'Min gap between gems (px)', min: 40, max: 400, step: 10 },
+  { key: 'obstacleCount', label: 'Obstacles on the ground', min: 0, max: 10, step: 1, group: 'Obstacles and hop (admin)' },
+  { key: 'hopHeight', label: 'Hop height (px)', min: 64, max: 220, step: 2 },
+  { key: 'hopDistance', label: 'Hop distance (px)', min: 60, max: 320, step: 10 },
   { key: 'helperSpeed', label: 'Helper run speed (px/s)', min: 40, max: 500, step: 10, group: 'Auto helper (admin)' },
   { key: 'helperMiss', label: 'Helper misses (% of falls)', min: 0, max: 90, step: 5 },
 ];
