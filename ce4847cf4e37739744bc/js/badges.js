@@ -4,7 +4,7 @@
 //   color  the earned color
 //   icon   simple 48x48 drawing, SVG shapes using currentColor (stroke) and the earned/gray color
 //   earned (progress) => bool: what earns it today
-import { loadProgress } from './progress.js?v=20261201v5g';
+import { loadProgress } from './progress.js?v=20261201v5h';
 
 const reachedBoard2 = (p) => (p.reached || 1) >= 2; // the live game gives Jump and Run on board 2
 
