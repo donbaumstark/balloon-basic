@@ -7,14 +7,14 @@
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
-  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, debugEnabled,
-} from './config.js?v=20261201v3j';
+  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
+} from './config.js?v=20261201v3k';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3j';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3j';
-import * as Sound from './sound.js?v=20261201v3j';
-import * as Rec from './recorder.js?v=20261201v3j'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3k';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3k';
+import * as Sound from './sound.js?v=20261201v3k';
+import * as Rec from './recorder.js?v=20261201v3k'; // 3.0 session recorder (read-only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -159,6 +159,12 @@ class GameScene extends Phaser.Scene {
     this.arrowSide = 0;
     this.arrowsShown = [];
 
+    // Power-up on the ground (letter + label, world space) and active ones in the HUD.
+    this.puText = this.add.text(0, 0, '', { ...font, fontSize: '14px', color: '#0f1210' }).setOrigin(0.5).setDepth(5).setVisible(false);
+    this.puLabel = this.add.text(0, 0, '', { ...font, fontSize: '10px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 3 }).setOrigin(0.5, 1).setDepth(5).setVisible(false);
+    this.puHud = Object.keys(POWERUPS).map(() => this.add.text(0, 66, '', { ...font, fontSize: '13px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 3 }).setOrigin(0.5, 0).setDepth(20).setScrollFactor(0).setVisible(false));
+    this.puBanner = this.add.text(WIDTH / 2, 150, '', { ...font, fontSize: '20px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 }).setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
+    this.resetPowerups();
     this.addText = this.add.text(WIDTH / 2, 120, '+1 BALLOON', { ...font, fontSize: '22px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 5 })
       .setOrigin(0.5).setDepth(21).setScrollFactor(0).setVisible(false);
     this.addedAt = -1e9;
@@ -420,7 +426,7 @@ class GameScene extends Phaser.Scene {
   }
 
   // Guy's run speed right now (power-ups / obstacles hook in here).
-  guySpeed(s) { return s.runSpeed * (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1); }
+  guySpeed(s) { return s.runSpeed * (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1) * (this.isActive('boots') ? POWERUPS.boots.speedMul : 1); }
 
   // ---- Obstacles ----
   // Random layout per round: spread out, off the start spot, inside the walls.
@@ -552,7 +558,7 @@ class GameScene extends Phaser.Scene {
   }
 
   // Runs every live frame before touches are checked.
-  preStep(time, s) { this.stepRamp(time, s); this.stepHelper(time, s); }
+  preStep(time, s) { this.stepRamp(time, s); this.stepPowerups(time, s); this.stepHelper(time, s); }
 
   helperHandles(b, s) { return !!s[`helper_${b.kind.id}`]; } // real type, even when colors are hidden
 
@@ -587,7 +593,7 @@ class GameScene extends Phaser.Scene {
     }
   }
 
-  fallCap(b) { return b.phys.vmax; }
+  fallCap(b) { return b.phys.vmax * (this.isActive('slowmo') ? POWERUPS.slowmo.fallMul : 1); }
 
   contactZones(body, scale = 1) {
     const top = body.y;
@@ -600,7 +606,92 @@ class GameScene extends Phaser.Scene {
     ];
   }
 
-  handScale() { return 1; }
+  handScale() { return this.isActive('hands') ? POWERUPS.hands.handMul : 1; }
+
+  // ---- Power-ups ----
+  isActive(kind) { return !!(this.active && this.active[kind] && this.active[kind] > this.time.now); }
+
+  resetPowerups() {
+    this.powerup = null;            // the one on the ground: { kind, x, bornAt }
+    this.active = {};               // kind -> until (ms, game clock)
+    this.puSeq = this.puSeq || 0;
+    this.nextPowerupAt = this.time.now + getSettings().powerupEvery * 1000;
+    this.puFlash = null;
+  }
+
+  spawnPowerup(time, s, kind = null, x = null) {
+    const kinds = Object.keys(POWERUPS);
+    kind = kind || kinds[Math.floor(Math.random() * kinds.length)];
+    if (x === null) {
+      const gx = this.guy.body.center.x;
+      const lo = WALL + 30, hi = WORLD_W - WALL - 30;
+      for (let tries = 0; tries < 80; tries += 1) {
+        const c = gx + (Math.random() < 0.5 ? -1 : 1) * (POWERUP.near + Math.random() * (POWERUP.far - POWERUP.near));
+        if (c < lo || c > hi || this.blockedSpot(c) || this.gems.some((g) => Math.abs(g.x - c) < 40)) continue;
+        x = c; break;
+      }
+      if (x === null) x = clamp(gx + 300, lo, hi);
+    }
+    this.puSeq += 1;
+    this.powerup = { id: this.puSeq, kind, x, bornAt: time };
+    Rec.event(time, 'powerupSpawn', { id: this.puSeq, kind, x: Math.round(x) }); // recorder hook
+  }
+
+  stepPowerups(time, s) {
+    // Expire timed ones.
+    for (const k of Object.keys(this.active)) {
+      if (this.active[k] && this.active[k] <= time) { delete this.active[k]; Rec.event(time, 'powerupEnd', { kind: k }); } // recorder hook
+    }
+    // Ground pickup: spawn on a timer, one at a time; it leaves after groundSecs.
+    if (this.powerup) {
+      if (time - this.powerup.bornAt > POWERUP.groundSecs * 1000) {
+        Rec.event(time, 'powerupExpire', { id: this.powerup.id, kind: this.powerup.kind }); // recorder hook
+        this.powerup = null;
+        this.nextPowerupAt = time + s.powerupEvery * 1000;
+      } else {
+        const gb = this.guy.body;
+        if (gb.bottom >= FLOOR_Y - 40 && Math.abs(this.powerup.x - gb.center.x) <= GUY.width / 2 + POWERUP.radius) this.collectPowerup(time, s);
+      }
+    } else if (s.powerupEvery > 0 && time >= this.nextPowerupAt) {
+      this.spawnPowerup(time, s);
+    } else if (s.powerupEvery <= 0) {
+      this.nextPowerupAt = time;
+    }
+  }
+
+  collectPowerup(time, s) {
+    const pu = this.powerup;
+    const def = POWERUPS[pu.kind];
+    this.powerup = null;
+    this.nextPowerupAt = time + s.powerupEvery * 1000;
+    this.puFlash = { kind: pu.kind, at: time, x: pu.x };
+    if (s.sound) playChime();
+    if (def.instant) {
+      // Gem burst: bonus gems pop up around him (not on obstacles).
+      const tight = { ...s, gemSpacing: Math.min(s.gemSpacing, 45) }; // a burst can sit closer together
+      for (let i = 0; i < def.gems; i += 1) this.addGem(time, tight, { center: this.guy.body.center.x, min: 90, max: 420 }, true);
+    } else {
+      this.active[pu.kind] = time + s.powerupSecs * 1000;
+    }
+    Rec.event(time, 'powerup', { id: pu.id, kind: pu.kind, x: Math.round(pu.x), guyX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX), seconds: def.instant ? 0 : s.powerupSecs, bonusGems: def.instant ? def.gems : 0 }); // recorder hook
+  }
+
+  drawPowerup(g) {
+    const pu = this.powerup;
+    if (!pu) { this.puText.setVisible(false); this.puLabel.setVisible(false); return; }
+    const def = POWERUPS[pu.kind];
+    const now = this.time.now;
+    const left = POWERUP.groundSecs * 1000 - (now - pu.bornAt);
+    const blink = left < 3000 && Math.floor(now / 150) % 2 === 0;
+    const y = FLOOR_Y - POWERUP.lift + Math.sin(now / 260) * 3;
+    const a = blink ? 0.35 : 1;
+    g.fillStyle(0x000000, 0.35 * a).fillCircle(pu.x + 1.5, y + 2, POWERUP.radius + 1);
+    g.fillStyle(def.color, a).fillCircle(pu.x, y, POWERUP.radius);
+    g.lineStyle(2, 0xffffff, 0.85 * a).strokeCircle(pu.x, y, POWERUP.radius);
+    g.lineStyle(1.5, def.color, 0.5 * a).strokeCircle(pu.x, y, POWERUP.radius + 5 + Math.sin(now / 200) * 2);
+    this.puText.setText(def.letter).setPosition(pu.x, y).setAlpha(a).setVisible(true);
+    this.puLabel.setText(def.label).setColor(def.css).setPosition(pu.x, y - POWERUP.radius - 6).setAlpha(a).setVisible(true);
+  }
 
   // Any touch launches the balloon straight up, standing or running. No
   // cooldown: it bounces every time it comes back down. It only triggers while
@@ -813,7 +904,7 @@ class GameScene extends Phaser.Scene {
   }
 
   // Hook for later features: reset per-round state.
-  resetRound() { this.hopping = false; this.hopVx = 0; this.layoutObstacles(); }
+  resetRound() { this.hopping = false; this.hopVx = 0; this.layoutObstacles(); this.resetPowerups(); }
 
   onSettings(key) {
     Rec.event(this.time.now, 'setting', { key, value: key === '*' ? 'defaults' : getSettings()[key] }); // recorder hook
@@ -912,6 +1003,7 @@ class GameScene extends Phaser.Scene {
       const bob = Math.sin(now / 320 + gem.id) * 2;
       drawGem(gm, gem.x, gem.y + bob, GEM.radius * (0.4 + 0.6 * age), gem.color);
     }
+    this.drawPowerup(gm);
     if (this.sparkle) {
       const k = (now - this.sparkle.at) / 350;
       if (k >= 1) this.sparkle = null;
@@ -942,8 +1034,23 @@ class GameScene extends Phaser.Scene {
   drawExtras(gg, s) {
     if (s.helperOn) this.drawStick(gg, this.helper.body, { phase: this.helperPhase, swingAt: this.helperSwingAt, color: HELPER.color, line: 3 });
   }
-  // Hook for later features.
-  drawHudExtras() {}
+  // Active power-ups with a countdown (fixed HUD, under the type chips), plus a short banner on pickup.
+  drawHudExtras(u) {
+    const now = this.time.now;
+    const act = Object.keys(POWERUPS).filter((k) => this.isActive(k));
+    this.puHud.forEach((t, i) => {
+      if (this.over || i >= act.length) { t.setVisible(false); return; }
+      const def = POWERUPS[act[i]];
+      const left = (this.active[act[i]] - now) / 1000;
+      t.setText(`${def.label} ${left.toFixed(1)}s`).setColor(def.css).setPosition(WIDTH / 2 + (i - (act.length - 1) / 2) * 112, 84).setVisible(true);
+      u.fillStyle(def.color, 1).fillCircle(t.x - t.width / 2 - 8, 92, 5);
+    });
+    const f = this.puFlash;
+    if (f && now - f.at < 1300 && !this.over) {
+      const def = POWERUPS[f.kind];
+      this.puBanner.setText(def.instant ? `${def.name}! +${def.gems} gems` : `${def.name}!`).setColor(def.css).setAlpha(now - f.at < 900 ? 1 : 1 - (now - f.at - 900) / 400).setVisible(true);
+    } else this.puBanner.setVisible(false);
+  }
 
   // One arrow per off-screen balloon at its height; if two crowd on the same
   // side, only the sooner one shows.
@@ -1000,6 +1107,7 @@ class GameScene extends Phaser.Scene {
       helper: { on: !!s.helperOn, x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helper_${k.id}`]).map((k) => k.id) },
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
       hopping: this.hopping,
+      powerups: { ground: this.powerup ? { kind: this.powerup.kind, x: this.powerup.x, id: this.powerup.id } : null, active: Object.fromEntries(Object.keys(this.active).filter((k) => this.isActive(k)).map((k) => [k, (this.active[k] - this.time.now) / 1000])), hud: this.puHud.filter((t) => t.visible).map((t) => t.text), handScale: this.handScale(), speed: this.guySpeed(s), nextIn: (this.nextPowerupAt - this.time.now) / 1000 },
       inPuddle: this.inPuddle ? this.inPuddle.id : null,
       gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y, bonus: !!g.bonus })),
       gemsGot: this.gemsGot,
@@ -1137,6 +1245,7 @@ if (debugEnabled()) {
     place: (x, y, vx = 0, vy = 0) => { const sc = sceneRef(); sc.balloon.body.reset(x, y); sc.balloon.body.setVelocity(vx, vy); },
     placeB: (i, x, y, vx = 0, vy = 0) => { const b = sceneRef().balloons[i]; if (b) { b.body.reset(x, y); b.body.setVelocity(vx, vy); } },
     nextKinds: (ids) => { sceneRef().forceKinds = ids; },
+    powerup: (kind, x) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x); },
     hop: (i = 0) => sceneRef().requestHop(sceneRef().balloons[i], { x: 0, y: 0 }),
     placeObs: (i, x) => { const sc = sceneRef(); const o = sc.obsList[i]; if (!o) return; o.x = x; if (o.rect) { o.rect.setPosition(x, o.rect.y); o.rect.body.updateFromGameObject(); } sc.drawObstacles(); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },

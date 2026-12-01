@@ -43,6 +43,16 @@ export const OBSTACLE_KINDS = {
   puddle: { w: 84, h: 6, slow: 0.45, color: 0x2f7bff, edge: 0x9fc4ff },
 };
 export const HOP = { minHeight: 64, tapSlop: 14 }; // min hop height clears the 52 px wall
+// Power-ups (3.0): occasional pickups on the ground, collected by running over
+// them. Timed ones last powerupSecs (default 8 s). No gem magnet (saved for the
+// second-balloon unlock).
+export const POWERUPS = {
+  boots: { label: 'BOOTS', name: 'Speed boots', letter: 'B', color: 0x2fd16a, css: '#2fd16a', speedMul: 1.7 },
+  slowmo: { label: 'SLOW-MO', name: 'Slow-mo balloons', letter: 'S', color: 0x3e8ed0, css: '#6fb0f0', fallMul: 0.5 },
+  hands: { label: 'BIG HANDS', name: 'Big hands', letter: 'H', color: 0xf2c94c, css: '#f2c94c', handMul: 2 },
+  burst: { label: 'GEM BURST', name: 'Gem burst', letter: 'G', color: 0xe93d82, css: '#f07aa8', gems: 5, instant: true },
+};
+export const POWERUP = { radius: 13, lift: 18, groundSecs: 15, near: 200, far: 600 };
 export const HELPER = { width: 20, height: 56, color: 0xc9a227 };
 // Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),
 // colors from the open-palm stone design.
