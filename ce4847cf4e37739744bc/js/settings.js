@@ -132,6 +132,7 @@ export const DEFAULTS = {
   board9PopLimit: 3,      // spike pops that fail board 9
   board10GreenHits: 5,    // clean green hits in a row that bring board 10's blue
   board10PopLimit: 3,     // spike pops that fail board 10
+  board11GreenHits: 5,    // clean green hits in a row that bring board 11's blue and save Dive
 };
 
 export const SLIDERS = [
@@ -209,6 +210,7 @@ export const SLIDERS = [
   { key: 'board9PopLimit', label: 'Board 9 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board10GreenHits', label: 'Board 10 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
   { key: 'board10PopLimit', label: 'Board 10 spike pops that fail the board', min: 1, max: 9, step: 1 },
+  { key: 'board11GreenHits', label: 'Board 11 clean green hits to bring the blue (saves Dive)', min: 1, max: 10, step: 1 },
 ];
 
 export const TOGGLES = [

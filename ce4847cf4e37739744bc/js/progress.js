@@ -51,6 +51,8 @@ export function loadProgress() {
     push: p.push === true,
     steer: p.steer === true,
     ball: p.ball === true,
+    // 5.7.4 (board 11): Dive, unlocked by the fifth green hit there. Saved for good.
+    dive: p.dive === true,
     cleared: Array.isArray(p.cleared) ? p.cleared.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 100) : [],
   };
 }
@@ -73,6 +75,9 @@ export const hasSteer = (p = loadProgress()) => p.steer === true || p.reached >=
 export function markSteer() { if (loadProgress().steer !== true) saveProgress({ steer: true }); }
 export const hasBall = (p = loadProgress()) => p.ball === true || p.reached >= 8;
 export function markBall() { if (loadProgress().ball !== true) saveProgress({ ball: true }); }
+
+export const hasDive = (p = loadProgress()) => p.dive === true || p.reached >= 12;
+export function markDive() { if (loadProgress().dive !== true) saveProgress({ dive: true }); }
 
 // 5.4: record a board as cleared (the level-up card / board pass).
 export function markCleared(n) {
