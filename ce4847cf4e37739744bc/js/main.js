@@ -8,14 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
-} from './config.js?v=20261201v3m';
+} from './config.js?v=20261201v3n';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3m';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3m';
-import * as Sound from './sound.js?v=20261201v3m';
-import * as Rec from './recorder.js?v=20261201v3m'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3m';
+} from './settings.js?v=20261201v3n';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3n';
+import * as Sound from './sound.js?v=20261201v3n';
+import * as Rec from './recorder.js?v=20261201v3n'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3n';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
