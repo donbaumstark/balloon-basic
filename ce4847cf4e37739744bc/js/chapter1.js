@@ -109,7 +109,7 @@ export const ch1Methods = {
   ch1Build() {
     this.ch1Teardown();
     const c = this.ch1Cfg();
-    this.ch1 = { pops: 0, respawnGreenAt: 0, respawnBlueAt: 0, pushing: false, maxGuyX: -1e9, minGuyX: 1e9 };
+    this.ch1 = { pops: 0, respawnGreenAt: 0, pushing: false, maxGuyX: -1e9, minGuyX: 1e9 };
     if (!c) { const L = this.playLeft ?? 0, R = this.playRight ?? (BALLOON_START.x * 2); this.cameras.main.setBounds(L, 0, R - L, HEIGHT); return; }
     if (c.block) {
       const b = c.block;
@@ -302,8 +302,7 @@ export const ch1Methods = {
     this.removeBalloonSprite(b);
     this.balloons = this.balloons.filter((x) => x !== b);
     if (this.over) { this.syncAlias(); this.applyUi(); return; }
-    if (b.jumpBalloon) this.ch1.respawnBlueAt = time + 1000;
-    else {
+    if (!b.jumpBalloon) {
       if (this.boardStep === 1) { this.stepHits = 0; this.ch1.respawnGreenAt = time + 1000; }
     }
     this.syncAlias(); this.applyUi();
@@ -319,13 +318,6 @@ export const ch1Methods = {
   ch1LedgeUnder(b) {
     const x = b.body.center.x, bot = b.body.bottom;
     return (this.ch1Solids || []).find((o) => o.kind === 'ledge' && x > o.x1 && x < o.x2 && bot <= o.top + 8) || null;
-  },
-  ch1FloorBounced(b) {
-    if (!this.ch1Late()) return;
-    if (this.boardStep === 1 && this.isBoard1Starter(b) && (this.stepHits || 0) > 0) {
-      Rec.event(this.time.now, 'greenReset', { hits: this.stepHits, why: 'landed' });
-      this.stepHits = 0; this.applyUi();
-    }
   },
 
   // ---- per frame (before the guy's velocity is set) ----
@@ -369,7 +361,7 @@ export const ch1Methods = {
         const bb = b.body; if (!bb || b.pinned) continue;
         if (c.wind && time >= (b.windAfter || 0)) { const dx = cx - bb.center.x; bb.velocity.x = Math.abs(dx) < 4 ? 0 : Math.sign(dx) * c.wind; }
         const covered = this.ch1Block && Math.abs(bb.center.x - this.ch1Block.body.center.x) < this.ch1Block.w / 2;
-        if (!b.timedOut && bb.bottom >= FLOOR_Y - 2 && bb.velocity.y >= 0 && bb.center.x > sr[0] && bb.center.x < sr[1] && !covered) this.ch1Pop(b, time);
+        if (bb.bottom >= FLOOR_Y - 2 && bb.velocity.y >= 0 && bb.center.x > sr[0] && bb.center.x < sr[1] && !covered) this.ch1Pop(b, time);
         if (this.over) return 0;
       }
       if (this.ch1.respawnGreenAt && time >= this.ch1.respawnGreenAt && this.boardStep === 1) {
@@ -392,7 +384,8 @@ export const ch1Methods = {
     }
     const hp = this.ch1.helper;
     if (hp) {
-      const g = this.balloons.find((b) => !b.jumpBalloon);
+      // once the blue is gone (popped), the helper stops: it never keeps a try alive on its own
+      const g = this.boardStep === 2 && !this.balloons.some((b) => b.jumpBalloon) ? null : this.balloons.find((b) => !b.jumpBalloon);
       const dt = Math.min(50, delta) / 1000;
       const goal = g ? this.ch1HelperGoal(g.body.center.x, hp.x) : hp.x;
       const dx = goal - hp.x; const step = Math.min(Math.abs(dx), c.helper.speed * dt);
@@ -413,7 +406,7 @@ export const ch1Methods = {
       }
     }
     // board 9: the green stays in play for step 2: after a pop or a timeout it comes back in 1 s (the helper picks it up)
-    if (c.keepGreen && this.boardStep === 2 && !this.over && !this.balloons.some((b) => !b.jumpBalloon)) {
+    if (c.keepGreen && this.boardStep === 2 && !this.over && this.balloons.some((b) => b.jumpBalloon) && !this.balloons.some((b) => !b.jumpBalloon)) {
       if (!this.ch1.respawnGreenAt) this.ch1.respawnGreenAt = time + 1000;
       else if (time >= this.ch1.respawnGreenAt) { this.ch1.respawnGreenAt = 0; this.balloons.push(this.spawnBoard1Green()); this.syncAlias(); this.applyUi(); Rec.event(time, 'greenRespawn', { step: 2 }); }
     }
@@ -428,21 +421,8 @@ export const ch1Methods = {
     // The balloon safe zone is held by main.js clampBalloonsToZone (boundsZone -> ch1BoundsZone); balloons also rest on the block.
     if (this.ch1Block) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, this.ch1Block.obj);
     for (const o of this.ch1Solids || []) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, o.obj); // 5.10: the low gap and pocket wall are solid for balloons too
-    // 5.11: a balloon landing on the ledge is a landing like the floor: it bounces; a timed-out one leaves (#12: the blue comes back at its spot)
-    for (const b of [...this.balloons]) {
-      const bb = b.body; if (!bb || b.pinned || b.drifting) continue;
-      const L = this.ch1LedgeUnder(b); if (!L || bb.bottom < L.top - 1.5 || bb.velocity.y < 0) continue;
-      if (!b.timedOut) { this.floorBounce(b); continue; }
-      Rec.event(time, 'balloonLeave', { reason: 'timeout', id: b.id, color: b.kind.id, x: Math.round(bb.center.x), on: 'ledge' });
-      const staying = this.balloons.filter((x) => x !== b);
-      if (!staying.length) { this.gameOver(b); return 0; }
-      this.removeBalloonSprite(b); this.balloons = staying; this.syncAlias(); this.applyUi();
-    }
-    // Blue respawn: if the blue timed out while the green is still up, it comes back at its spot (hits reset).
-    if (this.boardStep === 2 && !this.over && !this.balloons.some((b) => b.jumpBalloon)) {
-      if (!this.ch1.respawnBlueAt) this.ch1.respawnBlueAt = time + 1000;
-      else if (time >= this.ch1.respawnBlueAt) { this.ch1.respawnBlueAt = 0; this.spawnJumpBalloon(); this.syncAlias(); this.applyUi(); Rec.event(time, 'blueRespawn', {}); }
-    }
+    // Don 4:34 PM base rule (main.js checkFloor): only the floor pops a balloon, on first contact, and a try ends only at
+    // 0 balloons. No timer removes a balloon, so the blue never needs a respawn. The block and ledge tops are not floor.
     // The guy's hard stop (zone + hand reach) is main.js guyLimits(), held in update and right after the physics step.
     this.ch1.maxGuyX = Math.max(this.ch1.maxGuyX, gb.center.x);
     this.ch1.minGuyX = Math.min(this.ch1.minGuyX, gb.center.x);
