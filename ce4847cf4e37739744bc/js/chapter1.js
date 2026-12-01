@@ -62,11 +62,25 @@ export const BOARDS = {
     greenMaxX: 960, blueMinX: 1150,
     blue: { x: 1200, y: 496, pinned: true },
   },
+  // 5.12 board 9: helper teaser. The green sweeps side to side over a spike strip. After the fifth clean hit (HELPER!)
+  // a small red helper travels under it and taps it up, but it never steps onto the spikes: over the strip the green
+  // is Max's, and a pop there still counts (3 pops fail). The helper never touches the blue, so it never solves the
+  // board. The green stays in play (and comes back after a pop) for all of step 2. No ability is saved.
+  9: {
+    word: 'HELPER!', sub: 'RED KEEPS GREEN UP',
+    zone: [540, 1100],
+    spikes: { x: 820 },
+    sweep: { lo: 600, hi: 1040, v: 50 },
+    helper: { speed: 160, color: 0xe5484d },
+    keepGreen: true,
+    blue: { x: 1060, y: 500, pinned: true },
+  },
 };
+const HELPER_H = 60;
 const BALL_H = 34;
 
 export const ch1Methods = {
-  ch1Late() { const n = this.levelNum(); return n >= 5 && n <= 8 && !!BOARDS[n] && !isAdminView(); },
+  ch1Late() { const n = this.levelNum(); return n >= 5 && n <= 10 && !!BOARDS[n] && !isAdminView(); },
   ch1Cfg() { return this.ch1Late() ? BOARDS[this.levelNum()] : null; },
   ch1Stops(c = this.ch1Cfg()) { return c ? [c.zone[0] - STOP_PAD, c.zone[1] + STOP_PAD] : null; },
   // main.js guyLimits() (5.6/5.7 hard stop, held before and right after the physics step) uses this on boards 5-8.
@@ -124,6 +138,11 @@ export const ch1Methods = {
     if (!this.ch1Late()) return null;
     if (n === 5 && !hasPush()) { markPush(); Rec.event(this.time.now, 'pushUnlocked', {}); return BOARDS[5]; }
     if (n === 6 && !hasSteer()) { markSteer(); Rec.event(this.time.now, 'steerUnlocked', {}); return BOARDS[6]; }
+    if (n === 9 && this.ch1 && !this.ch1.helper) { // teaser only: nothing is saved
+      const g = this.balloons.find((b) => !b.jumpBalloon); const c = BOARDS[9];
+      this.ch1.helper = { x: this.ch1HelperGoal(g ? g.body.center.x : 780), phase: 0, swingAt: -1e9, taps: 0, spikeMs: 0, onSpikes: 0 };
+      Rec.event(this.time.now, 'helperTeaser', { x: Math.round(this.ch1.helper.x) }); return c;
+    }
     if (n === 7 && !hasBall()) { markBall(); Rec.event(this.time.now, 'ballUnlocked', {}); return BOARDS[7]; }
     return null;
   },
@@ -232,6 +251,13 @@ export const ch1Methods = {
     b.windAfter = this.time.now + ((this.ch1Cfg() || {}).windHoldMs || 1500);
     return off * sv;
   },
+  // 5.12: the helper follows the green but waits at the spike strip's nearest edge (never on it)
+  ch1HelperGoal(x, from = x) {
+    const c = this.ch1Cfg(); const sr = this.ch1SpikeRange(); const pad = 10;
+    let g = clamp(x, c.zone[0], c.zone[1]);
+    if (sr) g = from <= (sr[0] + sr[1]) / 2 ? Math.min(g, sr[0] - pad) : Math.max(g, sr[1] + pad); // stays on its own side
+    return g;
+  },
   ch1SpikeRange(s = getSettings()) {
     const c = this.ch1Cfg(); if (!c || !c.spikes) return null;
     const w = clamp(Number(s.board6SpikeW) || 120, 40, 240);
@@ -249,7 +275,8 @@ export const ch1Methods = {
   // A spike pop: the balloon is gone. Green: the count resets and it comes back in 1 s. Blue: back in 1 s.
   // The pop limit fails the board (same Game Over card as the timer).
   ch1Pop(b, time) {
-    const counts = b.jumpBalloon ? this.boardStep === 2 : this.boardStep === 1; // a leftover green after the gate just goes
+    const keep = !!(this.ch1Cfg() || {}).keepGreen;
+    const counts = b.jumpBalloon ? this.boardStep === 2 : (this.boardStep === 1 || (keep && this.boardStep === 2)); // a leftover green after the gate just goes (board 9 keeps it)
     if (counts) this.ch1.pops += 1;
     const s = getSettings();
     Rec.event(time, 'spikePop', { color: b.kind.id, x: Math.round(b.body.center.x), pops: this.ch1.pops, of: this.ch1PopLimit(s) });
@@ -340,6 +367,40 @@ export const ch1Methods = {
       else if (s.energyOn && this.energy <= 10) this.ch1EndBall('energy');
       else if (s.energyOn) this.energy = Math.max(0, this.energy - (Number(s.ballDrain) || 15) * Math.min(50, delta) / 1000);
     }
+    // 5.12 board 9: the green sweeps; the helper follows it on its own side and taps it up
+    if (c.sweep) for (const b of this.balloons) {
+      const bb = b.body; if (!bb || b.jumpBalloon || b.pinned) continue;
+      if (!b.sweepDir) b.sweepDir = 1;
+      if (bb.center.x >= c.sweep.hi) b.sweepDir = -1; else if (bb.center.x <= c.sweep.lo) b.sweepDir = 1;
+      bb.velocity.x = b.sweepDir * c.sweep.v;
+    }
+    const hp = this.ch1.helper;
+    if (hp) {
+      const g = this.balloons.find((b) => !b.jumpBalloon);
+      const dt = Math.min(50, delta) / 1000;
+      const goal = g ? this.ch1HelperGoal(g.body.center.x, hp.x) : hp.x;
+      const dx = goal - hp.x; const step = Math.min(Math.abs(dx), c.helper.speed * dt);
+      hp.x += Math.sign(dx) * step; hp.phase += step * 0.04;
+      if (g) {
+        const gb2 = g.body;
+        const sr2 = this.ch1SpikeRange(s); if (sr2 && gb2.center.x > sr2[0] && gb2.center.x < sr2[1]) hp.spikeMs += delta;
+        if (sr2 && hp.x + 8 > sr2[0] && hp.x - 8 < sr2[1]) hp.onSpikes += 1; // must stay 0
+        if (gb2.velocity.y > 0 && Math.abs(gb2.center.x - hp.x) < 30 && gb2.bottom >= FLOOR_Y - HELPER_H - 10) {
+          const rise = Math.min(g.phys.H, 100), gg = g.phys.g * this.board1GravityMul(s);
+          const launch = (g.phys.riseMul || 1) * Math.sqrt(2 * gg * rise);
+          g.drifting = false; g.pinned = false;
+          gb2.setVelocityY(-launch); gb2.setGravityY(launch * launch / (2 * rise)); g.peakY = gb2.center.y - rise;
+          if (this.refillLimit) this.refillLimit(g, s);
+          hp.taps += 1; hp.swingAt = time;
+          Rec.event(time, 'helperTap', { color: 'red', x: Math.round(gb2.center.x), taps: hp.taps });
+        }
+      }
+    }
+    // board 9: the green stays in play for step 2: after a pop or a timeout it comes back in 1 s (the helper picks it up)
+    if (c.keepGreen && this.boardStep === 2 && !this.over && !this.balloons.some((b) => !b.jumpBalloon)) {
+      if (!this.ch1.respawnGreenAt) this.ch1.respawnGreenAt = time + 1000;
+      else if (time >= this.ch1.respawnGreenAt) { this.ch1.respawnGreenAt = 0; this.balloons.push(this.spawnBoard1Green()); this.syncAlias(); this.applyUi(); Rec.event(time, 'greenRespawn', { step: 2 }); }
+    }
     // board 7: greens stay left of the low gap, the blue stays in the pocket
     for (const b of this.balloons) {
       const bb = b.body; if (!bb) continue;
@@ -393,6 +454,10 @@ export const ch1Methods = {
       g.lineStyle(2, 0x252b33, 1).strokeRect(o.x1 + 1, o.top + 1, o.x2 - o.x1 - 2, o.bottom - o.top - 2);
       if (o.kind === 'ceil') g.fillStyle(0xe0b04a, 1).fillRect(o.x1, o.bottom - 6, o.x2 - o.x1, 6); // the gap's edge
     }
+    const hp = this.ch1 && this.ch1.helper;
+    if (hp) {
+      this.drawStick(g, { height: HELPER_H, center: { x: hp.x }, y: FLOOR_Y - HELPER_H, bottom: FLOOR_Y }, { phase: hp.phase, swingAt: hp.swingAt, color: 0xe5484d, line: 3, armsUp: this.time.now - hp.swingAt < 250, facing: 1 });
+    }
     const bl = this.ch1Block;
     if (bl) {
       const x = bl.body.x, y = bl.body.y, w = bl.w, h = bl.h;
@@ -422,6 +487,7 @@ export const ch1Methods = {
       camera: { lo: this.cameras.main._bounds ? this.cameras.main._bounds.x : null, w: this.cameras.main._bounds ? this.cameras.main._bounds.width : null, scrollX: this.cameras.main.scrollX },
       steer: hasSteer(), spikes: this.ch1SpikeRange(), popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
       block: bl ? { x: bl.body.center.x, top: bl.body.top, left: bl.body.left, right: bl.body.right, track: bl.track } : null,
+      helper: this.ch1 && this.ch1.helper ? { x: Math.round(this.ch1.helper.x), taps: this.ch1.helper.taps, greenOverSpikesMs: Math.round(this.ch1.helper.spikeMs), helperOnSpikesFrames: this.ch1.helper.onSpikes } : null,
       ball: this.ch1Ball(), ballUnlocked: hasBall(), ballAllowed: this.ch1BallAllowed(), lastRoll: this.ch1 ? this.ch1.lastRoll || null : null, guyH: this.guy.body.height,
       ballCoolUntil: this.ch1 ? this.ch1.ballCoolUntil || 0 : 0, solids: (this.ch1Solids || []).map((o) => ({ kind: o.kind, x1: o.x1, x2: o.x2, top: o.top, bottom: o.bottom })),
       pops: this.ch1 ? this.ch1.pops : 0, minGuyX: this.ch1 ? this.ch1.minGuyX : null, maxGuyX: this.ch1 ? this.ch1.maxGuyX : null,
