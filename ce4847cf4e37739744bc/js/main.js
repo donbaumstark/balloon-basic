@@ -301,7 +301,7 @@ class GameScene extends Phaser.Scene {
   // gems (admin view still honors the saved level toggles).
   lv() {
     const t = getLevelToggles(getSettings().level);
-    return this.levelNum() === 1 && !isAdminView() ? { ...t, obstacles: false, gems: false } : t;
+    return this.playerScripted() ? { ...t, obstacles: false, gems: false } : t;
   }
   levelNum() { return clampLevel(getSettings().level); }
 
@@ -483,7 +483,7 @@ class GameScene extends Phaser.Scene {
   makeBalloons() {
     const s = getSettings();
     this.foundHelpers = loadProgress().foundHelpers || [];
-    if (featureOn('levelBreaksOn', s)) {
+    if (featureOn('levelBreaksOn', s) && !this.playerScripted()) {
       this.makeLevelBreakBalloons(s);
       return;
     }
@@ -514,7 +514,7 @@ class GameScene extends Phaser.Scene {
     this.rampAt = this.time.now;
     const first = KIND_BY_ID.red;
     const second = KIND_BY_ID.blue;
-    if (this.levelNum() >= 2) {
+    if (this.levelNum() >= 2 && !this.playerScripted()) {
       this.boardStep = 'free';
       this.balloons.push(this.makeOneBalloon(first, BALLOON_START.x - 80, BALLOON_START.y));
       this.balloons.push(this.makeOneBalloon(second, BALLOON_START.x + 80, BALLOON_START.y));
@@ -592,7 +592,7 @@ class GameScene extends Phaser.Scene {
     const second = KIND_BY_ID.blue;
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
     if (x === null) x = clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80);
-    const y = this.levelNum() === 1 ? BOARD1_BLUE_Y : this.highBalloonY(); // 5.3: board 1 blue drifts in at head height
+    const y = this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY(); // 5.3: board 1 blue drifts in at head height
     const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
@@ -626,7 +626,7 @@ class GameScene extends Phaser.Scene {
   }
 
   applyLevelBreakAdds() {
-    if (!featureOn('levelBreaksOn', getSettings())) return;
+    if (!featureOn('levelBreaksOn', getSettings()) || this.playerScripted()) return;
     const adds = accumulatedAdds(this.levelNum());
     if (adds.has('jumpBalloon') && !this.balloons.some((b) => b.jumpBalloon)) this.spawnJumpBalloon();
     if (adds.has('secondColor')) this.ensureSecondColor();
@@ -639,12 +639,13 @@ class GameScene extends Phaser.Scene {
   // Players never see them on board 1. Other boards are unchanged.
   board1ExtrasOn(s = getSettings()) { return isAdminView() && !!s.board1Extras; }
   // 5.4: the 1-2 board flow is always on for players on board 1, whatever an old admin save says.
-  boardOnEff(s = getSettings()) { return !!s.boardOn || (this.levelNum() === 1 && !isAdminView()); }
-  board1Clean(s = getSettings()) { return this.levelNum() === 1 && !this.board1ExtrasOn(s); }
+  boardOnEff(s = getSettings()) { return !!s.boardOn || this.playerScripted(); }
+  // 5.5: also true for player board 2 (same stripped treatment: no extras, walls solid, time limit, no ground loss).
+  board1Clean(s = getSettings()) { return (this.levelNum() === 1 && !this.board1ExtrasOn(s)) || this.playerBoard2(); }
   // 5.3: board 1 movement is walk only (admin view can switch it off to test).
-  walkOnly(s = getSettings()) { return this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly); }
+  walkOnly(s = getSettings()) { return (this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly)) || this.playerBoard2(); }
   // Player view on board 1: the world has no visible end.
-  wallsHidden(s = getSettings()) { return this.levelNum() === 1 && !isAdminView(); }
+  wallsHidden(s = getSettings()) { return this.playerScripted(); }
 
   // 5.3 proof numbers for the infinite board 1 (px, s). The guy walks at
   // runSpeed x walkMul. One green balloon can stay up either untouched (drift to
@@ -694,7 +695,7 @@ class GameScene extends Phaser.Scene {
     };
   }
 
-  wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s) && !this.playerBoard1(); }
+  wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s) && !this.playerScripted(); }
 
   doorsAllowed(s = getSettings()) {
     if (!s.wallBreakOn) return false;
@@ -738,7 +739,7 @@ class GameScene extends Phaser.Scene {
 
   findBoardHelper(side) {
     const s = getSettings();
-    if (!s.boardOn || this.levelNum() < 2 || side !== 'right') return;
+    if (!s.boardOn || this.levelNum() < 2 || side !== 'right' || this.playerScripted()) return;
     if ((this.foundHelpers || []).includes('red')) return;
     this.foundHelpers = [...(this.foundHelpers || []), 'red'];
     saveProgress({ foundHelpers: this.foundHelpers, reached: Math.max(loadProgress().reached, 2) });
@@ -748,7 +749,8 @@ class GameScene extends Phaser.Scene {
   }
 
   onBoardContinue(next) {
-    if (featureOn('levelBreaksOn', getSettings())) {
+    if (this.playerScripted()) { this.applyUi(); return; } // 5.5: boards 1-2 are scripted; enterBoardFresh built them
+    if (featureOn('levelBreaksOn', getSettings()) && !this.playerScripted()) {
       this.foundHelpers = loadProgress().foundHelpers || [];
       this.boardStep = 'free';
       this.placeFarHelper();
@@ -1164,7 +1166,9 @@ class GameScene extends Phaser.Scene {
   // ---- Obstacles ----
   // Random layout per round: spread out, off the start spot, inside the walls.
   // 5.4: player view on board 1 has no obstacles, gems, wall gems or helpers: they are never created at all.
-  playerBoard1() { return this.levelNum() === 1 && !isAdminView(); }
+  // 5.5: player view, boards 1 and 2: the stripped, scripted boards (green and blue only).
+  playerScripted() { return this.levelNum() <= 2 && !isAdminView(); }
+  playerBoard2() { return this.levelNum() === 2 && !isAdminView(); }
 
   clearObstacles() {
     if (this.obsCollider) { this.obsCollider.destroy(); this.obsCollider = null; }
@@ -1180,7 +1184,7 @@ class GameScene extends Phaser.Scene {
 
   // Helpers (admin tool, plus the board-2 red helper). Created on demand, destroyed on player board 1.
   syncHelpers() {
-    const want = !this.playerBoard1();
+    const want = !this.playerScripted();
     if (!want) {
       if (this.helpers && this.helpers.length) { for (const h of this.helpers) h.obj.destroy(); this.helpers = []; }
       return;
@@ -1200,7 +1204,7 @@ class GameScene extends Phaser.Scene {
     this.obsList = [];
     this.inPuddle = null;
     const kinds = ['crate', 'wall', 'puddle'];
-    const n = (this.lv().obstacles && !this.playerBoard1()) ? clamp(Math.round(s.obstacleCount), 0, 10) : 0; // level toggle: obstacles off = none (hop still works)
+    const n = (this.lv().obstacles && !this.playerScripted()) ? clamp(Math.round(s.obstacleCount), 0, 10) : 0; // level toggle: obstacles off = none (hop still works)
     if (n > 0) this.ensureObstacles();
     const gap = clamp((WORLD_W - 2 * WALL - 180 - 260) / Math.max(1, n) - 75, 30, 150); // tighter when there are many
     for (let i = 0; i < n; i += 1) {
@@ -1417,7 +1421,7 @@ class GameScene extends Phaser.Scene {
     const ability = clamp(Number(s[`helperAbility_${id}`]) || 0, 0, 100);
     // 5.4: in player view a helper (found, or switched on by an old admin save) acts only
     // from board 2 on, where placeFarHelper introduces it. Board 1 has no helpers. Admin view unchanged.
-    const boardOne = !isAdminView() && this.levelNum() === 1;
+    const boardOne = this.playerScripted(); // 5.5: boards 1 and 2 have no helpers in player view
     const found = !boardOne && !!(s.boardOn && (this.foundHelpers || []).includes(id));
     return { on: !boardOne && (!!s[`helperOn_${id}`] || found), visible: !boardOne && (!!s[`helperVis_${id}`] || found), ability, mul: ability / 50, found };
   }
@@ -1703,9 +1707,9 @@ class GameScene extends Phaser.Scene {
       }
       // 5.3: with no wall gems on board 1, hitting the blue step-two balloon passes the board
       // (5.2 passed it by collecting both wall gems). Admin extras on keeps the 5.2 pass.
-      if (b.jumpBalloon && this.levelNum() === 1 && this.board1Clean(s) && !this.winOpen) { this.directPass = true; this.openWinCard(); }
+      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen) { this.directPass = true; this.openWinCard(); }
       if (featureOn('fiveHitRespawn', s) && b.hits > 0 && b.hits % 5 === 0) this.tryFiveHitRespawn(b, time);
-      if (featureOn('levelBreaksOn', s)) {
+      if (featureOn('levelBreaksOn', s) && !this.playerScripted()) {
         if (b.jumpBalloon) this.breakHitJump = true;
         if (b.breakColor) this.breakHitColor = true;
         this.maybeLevelBreak();
@@ -1856,7 +1860,7 @@ class GameScene extends Phaser.Scene {
 
   maybeWinGate() {
     const s = getSettings();
-    if (featureOn('levelBreaksOn', s)) { this.maybeLevelBreak(); return; }
+    if (featureOn('levelBreaksOn', s) && !this.playerScripted()) { this.maybeLevelBreak(); return; }
     if (!s.winGateOn || this.winOpen || this.over) return;
     if (this.levelNum() !== 1) return;
     if (!this.bothWallGemsCollected()) return;
@@ -1865,7 +1869,7 @@ class GameScene extends Phaser.Scene {
 
   maybeLevelBreak() {
     const s = getSettings();
-    if (!featureOn('levelBreaksOn', s) || this.winOpen || this.over) return;
+    if (!featureOn('levelBreaksOn', s) || this.winOpen || this.over || this.playerScripted()) return;
     const win = LEVELS[this.levelNum()]?.win;
     if (!win) return;
     if (win === 'wallGems' && this.bothWallGemsCollected()) this.openWinCard();
@@ -1959,7 +1963,7 @@ class GameScene extends Phaser.Scene {
   }
 
   addGem(time, s, range, bonus = false) {
-    if (this.playerBoard1()) return; // 5.4: no gems at all on player board 1
+    if (this.playerScripted()) return; // 5.4: no gems at all on player board 1
     const x = this.pickGemX(s, range);
     this.gemSeq += 1;
     this.gems.push({ id: this.gemSeq, x, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[this.gemSeq % GEM_COLORS.length], bornAt: time, bonus });
