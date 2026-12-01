@@ -362,12 +362,13 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(i % 2 ? 0x121512 : 0x101311, 1).fillRect(x, 0, Math.min(WIDTH, R - x), FLOOR_Y);
     }
     const mark = this.markerSpacing();
+    const lines = getSettings().showLines !== false; // 5.3 player toggle: vertical scroll lines + floor ticks
     g.lineStyle(2, 0x1d211e, 1);
-    for (let x = L + mark.tall; x < R; x += mark.tall) g.lineBetween(x, 40, x, FLOOR_Y - 40);
+    if (lines) for (let x = L + mark.tall; x < R; x += mark.tall) g.lineBetween(x, 40, x, FLOOR_Y - 40);
     g.lineStyle(3, 0x3a3e3a, 1).lineBetween(L, 1.5, R, 1.5);
     g.lineStyle(4, 0x6f6d66, 1).lineBetween(L, FLOOR_Y, R, FLOOR_Y);
     g.lineStyle(2, 0x3a3e3a, 1);
-    for (let x = L; x <= R; x += mark.dash) g.lineBetween(x, FLOOR_Y + 2, x, FLOOR_Y + 12);
+    if (lines) for (let x = L; x <= R; x += mark.dash) g.lineBetween(x, FLOOR_Y + 2, x, FLOOR_Y + 12);
     // New outer ends (solid world bounds after a door opens).
     g.fillStyle(0x6f6d66, 1).fillRect(L, 0, WALL, FLOOR_Y).fillRect(R - WALL, 0, WALL, FLOOR_Y);
     g.fillStyle(0xc9a227, 1).fillRect(L + WALL - 2, 0, 2, FLOOR_Y).fillRect(R - WALL, 0, 2, FLOOR_Y);
@@ -2076,7 +2077,7 @@ class GameScene extends Phaser.Scene {
     else if (key === 'obstacleCount') this.layoutObstacles(this.guy.body.center.x);
     else if (key === 'level') this.applyLevel(null);
     else if (key === 'fallScale' || key === 'riseScale' || key === 'heightSpread' || key === 'riseSpread' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
-    if (key === 'scrollTimeMarks' || key === 'walkMul' || key === 'runSpeed' || key === '*') this.redrawWorld();
+    if (key === 'showLines' || key === 'scrollTimeMarks' || key === 'walkMul' || key === 'runSpeed' || key === '*') this.redrawWorld();
     if (key === 'wallGems' || key === '*') this.resetWallGems();
     if (key === 'board1Extras') this.rebuildBoard1Extras();
     if (key === 'levelBreaksOn' || key === '*') { this.makeBalloons(); this.applyLevel && this.applyLevel(null); }
@@ -2389,6 +2390,7 @@ class GameScene extends Phaser.Scene {
       goneBalloons: (this.goneBalloons || []).map((g) => ({ id: g.id, color: g.kind.id, spawnX: g.spawnX, spawnY: g.spawnY, leftPlayAt: g.leftPlayAt, reason: g.reason })),
       features: { puAutoCollect: featureOn('puAutoCollect', s), fiveHitRespawn: featureOn('fiveHitRespawn', s), lateralNudge: featureOn('lateralNudge', s), scrollTimeMarks: featureOn('scrollTimeMarks', s), levelBreaksOn: featureOn('levelBreaksOn', s), topBoardPuOn: featureOn('topBoardPuOn', s), clearWallsOnGameOver: !!s.clearWallsOnGameOver },
       markerSpacing: this.markerSpacing(),
+      showLines: s.showLines !== false,
       topBoardPuGiven: this.topBoardPuGiven || 0,
       levelTable: LEVELS[this.levelNum()] || null,
       winCard: !!(typeof document !== 'undefined' && document.getElementById('level-up') && !document.getElementById('level-up').hidden),

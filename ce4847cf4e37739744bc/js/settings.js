@@ -95,6 +95,7 @@ export const DEFAULTS = {
   showHits: true,
   showBest: true,
   showGems: true,
+  showLines: true,    // 5.3: player toggle. Off hides the vertical scroll lines and the floor ticks.
   showTimer: true,    // 5.3: admin view only. The player never sees the timer; it is forced off whenever admin view is off.
   // One helper per balloon color (Dec 1 10:16 AM ET): on/off (default off), visible (default off, Don 10:37 AM ET),
   // ability 0-100 where the main character sits at 50 (multiplier = ability / 50). Shared speed / miss % removed.
@@ -175,6 +176,7 @@ export const TOGGLES = [
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },
   { key: 'showBest', label: 'High score', group: 'Show on screen' },
   { key: 'showGems', label: 'Gem counter', group: 'Show on screen' },
+  { key: 'showLines', label: 'Background lines', group: 'Show on screen' },
   { key: 'showTimer', label: 'Time-to-ground timer (admin only)', group: 'Show on screen' },
   { key: 'showArrow', label: 'Off-screen balloon arrow', group: 'Show on screen' },
   { key: 'showHitHint', label: 'Run hint text', group: 'Show on screen' },
@@ -258,7 +260,7 @@ export function onSettingsChange(fn) {
 // it reveals hidden figures without finding them). Filtering never writes a setting.
 export const PLAYER_TOGGLE_KEYS = [
   'sound',
-  'showColors', 'showHits', 'showBest', 'showGems',
+  'showColors', 'showHits', 'showBest', 'showGems', 'showLines',
   'showArrow', 'showHitHint', 'showGameOver', 'showVersion',
 ];
 export const isPlayerToggle = (key) => PLAYER_TOGGLE_KEYS.includes(key);
