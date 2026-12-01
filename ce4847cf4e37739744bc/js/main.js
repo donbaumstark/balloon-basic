@@ -407,7 +407,9 @@ class GameScene extends Phaser.Scene {
   }
 
   restoreWallProgress() {
-    const saved = loadWalls(this.levelNum());
+    // 5.4: board 1 walls are always solid in player view; an old saved wall stage is ignored.
+    const solid = { stage: 'solid', hits: 0 };
+    const saved = this.board1Clean() ? { left: solid, right: solid } : loadWalls(this.levelNum());
     this.wallStageMap = { left: saved.left.stage, right: saved.right.stage };
     this.wallHits = this.wallHits || { left: 0, right: 0 };
     for (const side of ['left', 'right']) {
@@ -487,7 +489,7 @@ class GameScene extends Phaser.Scene {
       this.makeLevelBreakBalloons(s);
       return;
     }
-    if (s.boardOn && this.levelNum() <= 2) {
+    if (this.boardOnEff(s) && this.levelNum() <= 2) {
       this.makeBoardBalloons(s);
       return;
     }
@@ -634,6 +636,8 @@ class GameScene extends Phaser.Scene {
   // purple second color) exist only in admin view with the admin toggle on.
   // Players never see them on board 1. Other boards are unchanged.
   board1ExtrasOn(s = getSettings()) { return isAdminView() && !!s.board1Extras; }
+  // 5.4: the 1-2 board flow is always on for players on board 1, whatever an old admin save says.
+  boardOnEff(s = getSettings()) { return !!s.boardOn || (this.levelNum() === 1 && !isAdminView()); }
   board1Clean(s = getSettings()) { return this.levelNum() === 1 && !this.board1ExtrasOn(s); }
   // 5.3: board 1 movement is walk only (admin view can switch it off to test).
   walkOnly(s = getSettings()) { return this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly); }
@@ -808,7 +812,7 @@ class GameScene extends Phaser.Scene {
 
   // Ramp: start with startBalloons, add one every rampEvery s up to maxBalloons.
   stepRamp(time, s) {
-    if (featureOn('levelBreaksOn', s) || (s.boardOn && this.levelNum() <= 2)) { this.rampAt = time; return; }
+    if (featureOn('levelBreaksOn', s) || (this.boardOnEff(s) && this.levelNum() <= 2)) { this.rampAt = time; return; }
     if (!s.rampOn || !this.balloons.length || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
     if (time - this.rampAt >= s.rampEvery * 1000) { this.rampAt = time; this.addBalloon('ramp'); }
   }
