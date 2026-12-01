@@ -678,10 +678,12 @@ class GameScene extends Phaser.Scene {
     const blue = KIND_BY_ID.blue;
     const bdv = clamp(Number(s.spawnDriftPct), 0, 100) / 100 * physicsFor(s, blue).vmax * mul;
     const blueDrift = bdv > 1e-6 ? (floorC - BOARD1_BLUE_Y) / bdv : Infinity;
-    const stayUp = Math.max(drift, afterHit, blueDrift);
+    const naturalStayUp = Math.max(drift, afterHit, blueDrift);
+    const limitSecs = Math.max(0, Number(s.board1LimitSecs) || 0);
+    const stayUp = limitSecs > 0 ? Math.min(naturalStayUp, limitSecs) : naturalStayUp; // 5.4: the time limit caps it
     return {
       walkSpeed: walk, startX, toWallContact, toWallOnScreen,
-      driftSecs: drift, blueDriftSecs: blueDrift, afterHitSecs: afterHit, stayUpSecs: stayUp,
+      driftSecs: drift, blueDriftSecs: blueDrift, afterHitSecs: afterHit, naturalStayUpSecs: naturalStayUp, limitSecs, maxSafeLimitSecs: toWallOnScreen, stayUpSecs: stayUp,
       farthestWalkPx: stayUp * walk, nearestWallVisibleAtPx: Math.min(leftVis, rightVis),
       marginPx: Math.min(leftVis, rightVis) - stayUp * walk, ok: stayUp < toWallOnScreen,
     };
@@ -1375,9 +1377,30 @@ class GameScene extends Phaser.Scene {
         const others = this.balloons.slice(1).map((b) => [b.id, Math.round(b.body.center.x), Math.round(b.body.center.y), Math.round(b.body.velocity.y)]);
         Rec.frame(time, this.game.loop.frame, b0.body, this.guy.body, this.cameras.main.scrollX, others); // recorder hook
       }
+      this.stepBalloonLimits(delta, s);
       this.checkFloor();
     }
     this.draw();
+  }
+
+  // 5.4: board 1 balloon time limit. Each balloon has board1LimitSecs seconds, refilled by every
+  // touch. At zero it resolves exactly like an untouched landing: it is put on the floor, so
+  // checkFloor removes it and, if it was the last one, gameOver() freezes physics and clears the
+  // finger. The guy cannot keep walking after that. Only on clean board 1 (players, admin default).
+  limitSecs(s = getSettings()) { return this.board1Clean(s) ? clamp(Number(s.board1LimitSecs) || 0, 0, 10) : 0; }
+  refillLimit(b, s = getSettings()) { const lim = this.limitSecs(s); b.limitMax = lim; b.limitLeft = lim > 0 ? lim : null; }
+  stepBalloonLimits(delta, s) {
+    if (this.over || this.winOpen || this.physics.world.isPaused) return;
+    const lim = this.limitSecs(s);
+    for (const b of this.balloons) {
+      if (lim <= 0 || b.pinned || b.inert) { b.limitLeft = null; b.limitMax = 0; continue; }
+      if (b.limitLeft == null || b.limitMax !== lim) this.refillLimit(b, s);
+      b.limitLeft -= Math.min(delta, 100) / 1000;
+      if (b.limitLeft <= 0) {
+        b.limitLeft = 0; b.timedOut = true;
+        b.body.reset(b.body.center.x, FLOOR_Y - b.r); // lands, same path as a floor landing
+      }
+    }
   }
 
   // Runs every live frame before touches are checked.
@@ -1665,6 +1688,7 @@ class GameScene extends Phaser.Scene {
       this.swingAt = time;
       this.hits += 1;
       b.hits = (b.hits || 0) + 1;
+      if (this.limitSecs(s) > 0) this.refillLimit(b, s); // 5.4: every touch refills the time limit
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
       if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2) this.boardStep = 'free'; }
@@ -2062,9 +2086,9 @@ class GameScene extends Phaser.Scene {
       this.goneBalloons.push({
         id: b.id, kind: b.kind, phys: b.phys,
         spawnX: b.spawnX ?? b.body.center.x, spawnY: b.spawnY ?? b.body.center.y,
-        leftPlayAt: this.time.now, hits: b.hits || 0, reason: 'floor',
+        leftPlayAt: this.time.now, hits: b.hits || 0, reason: b.timedOut ? 'timeout' : 'floor',
       });
-      Rec.event(this.time.now, 'balloonLeave', { reason: 'floor', id: b.id, color: b.kind.id, balloonType: b.kind.label, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), remaining: staying.length }); // recorder hook
+      Rec.event(this.time.now, 'balloonLeave', { reason: b.timedOut ? 'timeout' : 'floor', id: b.id, color: b.kind.id, balloonType: b.kind.label, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), remaining: staying.length }); // recorder hook
     }
     if (!staying.length) this.gameOver(left[left.length - 1]);
     for (const b of left) this.removeBalloonSprite(b);
@@ -2191,6 +2215,15 @@ class GameScene extends Phaser.Scene {
     g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);
     g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
+    // 5.4: time-limit ring. A full ring that shrinks clockwise-to-nothing as the limit runs out;
+    // white, then amber under half, red under a quarter.
+    if (b.limitMax > 0 && b.limitLeft != null && !this.over) {
+      const f = clamp(b.limitLeft / b.limitMax, 0, 1);
+      const col = f > 0.5 ? 0xeceae4 : (f > 0.25 ? 0xf2c94c : 0xff6b6b);
+      const rr = r + 6, a0 = -Math.PI / 2;
+      g.lineStyle(2, 0xeceae4, 0.18); g.strokeCircle(x, y, rr);
+      if (f > 0.003) { g.lineStyle(3.5, col, 0.95); g.beginPath(); g.arc(x, y, rr, a0, a0 + Math.PI * 2 * f, false); g.strokePath(); }
+    }
   }
 
   // Stick figure, always two arms. After a touch both arms swing up in a V
@@ -2448,6 +2481,7 @@ class GameScene extends Phaser.Scene {
           spawnX: b ? b.spawnX : null, spawnY: b ? b.spawnY : null,
           headY: board1HeadY(), dx: BOARD1_SPAWN_DX, spawnYConst: BOARD1_SPAWN_Y,
           proof: this.board1WallProof(st), wallsHidden: this.wallsHidden(st),
+          limitSecs: this.limitSecs(st), limitLeft: (this.balloons || []).map((x) => (x.limitLeft == null ? null : Math.round(x.limitLeft * 100) / 100)),
           driftPct: st.spawnDriftPct, driftSpeed: b ? this.driftSpeed(b, st) : null, drifting: b ? !!b.drifting : false,
         };
       })(),
