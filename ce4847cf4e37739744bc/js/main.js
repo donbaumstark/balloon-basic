@@ -18,7 +18,7 @@ import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201
 import * as Sound from './sound.js?v=20261201v5g';
 import * as Rec from './recorder.js?v=20261201v5g'; // 3.0 session recorder (read-only)
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5g';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5g';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards } from './progress.js?v=20261201v5g';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -1826,6 +1826,7 @@ class GameScene extends Phaser.Scene {
     if (card) card.hidden = true;
     this.winOpen = false;
     const next = Math.max(2, this.levelNum() + 1);
+    markCleared(this.levelNum()); // 5.4: the board just passed is cleared (replayable from the gear panel)
     this.continuing = true; // passing a board is not an admin jump
     setSetting('level', next);
     this.continuing = false;

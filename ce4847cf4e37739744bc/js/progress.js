@@ -42,10 +42,31 @@ export function loadProgress() {
   return {
     reached: Math.max(1, Number(p.reached) || 1),
     foundHelpers: Array.isArray(p.foundHelpers) ? p.foundHelpers.filter((x) => typeof x === 'string') : [],
+    // 5.4: boards passed through the level-up card (1-100).
+    cleared: Array.isArray(p.cleared) ? p.cleared.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 100) : [],
   };
 }
 
 export function saveProgress(patch) {
   const cur = loadProgress();
   write(STORAGE_PROGRESS, { ...cur, ...patch });
+}
+
+// 5.4: record a board as cleared (the level-up card / board pass).
+export function markCleared(n) {
+  const cur = loadProgress();
+  const b = Math.round(Number(n));
+  if (!Number.isInteger(b) || b < 1 || b > 100 || cur.cleared.includes(b)) return;
+  saveProgress({ cleared: [...cur.cleared, b].sort((a, c) => a - c) });
+}
+
+// 5.4: boards the player has cleared, ascending. Saves from before this build did
+// not record them, so every board below the highest one reached (or the current
+// board) counts as cleared: someone who is on board 2 has cleared board 1.
+export function clearedBoards(current = 1) {
+  const p = loadProgress();
+  const top = Math.max(p.reached, Math.round(Number(current)) || 1);
+  const set = new Set(p.cleared);
+  for (let i = 1; i < top; i += 1) set.add(i);
+  return [...set].sort((a, c) => a - c);
 }
