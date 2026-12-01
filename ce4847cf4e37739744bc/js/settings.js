@@ -59,6 +59,9 @@ export const DEFAULTS = {
   diveHeight: 140,    // px, farther/higher than a hop
   diveDistance: 260,  // px, farther than a hop
   showHidden: true,   // admin: reveal hidden figures (faded, dashed outline) without finding them
+  winGateOn: true,    // 5.0: collecting both wall gems passes level 1
+  levelUpCongrats: 'Congratulations!',
+  levelUpLesson: 'Rule one',
   sound: true,
   showHits: true,
   showBest: true,
@@ -128,6 +131,7 @@ export const TOGGLES = [
   { key: 'showEnergy', label: 'Energy bar', group: 'Energy (admin)' },
   { key: 'sprintOn', label: 'Sprint', group: 'Sprint and dive (admin)' },
   { key: 'diveOn', label: 'Dive', group: 'Sprint and dive (admin)' },
+  { key: 'winGateOn', label: 'Level-1 win gate', group: 'Level up (admin)' },
   { key: 'showHidden', label: 'Show hidden figures', group: 'Play' },
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },

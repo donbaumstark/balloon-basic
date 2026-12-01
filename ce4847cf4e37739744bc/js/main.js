@@ -1319,7 +1319,49 @@ class GameScene extends Phaser.Scene {
       Rec.setGems(this.gemsGot); // recorder hook
       Rec.event(time, 'gem', { gems: this.gemsGot, gemId: `wall-${g.side}`, wall: true, bonus: false, gemX: Math.round(g.x), guyX: Math.round(gx), guyVx: Math.round(b.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round((this.balloons[0] || this.droppedBalloon || { body: { center: { x: 0 } } }).body?.center?.x || 0), balloonY: Math.round((this.balloons[0] || this.droppedBalloon || { body: { center: { y: 0 } } }).body?.center?.y || 0), timeToGround: Math.round((this.soonest().t || 0) * 10) / 10 }); // recorder hook
       this.applyUi();
+      this.maybeWinGate();
     }
+  }
+
+  bothWallGemsCollected() {
+    const list = this.wallGems || [];
+    return list.length >= 2 && list.every((g) => g.collected);
+  }
+
+  maybeWinGate() {
+    const s = getSettings();
+    if (!s.winGateOn || this.winOpen || this.over) return;
+    if (this.levelNum() !== 1) return;
+    if (!this.bothWallGemsCollected()) return;
+    this.openWinCard();
+  }
+
+  openWinCard() {
+    const s = getSettings();
+    const card = document.getElementById('level-up');
+    const congrats = document.getElementById('level-up-congrats');
+    const lesson = document.getElementById('level-up-lesson');
+    if (congrats) congrats.textContent = s.levelUpCongrats || 'Congratulations!';
+    if (lesson) lesson.textContent = s.levelUpLesson || 'Rule one';
+    if (card) card.hidden = false;
+    this.winOpen = true;
+    this.physics.pause();
+    Rec.event(this.time.now, 'levelUp', { from: this.levelNum(), congrats: s.levelUpCongrats, lesson: s.levelUpLesson }); // recorder hook
+  }
+
+  continueLevel() {
+    const card = document.getElementById('level-up');
+    if (card) card.hidden = true;
+    this.winOpen = false;
+    const next = Math.max(2, this.levelNum() + 1);
+    setSetting('level', next);
+    saveProgress({ reached: Math.max(loadProgress().reached, next) });
+    this.physics.resume();
+    this.steer.id = null;
+    this.presses.clear();
+    Rec.event(this.time.now, 'levelContinue', { level: next }); // recorder hook
+    this.onBoardContinue && this.onBoardContinue(next);
+    this.applyUi();
   }
 
   wallGemVisible(g, now) {
@@ -1509,6 +1551,7 @@ class GameScene extends Phaser.Scene {
   }
 
   restart() {
+    if (this.winOpen) { const card = document.getElementById('level-up'); if (card) card.hidden = true; this.winOpen = false; this.physics.resume(); }
     this.over = false;
     this.hits = 0;
     this.gemsGot = 0;
@@ -1830,6 +1873,8 @@ class GameScene extends Phaser.Scene {
       diving: !!this.diving,
       recovering: this.isRecovering(),
       showHidden: !!s.showHidden,
+      winOpen: !!this.winOpen,
+      winCard: !!(typeof document !== 'undefined' && document.getElementById('level-up') && !document.getElementById('level-up').hidden),
       level: { n: this.levelNum(), toggles: this.lv() },
       powerups: {
         ground: this.powerup ? { kind: this.powerup.kind, x: this.powerup.x, id: this.powerup.id, state: this.powerup.state, hidden: this.powerup.state === 'hidden', placed: !!this.powerup.placed } : null,
@@ -1968,6 +2013,15 @@ function buildSettingsPanel(getScene) {
       input.addEventListener('change', () => setSetting(t.key, input.checked));
       row.append(name, input); body.appendChild(row);
     }
+    for (const f of [{ key: 'levelUpCongrats', label: 'Level-up congratulations' }, { key: 'levelUpLesson', label: 'Level-up lesson' }]) {
+      const row = document.createElement('label');
+      row.className = 'settings-row';
+      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = f.label;
+      const input = document.createElement('input');
+      input.type = 'text'; input.id = `set-${f.key}`; input.value = s[f.key] || '';
+      input.addEventListener('change', () => setSetting(f.key, input.value));
+      row.append(name, input); body.appendChild(row);
+    }
   };
 
   const open = (on) => {
@@ -1975,6 +2029,10 @@ function buildSettingsPanel(getScene) {
     btn.setAttribute('aria-expanded', on ? 'true' : 'false');
     if (on) render();
   };
+  document.getElementById('level-up-continue').addEventListener('click', () => {
+    const sc = getScene();
+    if (sc) sc.continueLevel();
+  });
   btn.addEventListener('click', () => open(root.hidden));
   document.getElementById('settings-close').addEventListener('click', () => open(false));
   root.addEventListener('click', (e) => { if (e.target === root) open(false); });
@@ -2036,6 +2094,7 @@ if (debugEnabled()) {
     hop: (dir = 1) => sceneRef().requestSideHop(dir < 0 ? -1 : 1, { source: 'debug' }),
     wallHit: (side = 'left', n = 1) => sceneRef().forceWallHit(side, n),
     resetWalls: () => sceneRef().resetWallSave(),
+    continueLevel: () => sceneRef().continueLevel(),
     flashNow: (secs) => { const sc = sceneRef(); const ms = Math.max(200, (secs ?? getSettings().flashSecs ?? 1) * 1000); sc.flashAt = sc.time.now; sc.flashUntil = sc.time.now + ms; },
     setEnergy: (n) => { const sc = sceneRef(); sc.energy = Math.max(0, Math.min(100, Number(n))); sc.energyBand = sc.energyColor(); },
     sprintNow: () => { const sc = sceneRef(); const s = getSettings(); if (!s.sprintOn) return false; sc.sprinting = true; sc.sprintDir = sc.runDir || sc.lastFacing || 1; sc.runHoldDir = sc.sprintDir; sc.runHoldAt = sc.time.now - (s.sprintHold || 1) * 1000; return true; },
