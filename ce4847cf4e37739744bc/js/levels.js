@@ -4,7 +4,7 @@
 // which is also the level played. Each level stores four on/off switches in
 // balloon3.levels.v1. Missing = on, so play is unchanged until Don turns
 // something off. No progression or player level select yet.
-import { STORAGE_LEVELS } from './config.js?v=20261201v3n';
+import { STORAGE_LEVELS } from './config.js?v=20261201v3o';
 
 export const LEVEL_MIN = 1;
 export const LEVEL_MAX = 100;

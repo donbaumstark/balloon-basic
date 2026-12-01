@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3n';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3o';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -32,10 +32,10 @@ export const DEFAULTS = {
   showBest: true,
   showGems: true,
   showTimer: true,
-  helperOn: false,    // auto helper (admin)
   helperSpeed: 200,   // helper run speed px/s
   helperMiss: 15,     // % chance it misses a balloon on a fall
-  ...Object.fromEntries(BALLOON_KINDS.map((k) => [`helper_${k.id}`, k.id === 'purple'])),
+  // one helper switch per balloon color, all off by default (Dec 1 10:12 AM ET); new keys so old saved 'helper_purple: true' can't switch one on
+  ...Object.fromEntries(BALLOON_KINDS.map((k) => [`helperOn_${k.id}`, false])),
   showArrow: true,
   showHitHint: true,
   showGameOver: true,
@@ -69,8 +69,7 @@ export const SLIDERS = [
 
 export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
-  { key: 'helperOn', label: 'Auto helper', group: 'Auto helper (admin)' },
-  ...BALLOON_KINDS.map((k) => ({ key: `helper_${k.id}`, label: `Helper handles ${k.label} (${k.id})`, group: 'Auto helper (admin)' })),
+  ...BALLOON_KINDS.map((k) => ({ key: `helperOn_${k.id}`, label: `${k.id[0].toUpperCase()}${k.id.slice(1)} helper (${k.label})`, group: 'Auto helper (admin)' })),
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },

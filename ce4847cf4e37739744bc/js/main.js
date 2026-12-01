@@ -8,14 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
-} from './config.js?v=20261201v3n';
+} from './config.js?v=20261201v3o';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3n';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3n';
-import * as Sound from './sound.js?v=20261201v3n';
-import * as Rec from './recorder.js?v=20261201v3n'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3n';
+} from './settings.js?v=20261201v3o';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3o';
+import * as Sound from './sound.js?v=20261201v3o';
+import * as Rec from './recorder.js?v=20261201v3o'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3o';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -599,14 +599,15 @@ class GameScene extends Phaser.Scene {
   // Runs every live frame before touches are checked.
   preStep(time, s) { this.stepRamp(time, s); this.stepPowerups(time, s); this.stepHelper(time, s); }
 
-  helperHandles(b, s) { return !!s[`helper_${b.kind.id}`]; } // real type, even when colors are hidden
+  helperHandles(b, s) { return !!s[`helperOn_${b.kind.id}`]; } // real type, even when colors are hidden
+  helperAny(s) { return BALLOON_KINDS.some((k) => s[`helperOn_${k.id}`]); } // no color on = no helper at all
 
   // Auto helper: runs under the assigned balloon that lands soonest and taps
   // it up with the same touch rule. Each fall it may "miss" (skill slider):
   // then it doesn't touch that balloon until it is sent up again.
   stepHelper(time, s) {
     const hb = this.helper.body;
-    if (!s.helperOn) { hb.setVelocityX(0); this.helperTarget = null; return; }
+    if (!this.helperAny(s)) { hb.setVelocityX(0); this.helperTarget = null; return; }
     let best = null;
     for (const b of this.balloons) {
       if (!this.helperHandles(b, s)) continue;
@@ -1079,7 +1080,7 @@ class GameScene extends Phaser.Scene {
   }
 
   drawExtras(gg, s) {
-    if (s.helperOn) this.drawStick(gg, this.helper.body, { phase: this.helperPhase, swingAt: this.helperSwingAt, color: HELPER.color, line: 3 });
+    if (this.helperAny(s)) this.drawStick(gg, this.helper.body, { phase: this.helperPhase, swingAt: this.helperSwingAt, color: HELPER.color, line: 3 });
   }
   // Active power-ups with a countdown (fixed HUD, under the type chips), plus a short banner on pickup.
   drawHudExtras(u) {
@@ -1152,7 +1153,7 @@ class GameScene extends Phaser.Scene {
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
       presses: this.presses.size,
-      helper: { on: !!s.helperOn, x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helper_${k.id}`]).map((k) => k.id) },
+      helper: { on: this.helperAny(s), x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helperOn_${k.id}`]).map((k) => k.id) },
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
       hopping: this.hopping,
       level: { n: this.levelNum(), toggles: this.lv() },
