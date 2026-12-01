@@ -7,14 +7,14 @@
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
-  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, debugEnabled,
-} from './config.js?v=20261201v3g';
+  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, debugEnabled,
+} from './config.js?v=20261201v3h';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3g';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3g';
-import * as Sound from './sound.js?v=20261201v3g';
-import * as Rec from './recorder.js?v=20261201v3g'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3h';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3h';
+import * as Sound from './sound.js?v=20261201v3h';
+import * as Rec from './recorder.js?v=20261201v3h'; // 3.0 session recorder (read-only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -101,6 +101,14 @@ class GameScene extends Phaser.Scene {
     this.physics.add.existing(this.guy);
     this.guy.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
     if (this.obstacles) this.physics.add.collider(this.guy, this.obstacles);
+
+    // Auto helper (admin): smaller gold buddy; no collider with the guy.
+    this.helper = this.add.rectangle(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
+    this.physics.add.existing(this.helper);
+    this.helper.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
+    this.helperPhase = 0;
+    this.helperSwingAt = -1e9;
+    this.helperTarget = null;
 
     this.gemGfx = this.add.graphics().setDepth(4);
     this.balloonGfx = this.add.graphics().setDepth(5);
@@ -374,8 +382,41 @@ class GameScene extends Phaser.Scene {
     this.draw();
   }
 
-  // Hook for later features (helper, obstacles, power-ups); runs every live frame.
-  preStep() {}
+  // Runs every live frame before touches are checked.
+  preStep(time, s) { this.stepHelper(time, s); }
+
+  helperHandles(b, s) { return !!s[`helper_${b.kind.id}`]; } // real type, even when colors are hidden
+
+  // Auto helper: runs under the assigned balloon that lands soonest and taps
+  // it up with the same touch rule. Each fall it may "miss" (skill slider):
+  // then it doesn't touch that balloon until it is sent up again.
+  stepHelper(time, s) {
+    const hb = this.helper.body;
+    if (!s.helperOn) { hb.setVelocityX(0); this.helperTarget = null; return; }
+    let best = null;
+    for (const b of this.balloons) {
+      if (!this.helperHandles(b, s)) continue;
+      const t = this.timeToGround(b);
+      if (!best || t < best.t) best = { b, t };
+    }
+    this.helperTarget = best ? best.b.id : null;
+    let vx = 0;
+    if (best) {
+      const b = best.b;
+      if (b.helperRoll === undefined) {
+        b.helperRoll = Math.random() * 100 < s.helperMiss; // true = this fall is a miss
+        if (b.helperRoll) Rec.event(time, 'helperMiss', { balloonId: b.id, color: b.kind.id }); // recorder hook
+      }
+      const dx = b.body.center.x - hb.center.x;
+      if (Math.abs(dx) > 4) vx = Math.sign(dx) * Math.min(s.helperSpeed, Math.abs(dx) * 8);
+    }
+    hb.setVelocityX(vx);
+    this.helperPhase += (Math.abs(vx) / Math.max(1, s.helperSpeed)) * 0.3;
+    for (const b of this.balloons) {
+      if (!this.helperHandles(b, s) || b.helperRoll) continue;
+      if (this.checkHit(time, s, b, hb, 'helper')) this.helperSwingAt = time;
+    }
+  }
 
   fallCap(b) { return b.phys.vmax; }
 
@@ -406,6 +447,7 @@ class GameScene extends Phaser.Scene {
     }
     if (!best) return false;
     bb.setVelocity(0, -b.phys.launch);
+    b.helperRoll = undefined; // new fall, new helper roll
     if (who === 'guy') {
       this.lastHitAt = time;
       this.swingAt = time;
@@ -589,6 +631,7 @@ class GameScene extends Phaser.Scene {
     this.steer.id = null;
     this.droppedBalloon = null;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
+    this.helper.body.reset(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2);
     this.makeBalloons();
     this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
     this.resetRound();
@@ -710,8 +753,10 @@ class GameScene extends Phaser.Scene {
     this.drawArrows(u, s);
   }
 
-  // Hooks for later features.
-  drawExtras() {}
+  drawExtras(gg, s) {
+    if (s.helperOn) this.drawStick(gg, this.helper.body, { phase: this.helperPhase, swingAt: this.helperSwingAt, color: HELPER.color, line: 3 });
+  }
+  // Hook for later features.
   drawHudExtras() {}
 
   // One arrow per off-screen balloon at its height; if two crowd on the same
@@ -766,6 +811,7 @@ class GameScene extends Phaser.Scene {
       camera: { scrollX: cam.scrollX, width: cam.width },
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
+      helper: { on: !!s.helperOn, x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helper_${k.id}`]).map((k) => k.id) },
       gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y, bonus: !!g.bonus })),
       gemsGot: this.gemsGot,
       bestGems: this.bestGems,
@@ -806,7 +852,6 @@ function buildSettingsPanel(getScene) {
       const h = document.createElement('div');
       h.className = 'settings-group'; h.textContent = name; body.appendChild(h);
     };
-    group('Balloons (admin)');
     const crow = document.createElement('label');
     crow.className = 'settings-row';
     crow.innerHTML = '<span class="settings-name">Balloon color / type</span>';
@@ -818,12 +863,11 @@ function buildSettingsPanel(getScene) {
       sel.appendChild(o);
     }
     sel.addEventListener('change', () => setSetting('balloonKind', sel.value));
-    crow.appendChild(sel); body.appendChild(crow);
+    crow.appendChild(sel);
 
     for (const sl of SLIDERS) {
-      if (sl.key === 'fallScale') group('Speed dynamic per color (admin)');
-      if (sl.key === 'balloonRadius') group('Balloon and guy');
-      if (sl.key === 'gemCount') group('Gems (admin)');
+      if (sl.group) group(sl.group);
+      if (sl.key === 'balloonCount') body.appendChild(crow);
       const row = document.createElement('label');
       row.className = 'settings-row';
       const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = sl.label;

@@ -32,6 +32,9 @@ export const BALLOON_KINDS = [
 ];
 export const NEUTRAL_BALLOON = '#b8b4aa'; // "Show balloon colors" off: every balloon looks the same
 export const MAX_BALLOONS = 5;
+// Auto helper (3.0, admin only): a smaller gold buddy that keeps only its
+// assigned balloon colors up, using the same touch rule. Never collects anything.
+export const HELPER = { width: 20, height: 56, color: 0xc9a227 };
 // Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),
 // colors from the open-palm stone design.
 export const GEM = { radius: 11, lift: 16, keepAwayFromGuy: 150, near: 260, far: 520 };

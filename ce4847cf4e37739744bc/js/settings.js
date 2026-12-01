@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3g';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3h';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -21,6 +21,10 @@ export const DEFAULTS = {
   showBest: true,
   showGems: true,
   showTimer: true,
+  helperOn: false,    // auto helper (admin)
+  helperSpeed: 200,   // helper run speed px/s
+  helperMiss: 15,     // % chance it misses a balloon on a fall
+  ...Object.fromEntries(BALLOON_KINDS.map((k) => [`helper_${k.id}`, k.id === 'purple'])),
   showArrow: true,
   showHitHint: true,
   showGameOver: true,
@@ -28,20 +32,24 @@ export const DEFAULTS = {
 };
 
 export const SLIDERS = [
-  { key: 'balloonCount', label: 'Balloons in play', min: 1, max: MAX_BALLOONS, step: 1 },
-  { key: 'fallScale', label: 'All colors: fall time (%)', min: 10, max: 300, step: 5 },
+  { key: 'balloonCount', label: 'Balloons in play', min: 1, max: MAX_BALLOONS, step: 1, group: 'Balloons (admin)' },
+  { key: 'fallScale', label: 'All colors: fall time (%)', min: 10, max: 300, step: 5, group: 'Speed dynamic per color (admin)' },
   { key: 'riseScale', label: 'All colors: max height (%)', min: 10, max: 200, step: 5 },
   ...BALLOON_KINDS.flatMap((k) => [
     { key: `fall_${k.id}`, label: `${k.label} (${k.id}): fall time (s)`, min: 3, max: 120, step: 1, kind: k.id },
     { key: `rise_${k.id}`, label: `${k.label} (${k.id}): max height (px)`, min: 40, max: 640, step: 10, kind: k.id },
   ]),
-  { key: 'balloonRadius', label: 'Balloon size (hitbox radius)', min: 20, max: 60, step: 1 },
+  { key: 'balloonRadius', label: 'Balloon size (hitbox radius)', min: 20, max: 60, step: 1, group: 'Balloon and guy' },
   { key: 'runSpeed', label: 'Guy run speed', min: 100, max: 600, step: 10 },
-  { key: 'gemCount', label: 'Gems on the ground', min: 1, max: 20, step: 1 },
+  { key: 'gemCount', label: 'Gems on the ground', min: 1, max: 20, step: 1, group: 'Gems (admin)' },
   { key: 'gemSpacing', label: 'Min gap between gems (px)', min: 40, max: 400, step: 10 },
+  { key: 'helperSpeed', label: 'Helper run speed (px/s)', min: 40, max: 500, step: 10, group: 'Auto helper (admin)' },
+  { key: 'helperMiss', label: 'Helper misses (% of falls)', min: 0, max: 90, step: 5 },
 ];
 
 export const TOGGLES = [
+  { key: 'helperOn', label: 'Auto helper', group: 'Auto helper (admin)' },
+  ...BALLOON_KINDS.map((k) => ({ key: `helper_${k.id}`, label: `Helper handles ${k.label} (${k.id})`, group: 'Auto helper (admin)' })),
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },
