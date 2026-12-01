@@ -1,22 +1,26 @@
-// Balloon 3.0 scroller: one guy, one balloon, a world about four screens wide.
-// One finger: the guy runs toward wherever the finger is. Any touch between
-// the balloon and the guy launches it straight up (no jump, no hit button).
-// The balloon floats down slowly (capped fall speed); touching the ground ends the game.
+// Balloon 3.0 scroller: one guy, 1-5 balloons, a world about four screens wide.
+// One finger: the guy runs toward wherever the finger is. Any touch between a
+// balloon and the guy launches it straight up (no jump, no hit button).
+// Each balloon color is a type with its own fall time and max height.
+// Balloons float down slowly (capped fall speed); any balloon touching the
+// ground ends the game.
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
-  OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS, debugEnabled,
-} from './config.js?v=20261201v3f';
+  OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
+  BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, debugEnabled,
+} from './config.js?v=20261201v3g';
 import {
-  DEFAULTS, SLIDERS, TOGGLES, COLOR_CHOICES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3f';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3f';
-import * as Sound from './sound.js?v=20261201v3f';
-import * as Rec from './recorder.js?v=20261201v3f'; // 3.0 session recorder (read-only)
+  DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
+} from './settings.js?v=20261201v3g';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3g';
+import * as Sound from './sound.js?v=20261201v3g';
+import * as Rec from './recorder.js?v=20261201v3g'; // 3.0 session recorder (read-only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
 const SWING_MS = 260;      // cosmetic arm swing after a touch
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
+const KIND_BY_ID = Object.fromEntries(BALLOON_KINDS.map((k) => [k.id, k]));
 
 function loadBest(key = STORAGE_BEST) {
   try { return Math.max(0, parseInt(localStorage.getItem(key) || '0', 10) || 0); } catch (e) { return 0; }
@@ -50,23 +54,19 @@ function drawGem(g, x, y, r, color) {
 const hex = (c) => parseInt(String(c).replace('#', ''), 16);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// Speed dynamic. From the admin "fall time" (ceiling to ground, seconds) and
-// "rise height" (px climbed after a touch), work out a gentle gravity g, a
-// capped fall speed vmax (terminal velocity) and the launch speed.
+// Speed dynamic for one color. From its fall time (ceiling to ground, s) and
+// max height (px climbed after a touch), work out a gentle gravity g, a capped
+// fall speed vmax (terminal velocity) and the launch speed.
 // Distance d = vmax*T - vmax^2/(2g)  ->  vmax = gT - sqrt(g^2 T^2 - 2 g d).
-function physicsFor(s) {
+function physicsFor(s, kind) {
   const r = s.balloonRadius;
   const d = Math.max(1, FLOOR_Y - 2 * r);           // ceiling to ground for the balloon's bottom
-  const T = Math.max(1, s.fallTime);
+  const T = Math.max(1, (s[`fall_${kind.id}`] ?? kind.fallTime) * s.fallScale / 100);
+  const H = Math.max(1, (s[`rise_${kind.id}`] ?? kind.rise) * s.riseScale / 100);
   const g = Math.max(FLOAT_GRAVITY, (2.5 * d) / (T * T));
   const vmax = g * T - Math.sqrt(Math.max(0, g * g * T * T - 2 * g * d));
-  const launch = Math.sqrt(2 * g * Math.max(1, s.riseHeight));
-  return { g, vmax, launch, d, T };
-}
-
-function balloonSpec() {
-  const s = getSettings();
-  return { ...BALLOON_TYPES[0], color: s.balloonColor, radius: s.balloonRadius, ...physicsFor(s) };
+  const launch = Math.sqrt(2 * g * H);
+  return { g, vmax, launch, d, T, H };
 }
 
 class GameScene extends Phaser.Scene {
@@ -82,6 +82,10 @@ class GameScene extends Phaser.Scene {
     this.bestGems = loadBest(STORAGE_BEST_GEMS);
     this.gems = [];
     this.gemSeq = 0;
+    this.balloons = [];
+    this.balloonSeq = 0;
+    this.lastKind = null;
+    this.forceKinds = null;   // debug: kinds for the next round
     this.over = false;
     this.overAt = 0;
     this.lastHitAt = -1e9;
@@ -102,7 +106,6 @@ class GameScene extends Phaser.Scene {
     this.balloonGfx = this.add.graphics().setDepth(5);
     this.guyGfx = this.add.graphics().setDepth(6);
     this.uiGfx = this.add.graphics().setDepth(18).setScrollFactor(0);
-    this.makeBalloon(BALLOON_START.x, BALLOON_START.y, 0, 0);
 
     // Camera follows the guy sideways only; the world is exactly one screen tall.
     const cam = this.cameras.main;
@@ -111,6 +114,7 @@ class GameScene extends Phaser.Scene {
     cam.centerOn(this.guy.x, HEIGHT / 2);
 
     const font = { fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontStyle: 'bold', resolution: TEXT_RES };
+    this.font = font;
     this.hitsText = this.add.text(16, 12, '', { ...font, fontSize: '28px', color: '#eceae4' }).setDepth(20).setScrollFactor(0);
     this.bestText = this.add.text(WIDTH - 16, 18, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
     // Gem counter (fixed HUD): icon drawn in uiGfx, count next to it; best gems under the high score.
@@ -118,38 +122,56 @@ class GameScene extends Phaser.Scene {
     this.bestGemsText = this.add.text(WIDTH - 16, 42, '', { ...font, fontSize: '15px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
     this.hintText = this.add.text(HINT.x, HINT.y, 'HOLD A FINGER TO RUN THERE', { ...font, fontSize: '16px', color: '#9a9890' })
       .setOrigin(0.5).setDepth(9).setScrollFactor(0);
-    // Time-to-ground timer (display only): follows the balloon, dark outline for contrast.
-    this.timerText = this.add.text(0, 0, '', { ...font, fontSize: '18px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 })
-      .setOrigin(0.5, 1).setDepth(19).setVisible(false);
+    // Balloon type chips (top center of the HUD): one dot + label per balloon.
+    this.chipTexts = [];
+    for (let i = 0; i < MAX_BALLOONS; i += 1) {
+      this.chipTexts.push(this.add.text(0, 40, '', { ...font, fontSize: '10px', color: '#eceae4' }).setOrigin(0.5, 0).setDepth(20).setScrollFactor(0).setVisible(false));
+    }
+    // Time-to-ground timers (one per balloon, world space) and off-screen arrow labels (fixed).
+    this.timerTexts = [];
+    this.arrowTexts = [];
+    for (let i = 0; i < MAX_BALLOONS; i += 1) {
+      this.timerTexts.push(this.add.text(0, 0, '', { ...font, fontSize: '18px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 })
+        .setOrigin(0.5, 1).setDepth(19).setVisible(false));
+      this.arrowTexts.push(this.add.text(0, 0, '', { ...font, fontSize: '15px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 })
+        .setOrigin(0.5).setDepth(19).setScrollFactor(0).setVisible(false));
+    }
+    this.timerText = this.timerTexts[0]; // first balloon's timer (tests / old hooks)
     this.timerValue = null;
-    // Off-screen balloon arrow label (time to ground), fixed on screen.
-    this.arrowText = this.add.text(0, 0, '', { ...font, fontSize: '15px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 })
-      .setOrigin(0.5).setDepth(19).setScrollFactor(0).setVisible(false);
     this.arrowSide = 0;
+    this.arrowsShown = [];
 
     this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false).setScrollFactor(0);
-    const bg = this.add.rectangle(0, 0, 300, 260, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
-    this.overTitle = this.add.text(0, -92, 'Game over', { ...font, fontSize: '32px', color: '#eceae4' }).setOrigin(0.5);
-    this.overGems = this.add.text(0, -44, '', { ...font, fontSize: '24px', color: '#eceae4' }).setOrigin(0.5);
-    this.overHits = this.add.text(0, -10, '', { ...font, fontSize: '18px', color: '#eceae4' }).setOrigin(0.5);
-    this.overBest = this.add.text(0, 22, '', { ...font, fontSize: '16px', color: '#c9a227' }).setOrigin(0.5);
-    this.overTap = this.add.text(0, 86, 'Tap to play again', { ...font, fontSize: '20px', color: '#c9a227' }).setOrigin(0.5);
-    this.overPanel.add([bg, this.overTitle, this.overGems, this.overHits, this.overBest, this.overTap]);
+    const bg = this.add.rectangle(0, 0, 300, 290, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
+    this.overTitle = this.add.text(0, -110, 'Game over', { ...font, fontSize: '32px', color: '#eceae4' }).setOrigin(0.5);
+    this.overGems = this.add.text(0, -62, '', { ...font, fontSize: '24px', color: '#eceae4' }).setOrigin(0.5);
+    this.overHits = this.add.text(0, -28, '', { ...font, fontSize: '18px', color: '#eceae4' }).setOrigin(0.5);
+    this.overBest = this.add.text(0, 2, '', { ...font, fontSize: '16px', color: '#c9a227' }).setOrigin(0.5);
+    this.overTypes = this.add.text(0, 40, '', { ...font, fontSize: '14px', color: '#9a9890', align: 'center', wordWrap: { width: 270 } }).setOrigin(0.5);
+    this.overTap = this.add.text(0, 104, 'Tap to play again', { ...font, fontSize: '20px', color: '#c9a227' }).setOrigin(0.5);
+    this.overPanel.add([bg, this.overTitle, this.overGems, this.overHits, this.overBest, this.overTypes, this.overTap]);
 
+    this.makeBalloons();
     this.resetGems();
     this.bindInput();
     this.applyUi();
     this.recDir = 0; // recorder hook
-    Rec.startSession(this.time.now, getSettings(), 'load'); // recorder hook
+    this.startRec('load');
     this.unsub = onSettingsChange((s, key) => this.onSettings(key));
     this.events.once('shutdown', () => this.unsub && this.unsub());
+  }
+
+  startRec(reason) {
+    Rec.startSession(this.time.now, getSettings(), reason); // recorder hook
+    const list = this.balloons.map((b) => ({ id: b.id, color: b.kind.id, type: b.kind.label, fallTime: Math.round(b.phys.T * 10) / 10, maxHeight: Math.round(b.phys.H), vmax: Math.round(b.phys.vmax * 10) / 10 }));
+    Rec.setMeta({ balloons: list, showColors: getSettings().showColors });
+    Rec.event(this.time.now, 'balloons', { balloons: list, showColors: getSettings().showColors });
   }
 
   // ---- World: floor, walls at both map ends, faint markers so scrolling reads ----
   drawWorld() {
     const g = this.add.graphics().setDepth(1);
     g.fillStyle(0x161a17, 1).fillRect(0, FLOOR_Y, WORLD_W, HEIGHT - FLOOR_Y);
-    // Background panels, one shade change per screen.
     for (let i = 0; i < WORLD_W / WIDTH; i += 1) {
       g.fillStyle(i % 2 ? 0x121512 : 0x101311, 1).fillRect(i * WIDTH, 0, WIDTH, FLOOR_Y);
     }
@@ -164,7 +186,7 @@ class GameScene extends Phaser.Scene {
     g.fillStyle(0xc9a227, 1).fillRect(WALL - 2, 0, 2, FLOOR_Y).fillRect(WORLD_W - WALL, 0, 2, FLOOR_Y);
   }
 
-  // Obstacle hook: static bodies from config, colliding with balloon + guy.
+  // Obstacle hook: static bodies from config (empty in 3.0).
   createObstacles(list) {
     if (!list || !list.length) return null;
     const group = this.physics.add.staticGroup();
@@ -178,23 +200,89 @@ class GameScene extends Phaser.Scene {
     return group;
   }
 
-  // ---- Balloon ----
-  makeBalloon(x, y, vx, vy) {
-    if (this.balloonCollider) { this.balloonCollider.destroy(); this.balloonCollider = null; }
-    if (this.balloon) this.balloon.destroy();
-    const spec = balloonSpec();
-    const r = spec.radius;
-    const b = this.add.circle(x, y, r, 0x000000, 0);
-    this.physics.add.existing(b);
-    b.body.setCircle(r, 0, 0);
-    // Ceiling / walls / floor do not bounce (bounce 0). No wind: no sideways motion.
-    b.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(spec.g).setDragX(30);
-    b.body.setVelocity(vx, vy);
-    this.balloon = b;
-    this.balloonR = r;
-    this.phys = spec;
-    if (this.obstacles) this.balloonCollider = this.physics.add.collider(b, this.obstacles);
+  // ---- Balloons ----
+  // Kinds for a new round: admin 'balloonKind' fixes one color; otherwise
+  // random, all different while there are enough colors, and a single
+  // balloon never repeats last round's color.
+  pickKinds(n, s) {
+    if (this.forceKinds) { const f = this.forceKinds; this.forceKinds = null; return Array.from({ length: n }, (_, i) => KIND_BY_ID[f[i % f.length]] || BALLOON_KINDS[0]); }
+    if (s.balloonKind !== 'random' && KIND_BY_ID[s.balloonKind]) return Array.from({ length: n }, () => KIND_BY_ID[s.balloonKind]);
+    let pool = [...BALLOON_KINDS];
+    if (n === 1 && this.lastKind && pool.length > 1) pool = pool.filter((k) => k.id !== this.lastKind);
+    const out = [];
+    for (let i = 0; i < n; i += 1) {
+      if (!pool.length) pool = [...BALLOON_KINDS];
+      out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    return out;
   }
+
+  makeOneBalloon(kind, x, y, vx = 0, vy = 0, id = null) {
+    const s = getSettings();
+    const r = s.balloonRadius;
+    const phys = physicsFor(s, kind);
+    const obj = this.add.circle(x, y, r, 0x000000, 0);
+    this.physics.add.existing(obj);
+    obj.body.setCircle(r, 0, 0);
+    // Ceiling / walls / floor do not bounce (bounce 0). No wind: no sideways motion.
+    obj.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(phys.g).setDragX(30);
+    obj.body.setVelocity(vx, vy);
+    if (id === null) { this.balloonSeq += 1; id = this.balloonSeq; }
+    const b = { id, kind, obj, body: obj.body, r, phys };
+    if (this.obstacles) b.collider = this.physics.add.collider(obj, this.obstacles);
+    return b;
+  }
+
+  destroyBalloons() {
+    for (const b of this.balloons) { if (b.collider) b.collider.destroy(); b.obj.destroy(); }
+    this.balloons = [];
+  }
+
+  // Start of a round: n balloons spread around the middle, staggered heights.
+  makeBalloons() {
+    const s = getSettings();
+    const n = clamp(Math.round(s.balloonCount), 1, MAX_BALLOONS);
+    const kinds = this.pickKinds(n, s);
+    this.destroyBalloons();
+    const gap = n > 1 ? Math.min(300, (WORLD_W - 2 * WALL - 200) / (n - 1)) : 0;
+    for (let i = 0; i < n; i += 1) {
+      const x = BALLOON_START.x + (i - (n - 1) / 2) * gap;
+      const y = BALLOON_START.y + (i % 2) * 60;
+      this.balloons.push(this.makeOneBalloon(kinds[i], x, y));
+    }
+    this.lastKind = kinds[0].id;
+    this.syncAlias();
+  }
+
+  // Keep the round's balloons when an admin slider changes, rebuilding bodies
+  // (radius) or physics (fall/height) in place; count changes add/remove.
+  refreshBalloons(rebuild) {
+    const s = getSettings();
+    const n = clamp(Math.round(s.balloonCount), 1, MAX_BALLOONS);
+    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y }));
+    if (rebuild || keep.length !== this.balloons.length) {
+      this.destroyBalloons();
+      for (const k of keep) this.balloons.push(this.makeOneBalloon(k.kind, k.x, Math.min(k.y, FLOOR_Y - s.balloonRadius - 2), k.vx, k.vy, k.id));
+    } else {
+      for (const b of this.balloons) { b.phys = physicsFor(s, b.kind); b.body.setGravityY(b.phys.g); }
+    }
+    while (this.balloons.length < n) {
+      const used = new Set(this.balloons.map((b) => b.kind.id));
+      const kind = BALLOON_KINDS.find((k) => !used.has(k.id)) || BALLOON_KINDS[this.balloons.length % BALLOON_KINDS.length];
+      const fixed = s.balloonKind !== 'random' && KIND_BY_ID[s.balloonKind];
+      const x = clamp(this.guy.body.center.x + (this.balloons.length % 2 ? 200 : -200), WALL + 60, WORLD_W - WALL - 60);
+      this.balloons.push(this.makeOneBalloon(fixed || kind, x, BALLOON_START.y));
+      Rec.event(this.time.now, 'balloonAdded', { id: this.balloonSeq, color: (fixed || kind).id }); // recorder hook
+    }
+    this.syncAlias();
+  }
+
+  syncAlias() {
+    const b = this.balloons[0];
+    this.balloon = b.obj; this.balloonR = b.r; this.phys = b.phys;
+  }
+
+  shownColor(b) { return getSettings().showColors ? b.kind.color : NEUTRAL_BALLOON; }
 
   // ---- Input: one finger steers; nothing else ----
   bindInput() {
@@ -242,86 +330,101 @@ class GameScene extends Phaser.Scene {
     return b.blocked.down || b.touching.down;
   }
 
-  // Steering target in world x, or null when no finger is down.
   steerTargetX() {
     if (this.steer.id === null) return null;
     return this.steer.sx + this.cameras.main.scrollX;
   }
+
+  // Guy's run speed right now (power-ups / obstacles hook in here).
+  guySpeed(s) { return s.runSpeed; }
 
   // ---- Loop ----
   update(time) {
     this.debugFrames = (this.debugFrames || 0) + 1;
     if (!this.over) {
       const s = getSettings();
-      const bb = this.balloon.body;
-      // Terminal velocity: fall speed is capped; rising is not.
-      if (bb.velocity.y > this.phys.vmax) bb.velocity.y = this.phys.vmax;
+      // Terminal velocity per balloon: fall speed is capped; rising is not.
+      for (const b of this.balloons) if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
 
+      const speed = this.guySpeed(s);
       let vx = 0;
       let source = 'touch';
       const tx = this.steerTargetX();
       if (tx !== null) {
         const dx = tx - this.guy.body.center.x;
-        if (Math.abs(dx) > STEER_DEAD) vx = Math.sign(dx) * Math.min(s.runSpeed, Math.abs(dx) * 8);
+        if (Math.abs(dx) > STEER_DEAD) vx = Math.sign(dx) * Math.min(speed, Math.abs(dx) * 8);
       }
       if (this.keys) {
         const k = this.keys;
         const kAxis = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
-        if (kAxis !== 0) { vx = kAxis * s.runSpeed; source = 'keyboard'; }
+        if (kAxis !== 0) { vx = kAxis * speed; source = 'keyboard'; }
       }
       this.guy.body.setVelocityX(vx);
       const dir = Math.sign(vx); // recorder hook: run direction changes
       if (dir !== this.recDir) { this.recDir = dir; Rec.input(time, 'direction', { source, dir }); }
       this.runPhase += (Math.abs(vx) / Math.max(1, s.runSpeed)) * 0.25;
-      this.checkHit(time, s);
+      this.preStep(time, s);
+      for (const b of this.balloons) this.checkHit(time, s, b, this.guy.body, 'guy');
       this.checkGems(time, s);
-      Rec.frame(time, this.game.loop.frame, bb, this.guy.body, this.cameras.main.scrollX); // recorder hook
+      const b0 = this.balloons[0];
+      const others = this.balloons.slice(1).map((b) => [b.id, Math.round(b.body.center.x), Math.round(b.body.center.y), Math.round(b.body.velocity.y)]);
+      Rec.frame(time, this.game.loop.frame, b0.body, this.guy.body, this.cameras.main.scrollX, others); // recorder hook
       this.checkFloor();
     }
     this.draw();
   }
 
-  contactZones() {
-    const top = this.guy.body.y;
-    const x = this.guy.body.center.x;
+  // Hook for later features (helper, obstacles, power-ups); runs every live frame.
+  preStep() {}
+
+  fallCap(b) { return b.phys.vmax; }
+
+  contactZones(body, scale = 1) {
+    const top = body.y;
+    const x = body.center.x;
+    const h = body.height / GUY.height; // helper is smaller
     return [
-      { x, y: top + GUY.headRadius, r: GUY.headRadius, zone: 'head' },
-      { x: x - 15, y: top - 14, r: GUY.handRadius, zone: 'leftHand' },
-      { x: x + 15, y: top - 14, r: GUY.handRadius, zone: 'rightHand' },
+      { x, y: top + GUY.headRadius * h, r: GUY.headRadius * h * scale, zone: 'head' },
+      { x: x - 15 * h * scale, y: top - 14 * h, r: GUY.handRadius * h * scale, zone: 'leftHand' },
+      { x: x + 15 * h * scale, y: top - 14 * h, r: GUY.handRadius * h * scale, zone: 'rightHand' },
     ];
   }
+
+  handScale() { return 1; }
 
   // Any touch launches the balloon straight up, standing or running. No
   // cooldown: it bounces every time it comes back down. It only triggers while
   // the balloon is not already rising, so one touch is counted once.
-  checkHit(time, s) {
-    const bb = this.balloon.body;
-    if (bb.velocity.y < 0) return;
-    const bx = bb.center.x, by = bb.center.y, r = this.balloonR;
+  checkHit(time, s, b, body, who) {
+    const bb = b.body;
+    if (bb.velocity.y < 0) return false;
+    const bx = bb.center.x, by = bb.center.y, r = b.r;
     let best = null;
-    for (const z of this.contactZones()) {
+    for (const z of this.contactZones(body, who === 'guy' ? this.handScale() : 1)) {
       const d = Math.hypot(bx - z.x, by - z.y);
       if (d < r + z.r && (!best || d < best.d)) best = { ...z, d };
     }
-    if (!best) return;
-    bb.setVelocity(0, -this.phys.launch);
-    this.lastHitAt = time;
-    this.swingAt = time;
-    this.hits += 1;
-    if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
+    if (!best) return false;
+    bb.setVelocity(0, -b.phys.launch);
+    if (who === 'guy') {
+      this.lastHitAt = time;
+      this.swingAt = time;
+      this.hits += 1;
+      if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
+      Rec.setHits(this.hits); // recorder hook
+    }
     if (s.sound) playPop();
-    Rec.setHits(this.hits); // recorder hook
-    Rec.event(time, 'hit', { hits: this.hits, zone: best.zone, balloonX: Math.round(bx), balloonY: Math.round(by), newVx: 0, newVy: Math.round(bb.velocity.y), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
+    Rec.event(time, who === 'guy' ? 'hit' : 'helperTap', { hits: this.hits, balloonId: b.id, color: b.kind.id, balloonType: b.kind.label, zone: best.zone, balloonX: Math.round(bx), balloonY: Math.round(by), newVx: 0, newVy: Math.round(bb.velocity.y), guyVx: Math.round(body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
     this.applyUi();
+    return true;
   }
 
   // ---- Gems on the ground ----
-  // Is x a free spot: inside the walls, at least gemSpacing from other gems,
-  // and (if given) at least `away` px from the guy.
   gemSpotOk(x, s, away) {
     const lo = WALL + GEM.radius + 6, hi = WORLD_W - WALL - GEM.radius - 6;
     if (x < lo || x > hi) return false;
     if (away && Math.abs(x - this.guy.body.center.x) < away) return false;
+    if (this.blockedSpot && this.blockedSpot(x)) return false;
     return this.gems.every((g) => Math.abs(g.x - x) >= s.gemSpacing);
   }
 
@@ -337,26 +440,26 @@ class GameScene extends Phaser.Scene {
       }
       if (this.gemSpotOk(x, s, GEM.keepAwayFromGuy)) return x;
     }
-    // Crowded (high count / big gap): relax the gap, keep it off the guy.
-    for (let tries = 0; tries < 60; tries += 1) {
+    // Crowded (high count / big gap): relax the gap, keep it off the guy and obstacles.
+    for (let tries = 0; tries < 80; tries += 1) {
       const x = lo + Math.random() * (hi - lo);
-      if (Math.abs(x - this.guy.body.center.x) >= GEM.keepAwayFromGuy) return x;
+      if (Math.abs(x - this.guy.body.center.x) >= GEM.keepAwayFromGuy && !(this.blockedSpot && this.blockedSpot(x))) return x;
     }
     return lo + Math.random() * (hi - lo);
   }
 
-  addGem(time, s, range) {
+  addGem(time, s, range, bonus = false) {
     const x = this.pickGemX(s, range);
     this.gemSeq += 1;
-    this.gems.push({ id: this.gemSeq, x, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[this.gemSeq % GEM_COLORS.length], bornAt: time });
+    this.gems.push({ id: this.gemSeq, x, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[this.gemSeq % GEM_COLORS.length], bornAt: time, bonus });
   }
 
-  // Start of a round: one gem near the balloon, one far, the rest anywhere.
+  // Start of a round: one gem near the first balloon, one far, the rest anywhere.
   resetGems() {
     const s = getSettings();
     const now = this.time.now;
     this.gems = [];
-    const bx = this.balloon ? this.balloon.body.center.x : BALLOON_START.x;
+    const bx = this.balloons.length ? this.balloons[0].body.center.x : BALLOON_START.x;
     for (let i = 0; i < s.gemCount; i += 1) {
       if (i === 0) this.addGem(now, s, { center: bx, min: GEM.keepAwayFromGuy, max: GEM.near });
       else if (i === 1) this.addGem(now, s, { center: bx, min: GEM.far, max: WORLD_W });
@@ -364,10 +467,11 @@ class GameScene extends Phaser.Scene {
     }
   }
 
-  // Keep the ground at gemCount gems (admin slider changes take effect live).
+  // Keep the ground at gemCount regular gems (bonus gems are extra).
   syncGemCount(time, s) {
-    while (this.gems.length < s.gemCount) this.addGem(time, s);
-    while (this.gems.length > s.gemCount) this.gems.pop();
+    const regular = () => this.gems.filter((g) => !g.bonus).length;
+    while (regular() < s.gemCount) this.addGem(time, s);
+    while (regular() > s.gemCount) { const i = this.gems.findIndex((g) => !g.bonus); this.gems.splice(i, 1); }
   }
 
   // Pick up by running over it: the guy's box overlaps the gem sideways.
@@ -383,22 +487,22 @@ class GameScene extends Phaser.Scene {
       this.sparkle = { x: gem.x, y: gem.y, color: gem.color, at: time };
       if (s.sound) playChime();
       Rec.setGems(this.gemsGot); // recorder hook
-      Rec.event(time, 'gem', { gems: this.gemsGot, gemId: gem.id, gemX: Math.round(gem.x), guyX: Math.round(gx), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), timeToGround: Math.round(this.timeToGround() * 10) / 10 }); // recorder hook
-      this.addGem(time, s); // a new one appears elsewhere, so there's always something to run for
+      Rec.event(time, 'gem', { gems: this.gemsGot, gemId: gem.id, bonus: !!gem.bonus, gemX: Math.round(gem.x), guyX: Math.round(gx), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round(this.balloons[0].body.center.x), balloonY: Math.round(this.balloons[0].body.center.y), timeToGround: Math.round(this.soonest().t * 10) / 10 }); // recorder hook
+      if (!gem.bonus) this.addGem(time, s); // a new one appears elsewhere, so there's always something to run for
       this.applyUi();
     }
     this.syncGemCount(time, s);
   }
 
-  // Seconds until the balloon's bottom reaches the floor line used by
-  // checkFloor (FLOOR_Y - 0.5), from its current y / vy, gravity and the
-  // capped fall speed (rising is not capped), assuming no touch. Accounts for
-  // the ceiling stop (bounce 0). Display only; never changes physics.
-  timeToGround() {
-    const bb = this.balloon.body;
+  // Seconds until a balloon's bottom reaches the floor line used by
+  // checkFloor (FLOOR_Y - 0.5), from its y / vy, gravity and capped fall
+  // speed (rising is not capped), assuming no touch. Accounts for the
+  // ceiling stop (bounce 0). Display only; never changes physics.
+  timeToGround(b = this.balloons[0]) {
+    const bb = b.body;
     const floor = FLOOR_Y - 0.5;
     const g = bb.allowGravity ? bb.gravity.y + this.physics.world.gravity.y : 0;
-    const vmax = this.phys.vmax;
+    const vmax = this.fallCap(b);
     let vy = Math.min(bb.velocity.y, vmax);
     let bottom = bb.bottom;
     let t = 0;
@@ -418,43 +522,61 @@ class GameScene extends Phaser.Scene {
     return t + tf;
   }
 
-  drawTimer(s) {
-    const tt = this.timerText;
-    if (this.over || !s.showTimer) { tt.setVisible(false); this.timerValue = this.over ? null : this.timeToGround(); return; } // hidden on the game-over freeze
-    const v = this.timeToGround();
-    this.timerValue = v;
-    tt.setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '--');
-    tt.setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4'));
-    const bb = this.balloon.body;
-    const r = this.balloonR;
-    const halfW = tt.width / 2;
-    const x = clamp(bb.center.x, halfW + 6, WORLD_W - halfW - 6);
-    let y = bb.center.y - r - 6; // bottom of the text, just above the balloon
-    if (y - tt.height < 6) {
-      // No room above (balloon near the ceiling): put it under the string.
-      tt.setOrigin(0.5, 0);
-      y = clamp(bb.center.y + r + 34, 6, FLOOR_Y - tt.height - 4);
-    } else {
-      tt.setOrigin(0.5, 1);
+  soonest() {
+    let best = { b: this.balloons[0], t: Infinity };
+    for (const b of this.balloons) { const t = this.timeToGround(b); if (t < best.t) best = { b, t }; }
+    return best;
+  }
+
+  // Per-balloon timers above each balloon. If two crowd (labels overlap),
+  // only the sooner one shows.
+  drawTimers(s) {
+    const times = this.balloons.map((b, i) => ({ b, i, t: this.timeToGround(b) }));
+    this.timerValue = times.length ? times[0].t : null;
+    this.timerTimes = times.map((x) => x.t);
+    for (const tt of this.timerTexts) tt.setVisible(false);
+    if (this.over || !s.showTimer) return;
+    const placed = [];
+    for (const it of [...times].sort((a, b) => a.t - b.t)) {
+      const tt = this.timerTexts[it.i];
+      const v = it.t;
+      tt.setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '--');
+      tt.setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4'));
+      const bb = it.b.body;
+      const r = it.b.r;
+      const halfW = tt.width / 2;
+      const x = clamp(bb.center.x, halfW + 6, WORLD_W - halfW - 6);
+      let y = bb.center.y - r - 6;
+      if (y - tt.height < 6) { tt.setOrigin(0.5, 0); y = clamp(bb.center.y + r + 34, 6, FLOOR_Y - tt.height - 4); } else { tt.setOrigin(0.5, 1); }
+      tt.setPosition(x, y);
+      const box = tt.getBounds();
+      if (placed.some((p) => Phaser.Geom.Intersects.RectangleToRectangle(p, box))) continue; // crowded: sooner one wins
+      placed.push(box);
+      tt.setVisible(true);
     }
-    tt.setPosition(x, y).setVisible(true);
   }
 
   checkFloor() {
-    const bb = this.balloon.body;
-    if (bb.blocked.down || bb.bottom >= FLOOR_Y - 0.5) this.gameOver();
+    for (const b of this.balloons) {
+      const bb = b.body;
+      if (bb.blocked.down || bb.bottom >= FLOOR_Y - 0.5) { this.gameOver(b); return; }
+    }
   }
 
-  gameOver() {
+  gameOver(b) {
     this.over = true;
     this.overAt = this.time.now;
+    this.droppedBalloon = b;
     this.physics.pause(); // freeze on contact
     this.steer.id = null;
+    const s = getSettings();
     this.overGems.setText(`Gems: ${this.gemsGot}`);
     this.overHits.setText(`Hits: ${this.hits}`);
     this.overBest.setText(`Best: ${this.bestGems} ${this.bestGems === 1 ? 'gem' : 'gems'}, ${this.best} ${this.best === 1 ? 'hit' : 'hits'}`);
+    const names = this.balloons.map((x) => x.kind.label);
+    this.overTypes.setText(s.showColors ? `Dropped: ${b.kind.label} (${b.kind.id})\nBalloons: ${names.join(', ')}` : '').setVisible(s.showColors);
     this.applyUi();
-    Rec.endSession(this.time.now, 'gameover', { hits: this.hits, best: this.best, gems: this.gemsGot, bestGems: this.bestGems, balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), playerX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
+    Rec.endSession(this.time.now, 'gameover', { hits: this.hits, best: this.best, gems: this.gemsGot, bestGems: this.bestGems, balloonId: b.id, color: b.kind.id, balloonType: b.kind.label, balloonX: Math.round(b.body.center.x), balloonY: Math.round(b.body.center.y), playerX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
   }
 
   restart() {
@@ -465,25 +587,25 @@ class GameScene extends Phaser.Scene {
     this.lastHitAt = -1e9;
     this.swingAt = -1e9;
     this.steer.id = null;
+    this.droppedBalloon = null;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
-    this.makeBalloon(BALLOON_START.x, BALLOON_START.y, 0, 0);
+    this.makeBalloons();
     this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
+    this.resetRound();
     this.resetGems();
     this.physics.resume();
     this.applyUi();
     this.recDir = 0; // recorder hook
-    Rec.startSession(this.time.now, getSettings(), 'restart'); // recorder hook (ends any open session as 'restart')
+    this.startRec('restart');
   }
+
+  // Hook for later features: reset per-round state.
+  resetRound() {}
 
   onSettings(key) {
     Rec.event(this.time.now, 'setting', { key, value: key === '*' ? 'defaults' : getSettings()[key] }); // recorder hook
-    if (key === 'balloonRadius' || key === '*') {
-      const bb = this.balloon.body;
-      this.makeBalloon(bb.center.x, Math.min(bb.center.y, FLOOR_Y - getSettings().balloonRadius - 2), bb.velocity.x, bb.velocity.y);
-    } else if (key === 'fallTime' || key === 'riseHeight') {
-      this.phys = balloonSpec();
-      this.balloon.body.setGravityY(this.phys.g);
-    }
+    if (key === 'balloonRadius' || key === '*') this.refreshBalloons(true);
+    else if (key === 'balloonCount' || key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     this.applyUi();
   }
 
@@ -497,24 +619,62 @@ class GameScene extends Phaser.Scene {
     this.overPanel.setVisible(this.over && s.showGameOver);
     const v = document.getElementById('version-label');
     if (v) v.classList.toggle('off', !s.showVersion);
+    // Type chips: hidden entirely when colors are hidden.
+    const n = this.balloons.length;
+    const step = 40;
+    this.chipTexts.forEach((t, i) => {
+      if (i >= n || !s.showColors) { t.setVisible(false); return; }
+      const k = this.balloons[i].kind;
+      t.setText(k.label).setColor(k.color).setPosition(WIDTH / 2 + (i - (n - 1) / 2) * step, 34).setVisible(true);
+    });
   }
 
   // ---- Drawing ----
-  draw() {
-    const s = getSettings();
-    // Balloon: circle body; knot + string are cosmetic only.
-    const g = this.balloonGfx;
-    const bb = this.balloon.body;
-    const x = bb.center.x, y = bb.center.y, r = this.balloonR;
-    const c = hex(s.balloonColor);
-    g.clear();
+  drawBalloon(g, b) {
+    const bb = b.body;
+    const x = bb.center.x, y = bb.center.y, r = b.r;
+    const c = hex(this.shownColor(b));
     g.lineStyle(1.5, 0x9a9890, 0.8);
     g.beginPath(); g.moveTo(x, y + r + 7);
     g.lineTo(x - 3, y + r + 18); g.lineTo(x + 2, y + r + 30); g.strokePath();
     g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);
     g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
-    this.drawTimer(s);
+  }
+
+  // Stick figure, always two arms. After a touch both arms swing up in a V
+  // for a moment (eye candy only; the launch already happened).
+  drawStick(gg, body, opts) {
+    const k = body.height / GUY.height;
+    const gx = body.center.x, top = body.y, feet = body.bottom;
+    const hr = GUY.headRadius * k;
+    const headY = top + hr, neck = top + 2 * hr, hip = feet - 34 * k, shoulder = neck + 6 * k;
+    gg.lineStyle(opts.line || 4, opts.color || 0xeceae4, 1);
+    gg.strokeCircle(gx, headY, hr - 1);
+    gg.lineBetween(gx, neck, gx, hip);
+    const sw = Math.sin(opts.phase) * 10 * k;
+    const elapsed = this.time.now - opts.swingAt;
+    if (elapsed < SWING_MS) {
+      const t = clamp((elapsed / SWING_MS - 0.5) * 2, 0, 1); // up, hold, then back down
+      const up = top - 14 * k, down = shoulder + 26 * k;
+      const handY = up + (down - up) * t;
+      const spread = 15 * k * (opts.handScale || 1);
+      gg.lineBetween(gx, shoulder, gx - spread, handY);
+      gg.lineBetween(gx, shoulder, gx + spread, handY);
+    } else {
+      gg.lineBetween(gx, shoulder, gx - 12 * k - sw * 0.4, shoulder + 26 * k);
+      gg.lineBetween(gx, shoulder, gx + 12 * k - sw * 0.4, shoulder + 26 * k);
+    }
+    gg.lineBetween(gx, hip, gx - 9 * k + sw, feet);
+    gg.lineBetween(gx, hip, gx + 9 * k - sw, feet);
+  }
+
+  draw() {
+    const s = getSettings();
+    const g = this.balloonGfx;
+    g.clear();
+    for (const b of this.balloons) this.drawBalloon(g, b);
+    this.drawTimers(s);
 
     // Gems: gentle bob, pop-in scale when new; sparkle ring on pickup.
     const gm = this.gemGfx;
@@ -531,60 +691,65 @@ class GameScene extends Phaser.Scene {
       else gm.lineStyle(3, this.sparkle.color, 1 - k).strokeCircle(this.sparkle.x, this.sparkle.y, GEM.radius + 24 * k);
     }
 
-    // Stick figure, always two arms. After a touch both arms swing up in a V
-    // for a moment (eye candy only; the launch already happened).
     const gg = this.guyGfx;
     gg.clear();
-    const body = this.guy.body;
-    const gx = body.center.x, top = body.y, feet = body.bottom;
-    const swinging = this.time.now - this.swingAt < SWING_MS;
-    const headY = top + GUY.headRadius, neck = top + 2 * GUY.headRadius, hip = feet - 34, shoulder = neck + 6;
-    gg.lineStyle(4, 0xeceae4, 1);
-    gg.strokeCircle(gx, headY, GUY.headRadius - 1);
-    gg.lineBetween(gx, neck, gx, hip);
-    const sw = Math.sin(this.runPhase) * 10;
-    if (swinging) {
-      const k = clamp(((this.time.now - this.swingAt) / SWING_MS - 0.5) * 2, 0, 1); // up, hold, then back down
-      const handY = (top - 14) + (shoulder + 26 - (top - 14)) * k;
-      gg.lineBetween(gx, shoulder, gx - 15, handY);
-      gg.lineBetween(gx, shoulder, gx + 15, handY);
-    } else {
-      gg.lineBetween(gx, shoulder, gx - 12 - sw * 0.4, shoulder + 26);
-      gg.lineBetween(gx, shoulder, gx + 12 - sw * 0.4, shoulder + 26);
-    }
-    gg.lineBetween(gx, hip, gx - 9 + sw, feet);
-    gg.lineBetween(gx, hip, gx + 9 - sw, feet);
+    this.drawExtras(gg, s);
+    this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale() });
 
-    // Fixed HUD: finger marker + off-screen balloon arrow.
+    // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;
     u.clear();
     if (s.showGems) drawGem(u, 26, 63, 9, GEM_COLORS[2]);
+    if (s.showColors) {
+      this.chipTexts.forEach((t, i) => { if (t.visible) u.fillStyle(hex(this.balloons[i].kind.color), 1).fillCircle(t.x, 26, 6); });
+    }
     if (this.steer.id !== null && !this.over) {
       u.lineStyle(2, 0xc9a227, 0.7).strokeCircle(this.steer.sx, FLOOR_Y + 22, 10);
     }
+    this.drawHudExtras(u, s);
+    this.drawArrows(u, s);
+  }
+
+  // Hooks for later features.
+  drawExtras() {}
+  drawHudExtras() {}
+
+  // One arrow per off-screen balloon at its height; if two crowd on the same
+  // side, only the sooner one shows.
+  drawArrows(u, s) {
     const cam = this.cameras.main;
-    const sx = x - cam.scrollX;
-    let side = 0;
-    if (sx + r < 0) side = -1; else if (sx - r > WIDTH) side = 1;
-    this.arrowSide = side;
-    if (side && s.showArrow && !this.over) {
-      const ay = clamp(y, 70, FLOOR_Y - 30);
+    for (const t of this.arrowTexts) t.setVisible(false);
+    this.arrowSide = 0;
+    this.arrowsShown = [];
+    if (this.over || !s.showArrow) return;
+    const items = this.balloons.map((b, i) => ({ b, i, t: this.timerTimes ? this.timerTimes[i] : this.timeToGround(b) })).sort((a, b) => a.t - b.t);
+    for (const it of items) {
+      const bb = it.b.body;
+      const sx = bb.center.x - cam.scrollX;
+      let side = 0;
+      if (sx + it.b.r < 0) side = -1; else if (sx - it.b.r > WIDTH) side = 1;
+      if (!side) continue;
+      const ay = clamp(bb.center.y, 90, FLOOR_Y - 30);
+      if (this.arrowsShown.some((a) => a.side === side && Math.abs(a.y - ay) < 34)) continue;
+      this.arrowsShown.push({ side, y: ay, id: it.b.id, t: it.t });
+      if (!this.arrowSide) this.arrowSide = side;
       const ax = side < 0 ? 12 : WIDTH - 12;
+      const c = hex(this.shownColor(it.b));
       u.fillStyle(c, 1);
       u.fillTriangle(ax, ay, ax - side * 22, ay - 15, ax - side * 22, ay + 15);
       u.lineStyle(2, 0xeceae4, 0.9).strokeTriangle(ax, ay, ax - side * 22, ay - 15, ax - side * 22, ay + 15);
-      const v = this.timerValue;
-      this.arrowText.setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '').setPosition(ax - side * 44, ay)
+      const v = it.t;
+      this.arrowTexts[it.i].setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '').setPosition(ax - side * 44, ay)
         .setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4')).setVisible(s.showTimer);
-    } else {
-      this.arrowText.setVisible(false);
     }
   }
 
   debugState() {
-    const bb = this.balloon.body;
     const s = getSettings();
     const cam = this.cameras.main;
+    const bal = (b) => ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys } });
+    const firstArrow = this.arrowTexts.find((t) => t.visible);
+    const firstTimer = this.timerTexts[0];
     return {
       version: VERSION,
       hits: this.hits,
@@ -593,35 +758,40 @@ class GameScene extends Phaser.Scene {
       physicsPaused: this.physics.world.isPaused,
       frames: this.debugFrames || 0,
       loopFrame: this.game.loop.frame,
-      balloon: { x: bb.center.x, y: bb.center.y, top: bb.y, bottom: bb.bottom, vx: bb.velocity.x, vy: bb.velocity.y, r: this.balloonR, gravity: bb.gravity.y, color: s.balloonColor },
-      phys: { ...this.phys },
+      balloon: bal(this.balloons[0]),
+      balloons: this.balloons.map(bal),
+      phys: { ...this.balloons[0].phys },
+      dropped: this.droppedBalloon ? this.droppedBalloon.id : null,
       guy: { x: this.guy.body.center.x, left: this.guy.body.x, right: this.guy.body.right, top: this.guy.body.y, feet: this.guy.body.bottom, vx: this.guy.body.velocity.x, vy: this.guy.body.velocity.y, onGround: this.onGround() },
       camera: { scrollX: cam.scrollX, width: cam.width },
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
-      gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y })),
+      gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y, bonus: !!g.bonus })),
       gemsGot: this.gemsGot,
       bestGems: this.bestGems,
       arrowSide: this.arrowSide,
+      arrows: this.arrowsShown,
       floorY: FLOOR_Y,
       popCount: Sound.popCount,
       ui: {
         gemsText: this.gemsText.visible ? this.gemsText.text : null,
         overGems: this.overGems.text,
+        overTypes: this.overTypes.visible ? this.overTypes.text : '',
+        chips: this.chipTexts.filter((t) => t.visible).map((t) => t.text),
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
         gameOver: this.overPanel.visible,
-        timer: this.timerText.visible,
-        timerText: this.timerText.text,
+        timer: firstTimer.visible,
+        timersShown: this.timerTexts.filter((t) => t.visible).length,
+        timerText: firstTimer.text,
         timerValue: this.timerValue,
-        timerBox: this.timerText.getBounds(),
-        arrowText: this.arrowText.visible ? this.arrowText.text : null,
+        timerBox: firstTimer.getBounds(),
+        arrowText: firstArrow ? firstArrow.text : null,
         version: !document.getElementById('version-label').classList.contains('off'),
       },
       obstacles: OBSTACLES.length,
     };
   }
 }
-
 
 // ---- Admin settings panel (this hidden build only) ----
 function buildSettingsPanel(getScene) {
@@ -636,22 +806,22 @@ function buildSettingsPanel(getScene) {
       const h = document.createElement('div');
       h.className = 'settings-group'; h.textContent = name; body.appendChild(h);
     };
-    group('Balloon');
+    group('Balloons (admin)');
     const crow = document.createElement('label');
     crow.className = 'settings-row';
-    crow.innerHTML = '<span class="settings-name">Balloon color</span>';
+    crow.innerHTML = '<span class="settings-name">Balloon color / type</span>';
     const sel = document.createElement('select');
-    sel.id = 'set-balloonColor';
-    for (const [name, val] of COLOR_CHOICES) {
+    sel.id = 'set-balloonKind';
+    for (const [val, name] of [['random', 'Random each round'], ...BALLOON_KINDS.map((k) => [k.id, `${k.label} (${k.id})`])]) {
       const o = document.createElement('option'); o.value = val; o.textContent = name;
-      if (val.toLowerCase() === s.balloonColor.toLowerCase()) o.selected = true;
+      if (val === s.balloonKind) o.selected = true;
       sel.appendChild(o);
     }
-    sel.addEventListener('change', () => setSetting('balloonColor', sel.value));
+    sel.addEventListener('change', () => setSetting('balloonKind', sel.value));
     crow.appendChild(sel); body.appendChild(crow);
 
     for (const sl of SLIDERS) {
-      if (sl.key === 'fallTime') group('Speed dynamic (admin)');
+      if (sl.key === 'fallScale') group('Speed dynamic per color (admin)');
       if (sl.key === 'balloonRadius') group('Balloon and guy');
       if (sl.key === 'gemCount') group('Gems (admin)');
       const row = document.createElement('label');
@@ -732,6 +902,8 @@ if (debugEnabled()) {
     game,
     state: () => sceneRef().debugState(),
     place: (x, y, vx = 0, vy = 0) => { const sc = sceneRef(); sc.balloon.body.reset(x, y); sc.balloon.body.setVelocity(vx, vy); },
+    placeB: (i, x, y, vx = 0, vy = 0) => { const b = sceneRef().balloons[i]; if (b) { b.body.reset(x, y); b.body.setVelocity(vx, vy); } },
+    nextKinds: (ids) => { sceneRef().forceKinds = ids; },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },
     camera: () => ({ scrollX: sceneRef().cameras.main.scrollX }),
     placeGem: (i, x) => { const g = sceneRef().gems[i]; if (g) g.x = x; },

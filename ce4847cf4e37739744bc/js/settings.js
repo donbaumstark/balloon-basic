@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=20261201v3f';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3g';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -6,9 +6,12 @@ export const COLOR_CHOICES = [
 ];
 
 export const DEFAULTS = {
-  balloonColor: BALLOON_TYPES[0].color,
-  fallTime: 30,       // seconds from the ceiling to the ground (speed dynamic)
-  riseHeight: 420,    // px the balloon climbs after a touch (speed dynamic)
+  balloonCount: 1,    // balloons in play at once
+  balloonKind: 'random', // 'random' or a color id from BALLOON_KINDS
+  showColors: true,   // off: every balloon draws neutral and type hints are hidden (physics unchanged)
+  fallScale: 100,     // % applied to every color's fall time
+  riseScale: 100,     // % applied to every color's max height
+  ...Object.fromEntries(BALLOON_KINDS.flatMap((k) => [[`fall_${k.id}`, k.fallTime], [`rise_${k.id}`, k.rise]])),
   balloonRadius: BALLOON_TYPES[0].radius,
   runSpeed: 280,
   gemCount: 6,        // gems on the ground at once
@@ -25,8 +28,13 @@ export const DEFAULTS = {
 };
 
 export const SLIDERS = [
-  { key: 'fallTime', label: 'Fall time, top to ground (s)', min: 3, max: 120, step: 1 },
-  { key: 'riseHeight', label: 'Rise height after a touch (px)', min: 40, max: 640, step: 10 },
+  { key: 'balloonCount', label: 'Balloons in play', min: 1, max: MAX_BALLOONS, step: 1 },
+  { key: 'fallScale', label: 'All colors: fall time (%)', min: 10, max: 300, step: 5 },
+  { key: 'riseScale', label: 'All colors: max height (%)', min: 10, max: 200, step: 5 },
+  ...BALLOON_KINDS.flatMap((k) => [
+    { key: `fall_${k.id}`, label: `${k.label} (${k.id}): fall time (s)`, min: 3, max: 120, step: 1, kind: k.id },
+    { key: `rise_${k.id}`, label: `${k.label} (${k.id}): max height (px)`, min: 40, max: 640, step: 10, kind: k.id },
+  ]),
   { key: 'balloonRadius', label: 'Balloon size (hitbox radius)', min: 20, max: 60, step: 1 },
   { key: 'runSpeed', label: 'Guy run speed', min: 100, max: 600, step: 10 },
   { key: 'gemCount', label: 'Gems on the ground', min: 1, max: 20, step: 1 },
@@ -35,6 +43,7 @@ export const SLIDERS = [
 
 export const TOGGLES = [
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
+  { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },
   { key: 'showBest', label: 'High score', group: 'Show on screen' },
   { key: 'showGems', label: 'Gem counter', group: 'Show on screen' },

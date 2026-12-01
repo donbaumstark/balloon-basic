@@ -21,6 +21,17 @@ export const WORLD_W = WIDTH * 4;
 export const WALL = 10;              // wall thickness at each map end (game px)
 export const FLOAT_GRAVITY = 40;     // gentle balloon gravity (px/s^2); fall speed is capped (terminal velocity)
 export const BALLOON_START = { x: WORLD_W / 2, y: 170 };
+// Balloon colors = types (3.0). Each color has its own fall time (ceiling to
+// ground, seconds) and max height (px a touch sends it up). Admin sliders per
+// color override these defaults; the % sliders scale all colors.
+export const BALLOON_KINDS = [
+  { id: 'red', label: 'Normal', color: '#e5484d', fallTime: 30, rise: 420 },
+  { id: 'blue', label: 'Floaty', color: '#3e8ed0', fallTime: 60, rise: 500 },
+  { id: 'purple', label: 'Heavy', color: '#8e4ec6', fallTime: 15, rise: 260 },
+  { id: 'yellow', label: 'Zippy', color: '#f2c94c', fallTime: 20, rise: 540 },
+];
+export const NEUTRAL_BALLOON = '#b8b4aa'; // "Show balloon colors" off: every balloon looks the same
+export const MAX_BALLOONS = 5;
 // Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),
 // colors from the open-palm stone design.
 export const GEM = { radius: 11, lift: 16, keepAwayFromGuy: 150, near: 260, far: 520 };
