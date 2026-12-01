@@ -638,11 +638,11 @@ class GameScene extends Phaser.Scene {
       return;
     }
     const minE = s.energyOn ? (s.sprintMin ?? 33) : 0;
-    const can = this.energy >= minE;
+    const canStart = this.energy >= minE;
     if (this.onGround() && dir && !this.hopping) {
       if (this.runHoldDir !== dir) { this.runHoldDir = dir; this.runHoldAt = time; }
       const held = time - (this.runHoldAt || time);
-      if (can && held >= (s.sprintHold || 1) * 1000) {
+      if (canStart && held >= (s.sprintHold || 1) * 1000) {
         if (!this.sprinting) {
           this.sprinting = true;
           this.sprintDir = dir;
@@ -653,7 +653,9 @@ class GameScene extends Phaser.Scene {
       this.endSprint(time, 'stop');
       this.runHoldAt = 0; this.runHoldDir = 0;
     }
-    if (this.sprinting && s.energyOn && this.energy < minE) this.endSprint(time, 'energy');
+    // A sprint starts only at/above sprintMin, but it keeps going until energy
+    // drops below the 10% walk line (or stop / turn / dive as before).
+    if (this.sprinting && s.energyOn && this.energy < 10) this.endSprint(time, 'energy');
     if (this.sprinting && dir && this.sprintDir && dir !== this.sprintDir && this.onGround() && !this.hopping) {
       this.endSprint(time, 'turn');
       this.runHoldDir = dir; this.runHoldAt = time;

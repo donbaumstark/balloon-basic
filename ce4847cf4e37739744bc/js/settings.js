@@ -43,7 +43,7 @@ export const DEFAULTS = {
   walkMul: 0.45,      // speed x when out of energy (slows to a walk, never stops, arms still work)
   sprintOn: true,
   sprintHold: 1,      // s holding a run in one direction before sprint
-  sprintMin: 33,      // min energy % required to start/keep a sprint
+  sprintMin: 33,      // min energy % required to START a sprint (it ends at the 10% walk line)
   sprintMul: 1.6,     // sprint speed x run speed
   diveOn: true,       // auto sprint-dive (off = sprint still works)
   diveMercyPx: 40,    // near-miss margin (px) for a mercy dive
