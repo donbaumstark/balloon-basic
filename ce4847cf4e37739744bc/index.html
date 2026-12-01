@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Balloon 3.0</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0f1210">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+      background: #0f1210; overflow: hidden; touch-action: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      overscroll-behavior: none;
+    }
+    body { display: flex; flex-direction: column; }
+    #chrome {
+      flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+      box-sizing: border-box; width: 100%;
+      padding-top: max(8px, env(safe-area-inset-top, 0px));
+      padding-right: max(12px, env(safe-area-inset-right, 0px));
+      padding-bottom: 8px;
+      padding-left: max(12px, env(safe-area-inset-left, 0px));
+      background: #0f1210; z-index: 2;
+    }
+    #version-label {
+      font: 12px ui-sans-serif, system-ui, sans-serif; color: #6f6d66; letter-spacing: 0.04em;
+    }
+    #version-label.off { visibility: hidden; }
+    #settings-btn {
+      appearance: none; -webkit-appearance: none; box-sizing: border-box;
+      width: 44px; height: 44px; padding: 0; border: 1px solid #3a3e3a; border-radius: 8px;
+      background: #2a2e2a; color: #eceae4; display: grid; place-items: center;
+      touch-action: manipulation; cursor: pointer;
+    }
+    #settings-btn[aria-expanded="true"] { border-color: #c9a227; color: #c9a227; }
+    #settings-btn svg { width: 22px; height: 22px; display: block; }
+    #game {
+      box-sizing: border-box; flex: 1 1 auto; min-height: 0; width: 100%;
+      padding-right: env(safe-area-inset-right, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+    }
+    #game canvas { display: block; touch-action: none; }
+    #settings {
+      position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(15, 18, 16, 0.72);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+      -webkit-user-select: auto; user-select: auto;
+    }
+    #settings, #settings * { touch-action: auto; }
+    #settings[hidden] { display: none; }
+    .settings-panel {
+      width: 100%; max-width: 390px; max-height: min(82dvh, 720px); overflow: auto; box-sizing: border-box;
+      background: #0f1210; border: 1px solid #2a2e2a; border-radius: 12px; padding: 16px 16px 12px;
+      color: #eceae4; font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+    .settings-panel h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; color: #c9a227; }
+    .settings-group { margin: 16px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #c9a227; }
+    .settings-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center;
+      margin: 0 0 10px; font-size: 14px;
+    }
+    .settings-value { color: #9a9890; font-variant-numeric: tabular-nums; }
+    .settings-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    .settings-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: #c9a227; }
+    .settings-row select {
+      min-height: 36px; font-size: 15px; background: #2a2e2a; color: #eceae4;
+      border: 1px solid #3a3e3a; border-radius: 6px;
+    }
+    .settings-help { margin: -6px 0 10px; font-size: 12px; color: #9a9890; }
+    .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .settings-actions button {
+      appearance: none; -webkit-appearance: none; flex: 1 1 40%; min-height: 44px; padding: 8px 12px;
+      border: 1px solid #3a3e3a; border-radius: 8px; background: #2a2e2a; color: #eceae4;
+      font: 15px ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; cursor: pointer;
+    }
+    #settings-close { border-color: #c9a227; color: #c9a227; }
+    #log-view {
+      position: fixed; inset: 0; z-index: 11; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(15, 18, 16, 0.72);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+      -webkit-user-select: auto; user-select: auto;
+    }
+    #log-view, #log-view * { touch-action: auto; }
+    #log-view[hidden] { display: none; }
+    #log-list { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.45; color: #eceae4; }
+    #log-list li { margin-bottom: 6px; }
+    #log-status { font-size: 12px; color: #9a9890; margin: 4px 0 0; }
+    #log-text {
+      width: 100%; height: 180px; box-sizing: border-box; margin-top: 10px; font: 11px ui-monospace, Menlo, monospace;
+      background: #161a17; color: #eceae4; border: 1px solid #3a3e3a; border-radius: 6px; -webkit-user-select: text; user-select: text;
+    }
+    #log-text[hidden] { display: none; }
+    #log-close { border-color: #c9a227; color: #c9a227; }
+  </style>
+  <script src="phaser.min.js?v=20261130v3a"></script>
+  <script type="module" src="js/main.js?v=20261130v3a"></script>
+</head>
+<body>
+  <div id="chrome">
+    <span id="version-label">3.0</span>
+    <button type="button" id="settings-btn" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H8a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V8c.3.6.9 1 1.5 1H21a2 2 0 0 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1z"></path>
+      </svg>
+    </button>
+  </div>
+  <div id="game"></div>
+  <div id="settings" hidden role="dialog" aria-labelledby="settings-title">
+    <div class="settings-panel">
+      <h2 id="settings-title">Settings (3.0)</h2>
+      <div id="settings-body"></div>
+      <div class="settings-actions">
+        <button type="button" id="log-btn">Log</button>
+        <button type="button" id="reset-best">Reset high score</button>
+        <button type="button" id="settings-reset">Restore defaults</button>
+        <button type="button" id="settings-close">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="log-view" hidden role="dialog" aria-labelledby="log-title">
+    <div class="settings-panel">
+      <h2 id="log-title">Session log (3.0)</h2>
+      <ol id="log-list"></ol>
+      <p id="log-status"></p>
+      <div class="settings-actions">
+        <button type="button" id="log-download">Download JSON</button>
+        <button type="button" id="log-copy">Copy</button>
+        <button type="button" id="log-show">Show JSON</button>
+        <button type="button" id="log-clear">Clear log</button>
+        <button type="button" id="log-close">Close</button>
+      </div>
+      <textarea id="log-text" hidden readonly aria-label="Session log JSON"></textarea>
+    </div>
+  </div>
+</body>
+</html>

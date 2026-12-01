@@ -1,0 +1,48 @@
+// Balloon 3.0 config (copied from 2.0 round one). One guy, one balloon, one room.
+export const VERSION = '3.0';
+export const WIDTH = 390;
+export const HEIGHT = 844;
+export const BACKGROUND = '#0f1210';
+
+// Room: walls at x=0 and x=WIDTH, ceiling at y=0, floor at FLOOR_Y.
+// Below the floor is the thumb strip (joystick left, hit hint right).
+export const FLOOR_Y = 684;
+
+// Balloon types. Round one uses BALLOON_TYPES[0] only; the admin panel
+// overrides its color / gravity / radius. More colored balloons with their
+// own fall speeds can be added here later.
+// gravity = fall-speed number (px/s^2), independent of size.
+// radius = hitbox circle only (size never changes fall speed).
+export const BALLOON_TYPES = [
+  { id: 'main', color: '#e5484d', gravity: 250, radius: 36 },
+];
+export const BALLOON_START = { x: WIDTH / 2, y: 170 };
+
+// Guy (stick figure). Body box 28x84; feet at the bottom of the box.
+export const GUY = {
+  width: 28,
+  height: 84,
+  gravity: 1500,      // gravity on the guy during a jump
+  headRadius: 12,
+  handRadius: 10,
+};
+
+// Mid-air re-hit rule.
+// OFF (default): one balloon hit per jump, and a hit only counts when the
+// balloon is falling or near the top of its arc (vy >= REHIT_MIN_VY).
+// ON: any number of hits per jump, any balloon direction, with a short
+// cooldown so one touch is not counted every frame.
+export const REHIT_MIN_VY = -80;
+export const REHIT_COOLDOWN_MS = 150;
+
+// Obstacle hook (empty in round one). Each entry is a static rectangle:
+// { x, y, w, h } in game pixels (x/y = top-left). createObstacles() in
+// main.js builds static bodies from it, colliding with the balloon and guy.
+export const OBSTACLES = [];
+
+export const STORAGE_SETTINGS = 'balloon3.settings.v1';
+export const STORAGE_BEST = 'balloon3.best.v1';
+export const STORAGE_LOG = 'balloon3.log.v1';
+
+export const debugEnabled = () =>
+  typeof location !== 'undefined' && /(?:\?|&)debug(?:&|=|$)/.test(location.search);
