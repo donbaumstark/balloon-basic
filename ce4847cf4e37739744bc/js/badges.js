@@ -4,14 +4,16 @@
 //   color  the earned color
 //   icon   simple 48x48 drawing, SVG shapes using currentColor (stroke) and the earned/gray color
 //   earned (progress) => bool: what earns it today
-import { loadProgress } from './progress.js?v=20261201v5h';
+import { loadProgress, hasJump } from './progress.js?v=20261201v5h';
 
-const reachedBoard2 = (p) => (p.reached || 1) >= 2; // the live game gives Jump and Run on board 2
+// 5.5: Jump is earned by the fifth green hit on board 2 (saved ability; boards 3+ imply it). Run: board 3 and later.
+const gotJump = (p) => hasJump(p);
+const reachedBoard3 = (p) => (p.reached || 1) >= 3;
 
 export const BADGES = [
-  { id: 'jump', name: 'Jump', color: '#4fd1a5', earned: reachedBoard2,
+  { id: 'jump', name: 'Jump', color: '#4fd1a5', earned: gotJump,
     icon: '<path d="M24 8 L12 22 M24 8 L36 22 M24 22 L12 36 M24 22 L36 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' },
-  { id: 'run', name: 'Run', color: '#f2c94c', earned: reachedBoard2,
+  { id: 'run', name: 'Run', color: '#f2c94c', earned: reachedBoard3,
     icon: '<path d="M10 12 L22 24 L10 36 M24 12 L36 24 L24 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' },
   { id: 'push', name: 'Push', color: '#e0894a', earned: () => false,
     icon: '<rect x="20" y="14" width="20" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="4"/><path d="M6 24 H16 M12 18 L18 24 L12 30" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' },
