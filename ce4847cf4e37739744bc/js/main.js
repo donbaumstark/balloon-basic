@@ -2477,7 +2477,9 @@ class GameScene extends Phaser.Scene {
   // Don 4:34 PM: a balloon pops only on first floor contact (no bounce). Game over only when 0 remain.
   // Board 4 floor contact is a failed try, not game over: the green relaunches, the blue returns to spawn.
   checkFloor() {
-    const onFloor = (b) => b.body && ((b.body.blocked.down && (!this.ch1Late() || b.body.bottom >= FLOOR_Y - 2)) || b.body.bottom >= FLOOR_Y - 0.5); // 5.13: a block / ledge top is not floor
+    // 5.7.3: only the real ground pops a balloon. blocked.down also turns true for a balloon resting on an obstacle, a block,
+    // a ledge or any other collider, which popped it as a 'floor' landing high in the air. Those rest and stay in play.
+    const onFloor = (b) => b.body && b.body.bottom >= FLOOR_Y - 0.5;
     if (this.playerBoard4()) {
       for (const b of [...this.balloons]) if (onFloor(b) && b.board4) this.board4Fail(b, 'landed');
     }
