@@ -118,6 +118,21 @@ export const BOARD3_WORLD_EXT = 730;
 // play area leaves; the hidden walls move out by this much on each side (player view). Hop feel is unchanged.
 export const BOARD2_WORLD_EXT = 190;
 export const BOARD1_DOOR = { x: 700, w: 44, h: 100 };
+// 5.7 board 4 (player view): the chase. Everything stays inside a safe zone around the start spot (WORLD_W / 2 = 780).
+// Balloon zone Z = start +/- 220 = [560, 1000]: the green sweeps 820-1000, the blue 560-960 (400 px turn range from its
+// spawn at 560), the door stands at 500. The guy is held inside the band = Z +/- 120 = [440, 1120] (BOARD4_BAND), so he
+// never gets nearer a wall than 440 - 14 - 10 = 416 px (left) or 1550 - 1120 - 14 = 416 px (right) and the wall (camera edge
+// at most 1120 + 195 = 1315 of 1550) never comes on screen. Run is 280 px/s: 2.5 s of it is 700 px, more than the band
+// is wide, so the band, not the timer alone, is what keeps him off the walls; every failure (timeout, landing, escape)
+// also sends him back to the start spot (see board4Retry). Admin sliders are clamped to these limits.
+export const BOARD4_ZONE = { lo: 560, hi: 1000 };
+export const BOARD4_BAND = { lo: 440, hi: 1120 };
+export const BOARD4_GREEN = { x: 910, lo: 820, hi: 1000 };   // green spawn x and its sweep range
+export const BOARD4_BLUE_SPAWN_X = 560;                      // blue spawn (left end of its sweep)
+export const BOARD4_DOOR_X = 500;                            // door centre (left of the blue's sweep)
+export const BOARD4_BLUE_RANGE_MAX = 400;                    // longest blue sweep an admin slider may set (keeps it inside the zone)
+export const BOARD4_ESCAPE_DIST = 600;                       // blue this far (px) from the guy has got away
+export const BOARD4_ESCAPE_OFFSCREEN_MS = 1500;              // or fully off screen this long
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
 // screen. At the default walk speed and drift he cannot get there in the time one
