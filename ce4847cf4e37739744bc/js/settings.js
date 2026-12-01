@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v5b';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5c';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -25,8 +25,8 @@ export const DEFAULTS = {
   gemSpacing: 140,    // min px between gems
   powerupEvery: 12,   // s between power-ups on the ground (0 = off)
   powerupSecs: 8,     // how long a timed power-up lasts
-  lightningOn: true,  // lightning-flash power-up on/off
-  flashSecs: 1,       // how long a lightning flash reveals hidden figures
+  lightningOn: true,  // lightning power-up on/off
+  flashSecs: 1,       // how long a lightning pickup reveals hidden figures
   wallGems: true,     // two hidden gems, one on each edge wall
   wallGemTouches: 5,  // wall touches needed to reveal that wall's gem
   wallHitMs: 300,     // anti-spam cooldown between counted wall touches
@@ -65,6 +65,18 @@ export const DEFAULTS = {
   levelUpCongrats: 'Congratulations!',
   levelUpLesson: 'Rule one',
   boardOn: true,      // 5.0: continuous level 1-2 board with steps and pauses
+  // 5.1 next-build features (admin). All default OFF so gameplay matches 5.0.1
+  // until an admin turns one on. clearWallsOnGameOver defaults ON (new 5.1 behavior);
+  // off keeps 5.0.1 wall progress across Game Over.
+  puAutoCollect: false,
+  fiveHitRespawn: false,
+  lateralNudge: false,
+  lateralNudgePx: 6,      // px per side-hit slider (N in the kick formula)
+  scrollTimeMarks: false,
+  levelBreaksOn: false,
+  topBoardPuOn: false,
+  topBoardPuMax: 1,       // offers per board when energy reaches 100% from below
+  clearWallsOnGameOver: true,
   sound: true,
   showHits: true,
   showBest: true,
@@ -98,7 +110,7 @@ export const SLIDERS = [
   { key: 'gemSpacing', label: 'Min gap between gems (px)', min: 40, max: 400, step: 10 },
   { key: 'powerupEvery', label: 'Power-up every (s, 0 = off)', min: 0, max: 60, step: 1, group: 'Power-ups (admin)' },
   { key: 'powerupSecs', label: 'Power-up lasts (s)', min: 2, max: 20, step: 1 },
-  { key: 'flashSecs', label: 'Lightning flash duration (s)', min: 1, max: 5, step: 1 },
+  { key: 'flashSecs', label: 'Lightning duration (s)', min: 1, max: 5, step: 1 },
   { key: 'wallGemTouches', label: 'Touches to reveal a wall gem', min: 1, max: 20, step: 1, group: 'Wall gems (admin)' },
   { key: 'wallHitMs', label: 'Wall-hit anti-spam (ms)', min: 50, max: 1000, step: 50 },
   { key: 'wallOpenHits', label: 'Touches to walk through a wall', min: 2, max: 30, step: 1 },
@@ -129,7 +141,7 @@ export const SLIDERS = [
 
 export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
-  { key: 'lightningOn', label: 'Lightning flash power-up', group: 'Power-ups (admin)' },
+  { key: 'lightningOn', label: 'Lightning power-up', group: 'Power-ups (admin)' },
   { key: 'wallGems', label: 'Wall gems', group: 'Wall gems (admin)' },
   { key: 'wallBreakOn', label: 'Wall breaking', group: 'Wall gems (admin)' },
   { key: 'energyOn', label: 'Energy pool', group: 'Energy (admin)' },
@@ -150,6 +162,28 @@ export const TOGGLES = [
   { key: 'showGameOver', label: 'Game-over panel text', group: 'Show on screen' },
   { key: 'showVersion', label: 'Version label', group: 'Show on screen' },
 ];
+
+// 5.1 next-build features (admin). Rendered as their own gear group.
+// The counter-cutoff row is locked shipped text, not a control, so the 5.0.1
+// layout fix can never be turned off.
+export const NEXT_BUILD_CONTROLS = [
+  { key: 'puAutoCollect', label: 'Blinking power-up auto-collect', type: 'toggle' },
+  { key: 'fiveHitRespawn', label: 'Five-hit respawn', type: 'toggle' },
+  { key: 'lateralNudge', label: 'Lateral nudge', type: 'toggle' },
+  { key: 'lateralNudgePx', label: 'Lateral nudge (px per side hit)', type: 'slider', min: 0, max: 80, step: 1 },
+  { key: 'scrollTimeMarks', label: 'Scroll markers as time', type: 'toggle' },
+  { key: 'levelBreaksOn', label: 'Level breaks', type: 'toggle' },
+  { key: 'topBoardPuOn', label: 'Top-of-board power-up', type: 'toggle' },
+  { key: 'topBoardPuMax', label: 'Top-of-board power-ups per board', type: 'slider', min: 0, max: 5, step: 1 },
+  { key: 'clearWallsOnGameOver', label: 'Clear walls on Game Over', type: 'toggle' },
+];
+
+// Admin toggle has full control and overrides the level-table slot.
+// The table is still readable for a later player auto-unlock (slots are null).
+export function featureOn(key, s = current) {
+  if (typeof s[key] === 'boolean') return !!s[key];
+  return levelFeatureSlot(s.level, key) === true;
+}
 
 // Auto helper (admin): three controls per color, drawn together in the gear panel.
 const cap = (id) => id[0].toUpperCase() + id.slice(1);
