@@ -8,14 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
-} from './config.js?v=20261201v3o';
+} from './config.js?v=20261201v3p';
 import {
-  DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3o';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3o';
-import * as Sound from './sound.js?v=20261201v3o';
-import * as Rec from './recorder.js?v=20261201v3o'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3o';
+  DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange,
+} from './settings.js?v=20261201v3p';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3p';
+import * as Sound from './sound.js?v=20261201v3p';
+import * as Rec from './recorder.js?v=20261201v3p'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3p';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -70,6 +70,13 @@ function physicsFor(s, kind) {
   return { g, vmax, launch, d, T, H };
 }
 
+// Helpers: start x offsets from the guy (staggered by color index), idle offsets
+// from the guy when a helper has no balloon of its color to chase, draw spacing.
+const HELPER_START = [-70, 70, -120, 120];
+const HELPER_IDLE = [-60, 60, -100, 100];
+const HELPER_SPACING = 24;
+const HELPER_TOP_MARGIN = 10; // px: a 2x helper touch peaks the balloon's top no higher than this under the ceiling
+
 class GameScene extends Phaser.Scene {
   constructor() { super('game'); }
 
@@ -113,13 +120,14 @@ class GameScene extends Phaser.Scene {
     this.hopVx = 0;
     this.presses = new Map(); // pointer id -> press not yet a run (may become a hop tap)
 
-    // Auto helper (admin): smaller gold buddy; no collider with the guy.
-    this.helper = this.add.rectangle(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
-    this.physics.add.existing(this.helper);
-    this.helper.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
-    this.helperPhase = 0;
-    this.helperSwingAt = -1e9;
-    this.helperTarget = null;
+    // Auto helpers (admin): one smaller stick person per balloon color, drawn in that color.
+    // No collider with the guy, each other, or obstacles (they pass through).
+    this.helpers = BALLOON_KINDS.map((kind, i) => {
+      const obj = this.add.rectangle(BALLOON_START.x + HELPER_START[i % HELPER_START.length], FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
+      this.physics.add.existing(obj);
+      obj.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
+      return { kind, index: i, obj, body: obj.body, phase: 0, swingAt: -1e9, target: null, active: false, drawX: obj.body.center.x, last: '' };
+    });
 
     this.gemGfx = this.add.graphics().setDepth(4);
     this.balloonGfx = this.add.graphics().setDepth(5);
@@ -599,38 +607,58 @@ class GameScene extends Phaser.Scene {
   // Runs every live frame before touches are checked.
   preStep(time, s) { this.stepRamp(time, s); this.stepPowerups(time, s); this.stepHelper(time, s); }
 
-  helperHandles(b, s) { return !!s[`helperOn_${b.kind.id}`]; } // real type, even when colors are hidden
-  helperAny(s) { return BALLOON_KINDS.some((k) => s[`helperOn_${k.id}`]); } // no color on = no helper at all
+  // Per-color helper settings (real type, even when colors are hidden).
+  helperCfg(h, s) {
+    const id = h.kind.id;
+    const ability = clamp(Number(s[`helperAbility_${id}`]) || 0, 0, 100);
+    return { on: !!s[`helperOn_${id}`], visible: !!s[`helperVis_${id}`], ability, mul: ability / 50 };
+  }
+  helperAny(s) { return BALLOON_KINDS.some((k) => s[`helperOn_${k.id}`]); }
 
-  // Auto helper: runs under the assigned balloon that lands soonest and taps
-  // it up with the same touch rule. Each fall it may "miss" (skill slider):
-  // then it doesn't touch that balloon until it is sent up again.
+  // Auto helpers: each color's helper chases the soonest-landing balloon of ITS
+  // color only and taps it up with the same touch rule. Active only while its
+  // switch is on AND a balloon of its color is in play this round; otherwise it
+  // stands still and isn't drawn. Ability scales run speed (runSpeed x mul) and
+  // the rise of its touch (mul x the normal rise). No target: idles near the guy
+  // at a per-color offset.
   stepHelper(time, s) {
-    const hb = this.helper.body;
-    if (!this.helperAny(s)) { hb.setVelocityX(0); this.helperTarget = null; return; }
-    let best = null;
-    for (const b of this.balloons) {
-      if (!this.helperHandles(b, s)) continue;
-      const t = this.timeToGround(b);
-      if (!best || t < best.t) best = { b, t };
-    }
-    this.helperTarget = best ? best.b.id : null;
-    let vx = 0;
-    if (best) {
-      const b = best.b;
-      if (b.helperRoll === undefined) {
-        b.helperRoll = Math.random() * 100 < s.helperMiss; // true = this fall is a miss
-        if (b.helperRoll) Rec.event(time, 'helperMiss', { balloonId: b.id, color: b.kind.id }); // recorder hook
+    const gx = this.guy.body.center.x;
+    for (const h of this.helpers) {
+      const hb = h.body;
+      const c = this.helperCfg(h, s);
+      const mine = this.balloons.filter((b) => b.kind.id === h.kind.id);
+      h.active = c.on && mine.length > 0;
+      if (!h.active || c.mul <= 0) { hb.setVelocityX(0); h.target = null; this.logHelper(time, h, c); continue; }
+      let best = null;
+      for (const b of mine) {
+        const t = this.timeToGround(b);
+        if (!best || t < best.t) best = { b, t };
       }
-      const dx = b.body.center.x - hb.center.x;
-      if (Math.abs(dx) > 4) vx = Math.sign(dx) * Math.min(s.helperSpeed, Math.abs(dx) * 8);
+      h.target = best ? best.b.id : null;
+      const speed = s.runSpeed * c.mul;
+      const goal = best ? best.b.body.center.x : clamp(gx + HELPER_IDLE[h.index % HELPER_IDLE.length], WALL + HELPER.width, WORLD_W - WALL - HELPER.width);
+      const dx = goal - hb.center.x;
+      const vx = Math.abs(dx) > 4 ? Math.sign(dx) * Math.min(speed, Math.abs(dx) * 8) : 0;
+      hb.setVelocityX(vx);
+      h.phase += (Math.abs(vx) / Math.max(1, speed)) * 0.3;
+      for (const b of mine) {
+        if (this.checkHit(time, s, b, hb, 'helper', { h, ...c }) && c.visible) h.swingAt = time;
+      }
+      this.logHelper(time, h, c);
     }
-    hb.setVelocityX(vx);
-    this.helperPhase += (Math.abs(vx) / Math.max(1, s.helperSpeed)) * 0.3;
-    for (const b of this.balloons) {
-      if (!this.helperHandles(b, s) || b.helperRoll) continue;
-      if (this.checkHit(time, s, b, hb, 'helper')) this.helperSwingAt = time;
-    }
+  }
+
+  helperInfo(h, s) {
+    const c = this.helperCfg(h, s);
+    return { color: h.kind.id, on: c.on, visible: c.visible, ability: c.ability, active: h.active, x: Math.round(h.body.center.x), vx: Math.round(h.body.velocity.x), drawX: Math.round(h.drawX), drawn: !!h.drawn, swingAt: h.swingAt, target: h.target };
+  }
+
+  // Recorder: one helperState event whenever a helper's on / visible / ability / active / target changes.
+  logHelper(time, h, c) {
+    const key = `${c.on}|${c.visible}|${c.ability}|${h.active}|${h.target}`;
+    if (key === h.last) return;
+    h.last = key;
+    Rec.event(time, 'helperState', { color: h.kind.id, on: c.on, visible: c.visible, ability: c.ability, active: h.active, x: Math.round(h.body.center.x), target: h.target }); // recorder hook
   }
 
   fallCap(b) { return b.phys.vmax * (this.isActive('slowmo') ? POWERUPS.slowmo.fallMul : 1); }
@@ -737,8 +765,9 @@ class GameScene extends Phaser.Scene {
   // Any touch launches the balloon straight up, standing or running. No
   // cooldown: it bounces every time it comes back down. It only triggers while
   // the balloon is not already rising, so one touch is counted once.
-  checkHit(time, s, b, body, who) {
+  checkHit(time, s, b, body, who, hc = null) {
     const bb = b.body;
+    if (who === 'helper' && (!hc || hc.mul <= 0 || b.kind.id !== hc.h.kind.id)) return false; // own color only
     if (bb.velocity.y < 0) return false;
     const bx = bb.center.x, by = bb.center.y, r = b.r;
     let best = null;
@@ -747,8 +776,17 @@ class GameScene extends Phaser.Scene {
       if (d < r + z.r && (!best || d < best.d)) best = { ...z, d };
     }
     if (!best) return false;
-    bb.setVelocity(0, -b.phys.launch);
-    b.helperRoll = undefined; // new fall, new helper roll
+    let rise = b.phys.H;
+    if (who === 'helper') {
+      // Ability scales the rise HEIGHT: launch = sqrt(2 g H'), H' = mul x H. Above 1x it is
+      // capped so the balloon's top peaks no higher than HELPER_TOP_MARGIN under the ceiling
+      // (never below the normal rise).
+      rise = b.phys.H * hc.mul;
+      if (hc.mul > 1) rise = Math.min(rise, Math.max(b.phys.H, by - r - HELPER_TOP_MARGIN));
+      bb.setVelocity(0, -Math.sqrt(2 * b.phys.g * rise));
+    } else {
+      bb.setVelocity(0, -b.phys.launch);
+    }
     if (who === 'guy') {
       this.lastHitAt = time;
       this.swingAt = time;
@@ -756,9 +794,11 @@ class GameScene extends Phaser.Scene {
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
     }
-    if (s.sound) playPop();
-    Rec.event(time, who === 'guy' ? 'hit' : 'helperTap', { hits: this.hits, balloonId: b.id, color: b.kind.id, balloonType: b.kind.label, zone: best.zone, balloonX: Math.round(bx), balloonY: Math.round(by), newVx: 0, newVy: Math.round(bb.velocity.y), guyVx: Math.round(body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
-    this.applyUi();
+    const silent = who === 'helper' && !hc.visible; // invisible helper: no sound, no effects, no HUD change
+    if (s.sound && !silent) playPop();
+    const extra = who === 'helper' ? { helperColor: hc.h.kind.id, visible: hc.visible, ability: hc.ability, rise: Math.round(rise), normalRise: Math.round(b.phys.H) } : {};
+    Rec.event(time, who === 'guy' ? 'hit' : 'helperTap', { hits: this.hits, balloonId: b.id, color: b.kind.id, balloonType: b.kind.label, zone: best.zone, balloonX: Math.round(bx), balloonY: Math.round(by), newVx: 0, newVy: Math.round(bb.velocity.y), guyVx: Math.round(body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), ...extra }); // recorder hook
+    if (who === 'guy') this.applyUi();
     return true;
   }
 
@@ -938,7 +978,7 @@ class GameScene extends Phaser.Scene {
     this.presses.clear();
     this.droppedBalloon = null;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
-    this.helper.body.reset(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2);
+    this.helpers.forEach((h, i) => { h.body.reset(BALLOON_START.x + HELPER_START[i % HELPER_START.length], FLOOR_Y - HELPER.height / 2); h.target = null; h.swingAt = -1e9; h.last = ''; });
     this.makeBalloons();
     this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
     this.resetRound();
@@ -1080,7 +1120,23 @@ class GameScene extends Phaser.Scene {
   }
 
   drawExtras(gg, s) {
-    if (this.helperAny(s)) this.drawStick(gg, this.helper.body, { phase: this.helperPhase, swingAt: this.helperSwingAt, color: HELPER.color, line: 3 });
+    // Visible, active helpers only, each in its balloon color. Spacing is draw-only:
+    // two helpers closer than HELPER_SPACING are drawn nudged apart (physics untouched).
+    const shown = this.helpers.filter((h) => h.active && this.helperCfg(h, s).visible && this.helperCfg(h, s).mul > 0);
+    for (const h of this.helpers) { h.drawX = h.body.center.x; h.drawn = shown.includes(h); }
+    shown.sort((a, b) => a.body.center.x - b.body.center.x || a.index - b.index);
+    for (let i = 1; i < shown.length; i += 1) {
+      const gap = shown[i].drawX - shown[i - 1].drawX;
+      if (gap < HELPER_SPACING) {
+        const push = (HELPER_SPACING - gap) / 2;
+        shown[i - 1].drawX -= push; shown[i].drawX += push;
+      }
+    }
+    for (const h of shown) {
+      const off = h.drawX - h.body.center.x;
+      const view = { center: { x: h.drawX }, y: h.body.y, bottom: h.body.bottom, height: h.body.height };
+      this.drawStick(gg, off ? view : h.body, { phase: h.phase, swingAt: h.swingAt, color: hex(h.kind.color), line: 3 });
+    }
   }
   // Active power-ups with a countdown (fixed HUD, under the type chips), plus a short banner on pickup.
   drawHudExtras(u) {
@@ -1153,7 +1209,8 @@ class GameScene extends Phaser.Scene {
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
       presses: this.presses.size,
-      helper: { on: this.helperAny(s), x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helperOn_${k.id}`]).map((k) => k.id) },
+      helper: { on: this.helperAny(s), height: HELPER.height, handles: BALLOON_KINDS.filter((k) => s[`helperOn_${k.id}`]).map((k) => k.id), active: this.helpers.filter((h) => h.active).map((h) => h.kind.id) },
+      helpers: this.helpers.map((h) => this.helperInfo(h, s)),
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
       hopping: this.hopping,
       level: { n: this.levelNum(), toggles: this.lv() },
@@ -1248,6 +1305,26 @@ function buildSettingsPanel(getScene) {
       input.id = `set-${sl.key}`;
       input.addEventListener('input', () => { val.textContent = input.value; setSetting(sl.key, Number(input.value)); });
       row.append(name, val, input); body.appendChild(row);
+    }
+    // Auto helper (admin): per color, on/off, visible, ability slider (50 = main character).
+    group('Auto helper (admin)');
+    for (const c of HELPER_CONTROLS) {
+      const row = document.createElement('label');
+      row.className = 'settings-row';
+      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = c.label;
+      const input = document.createElement('input');
+      input.id = `set-${c.key}`;
+      if (c.type === 'slider') {
+        const val = document.createElement('span'); val.className = 'settings-value'; val.textContent = s[c.key];
+        input.type = 'range'; input.min = c.min; input.max = c.max; input.step = c.step; input.value = s[c.key];
+        input.addEventListener('input', () => { val.textContent = input.value; setSetting(c.key, Number(input.value)); });
+        row.append(name, val, input);
+      } else {
+        input.type = 'checkbox'; input.checked = !!s[c.key];
+        input.addEventListener('change', () => setSetting(c.key, input.checked));
+        row.append(name, input);
+      }
+      body.appendChild(row);
     }
     let lastGroup = null;
     for (const t of TOGGLES) {

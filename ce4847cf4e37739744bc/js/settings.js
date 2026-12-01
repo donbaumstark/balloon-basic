@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3o';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3p';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -32,10 +32,9 @@ export const DEFAULTS = {
   showBest: true,
   showGems: true,
   showTimer: true,
-  helperSpeed: 200,   // helper run speed px/s
-  helperMiss: 15,     // % chance it misses a balloon on a fall
-  // one helper switch per balloon color, all off by default (Dec 1 10:12 AM ET); new keys so old saved 'helper_purple: true' can't switch one on
-  ...Object.fromEntries(BALLOON_KINDS.map((k) => [`helperOn_${k.id}`, false])),
+  // One helper per balloon color (Dec 1 10:16 AM ET): on/off (default off), visible (default on),
+  // ability 0-100 where the main character sits at 50 (multiplier = ability / 50). Shared speed / miss % removed.
+  ...Object.fromEntries(BALLOON_KINDS.flatMap((k) => [[`helperOn_${k.id}`, false], [`helperVis_${k.id}`, true], [`helperAbility_${k.id}`, 25]])),
   showArrow: true,
   showHitHint: true,
   showGameOver: true,
@@ -63,13 +62,10 @@ export const SLIDERS = [
   { key: 'hopDistance', label: 'Hop distance (px)', min: 60, max: 320, step: 10 },
   { key: 'tapMs', label: 'Hop tap: shorter than (ms)', min: 80, max: 400, step: 10 },
   { key: 'tapPx', label: 'Hop tap: moves less than (px)', min: 4, max: 40, step: 1 },
-  { key: 'helperSpeed', label: 'Helper run speed (px/s)', min: 40, max: 500, step: 10, group: 'Auto helper (admin)' },
-  { key: 'helperMiss', label: 'Helper misses (% of falls)', min: 0, max: 90, step: 5 },
 ];
 
 export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
-  ...BALLOON_KINDS.map((k) => ({ key: `helperOn_${k.id}`, label: `${k.id[0].toUpperCase()}${k.id.slice(1)} helper (${k.label})`, group: 'Auto helper (admin)' })),
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showColors', label: 'Show balloon colors', group: 'Show on screen' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },
@@ -81,6 +77,14 @@ export const TOGGLES = [
   { key: 'showGameOver', label: 'Game-over panel text', group: 'Show on screen' },
   { key: 'showVersion', label: 'Version label', group: 'Show on screen' },
 ];
+
+// Auto helper (admin): three controls per color, drawn together in the gear panel.
+const cap = (id) => id[0].toUpperCase() + id.slice(1);
+export const HELPER_CONTROLS = BALLOON_KINDS.flatMap((k) => [
+  { key: `helperOn_${k.id}`, label: `${cap(k.id)} helper (${k.label})`, type: 'toggle', kind: k.id },
+  { key: `helperVis_${k.id}`, label: `${cap(k.id)} helper visible`, type: 'toggle', kind: k.id },
+  { key: `helperAbility_${k.id}`, label: `${cap(k.id)} helper ability (50 = main character)`, type: 'slider', min: 0, max: 100, step: 5, kind: k.id },
+]);
 
 let current = load();
 const listeners = new Set();

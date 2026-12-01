@@ -32,8 +32,9 @@ export const BALLOON_KINDS = [
 ];
 export const NEUTRAL_BALLOON = '#b8b4aa'; // "Show balloon colors" off: every balloon looks the same
 export const MAX_BALLOONS = 8; // admin ceiling for balloons in play
-// Auto helper (3.0, admin only): a smaller gold buddy that keeps only its
-// assigned balloon colors up, using the same touch rule. Never collects anything.
+// Auto helpers (3.0, admin only): one smaller stick person per balloon color,
+// drawn in its balloon's color; each keeps only its own color up with the same
+// touch rule. Never collects anything. (color below is unused since Dec 1.)
 // Ground obstacles (3.0). The guy has no jump button: tapping a balloon makes
 // him hop toward it, and the hop is the only way over a crate or a low wall.
 // Puddles slow him. Balloons pass through obstacles (only the ground ends the game).
