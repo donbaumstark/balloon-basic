@@ -150,6 +150,27 @@
     }
     #log-text[hidden] { display: none; }
     #log-close { border-color: #c9a227; color: #c9a227; }
+    /* 5.4 badges: a button row in the settings list, and the collection overlay */
+    .settings-link {
+      appearance: none; -webkit-appearance: none; width: 100%; min-height: 44px; padding: 8px 12px; box-sizing: border-box; text-align: left;
+      border: 1px solid #3a3e3a; border-radius: 8px; background: #2a2e2a; color: #eceae4; font: 14px ui-sans-serif, system-ui, sans-serif;
+      touch-action: manipulation; cursor: pointer;
+    }
+    #badges-view {
+      position: fixed; inset: 0; z-index: 12; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(15, 18, 16, 0.72);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+    }
+    #badges-view, #badges-view * { touch-action: auto; }
+    #badges-view[hidden] { display: none; }
+    #badges-count { margin: 0 0 12px; font-size: 14px; color: #9a9890; flex: 0 0 auto; }
+    #badges-grid { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: start; }
+    .badge { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 76px; }
+    .badge svg { width: 56px; height: 56px; padding: 4px; box-sizing: border-box; border-radius: 12px; background: #161a17; border: 1px solid #2a2e2a; }
+    .badge.earned svg { border-color: currentColor; }
+    .badge.locked svg { opacity: 0.55; filter: grayscale(1); }
+    .badge-name { font-size: 11px; line-height: 1.15; text-align: center; color: #eceae4; min-height: 13px; }
+    #badges-close { border-color: #c9a227; color: #c9a227; }
   </style>
   <script src="phaser.min.js?v=20261201v5g"></script>
   <script type="module" src="js/main.js?v=20261201v5g"></script>

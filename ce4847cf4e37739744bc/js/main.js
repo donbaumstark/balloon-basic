@@ -18,6 +18,7 @@ import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201
 import * as Sound from './sound.js?v=20261201v5g';
 import * as Rec from './recorder.js?v=20261201v5g'; // 3.0 session recorder (read-only)
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5g';
+import { openBadges, badgeCountText } from './badges.js?v=20261201v5g';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards } from './progress.js?v=20261201v5g';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
@@ -2609,6 +2610,19 @@ function buildSettingsPanel(getScene) {
           row.append(name, input); body.appendChild(row);
         }
       }
+    }
+
+    // 5.4 badges: one row in the same area as board select (player and admin). It opens the
+    // badge collection overlay; the count is the only text about badges outside it.
+    {
+      group('Badges');
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'settings-row settings-link'; row.id = 'badges-btn';
+      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = 'Badges';
+      const val = document.createElement('span'); val.className = 'settings-value'; val.textContent = `${badgeCountText()} \u203A`;
+      row.append(name, val);
+      row.addEventListener('click', () => openBadges());
+      body.appendChild(row);
     }
 
     if (!admin) return;
