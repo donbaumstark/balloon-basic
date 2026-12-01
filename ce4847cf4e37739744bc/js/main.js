@@ -2854,7 +2854,7 @@ class GameScene extends Phaser.Scene {
 
   // Energy bar: visible from the start of the round when energy is on (Don, 11:10 AM ET).
   drawEnergyBar(u, s) {
-    if (!s.energyOn || !s.showEnergy || this.over) return;
+    if (!s.energyOn || !s.showEnergy || this.over || !this.ch1EnergyShown()) return; // 5.10: hidden until the ball unlocks on board 7 (player view)
     const x = 16, y = 108, w = 128, h = 10;
     const band = this.energyColor(s);
     const color = band === 'green' ? 0x2fd16a : (band === 'yellow' ? 0xf2c94c : 0xe5484d);
@@ -2993,7 +2993,7 @@ class GameScene extends Phaser.Scene {
         board: { text: this.boardText.text, badge: { ...this.boardBadge }, textBounds: (({ x, y, width, height }) => ({ x, y, width, height }))(this.boardText.getBounds()) },
         hud: Object.fromEntries([['hits', this.hitsText], ['best', this.bestText], ['gems', this.gemsText], ['bestGems', this.bestGemsText], ['hint', this.hintText], ['board', this.boardText], ...this.chipTexts.map((t, i) => [`chip${i}`, t]), ...this.puHud.map((t, i) => [`pu${i}`, t]), ['puBanner', this.puBanner], ['addText', this.addText]].map(([k, t]) => [k, t.visible ? (({ x, y, width, height }) => ({ x, y, width, height }))(t.getBounds()) : null])),
         hintText: this.hintText.text,
-        energyBar: !!(s.energyOn && s.showEnergy && !this.over),
+        energyBar: !!(s.energyOn && s.showEnergy && !this.over && this.ch1EnergyShown()),
         gameOver: this.overPanel.visible,
         timer: firstTimer.visible,
         timersShown: this.timerTexts.filter((t) => t.visible).length,
