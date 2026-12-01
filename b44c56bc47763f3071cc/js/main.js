@@ -18,8 +18,8 @@ import {
   NEW_BALLOON,
   ADMIN_VERSION,
   HIT_ASSIST,
-} from './config.js?v=20261130j';
-import { bus } from './events.js?v=20261130j';
+} from './config.js?v=20261130k';
+import { bus } from './events.js?v=20261130k';
 import {
   createBalloon,
   resetBalloon,
@@ -30,12 +30,12 @@ import {
   drawGem,
   STONE_COLORS,
   BALLOON_PALETTE,
-} from './balloon.js?v=20261130j';
-import { createPlayer } from './player.js?v=20261130j';
-import { bindInput } from './input.js?v=20261130j';
-import { createScoring } from './scoring.js?v=20261130j';
-import { createRoundManager, balloonSlot } from './rounds.js?v=20261130j';
-import { applyArcadeBody } from './physics.js?v=20261130j';
+} from './balloon.js?v=20261130k';
+import { createPlayer } from './player.js?v=20261130k';
+import { bindInput } from './input.js?v=20261130k';
+import { createScoring } from './scoring.js?v=20261130k';
+import { createRoundManager, balloonSlot } from './rounds.js?v=20261130k';
+import { applyArcadeBody } from './physics.js?v=20261130k';
 import {
   DEFAULTS,
   SLIDERS,
@@ -50,7 +50,7 @@ import {
   realFromUi,
   snapUi,
   displayUi,
-} from './settings.js?v=20261130j';
+} from './settings.js?v=20261130k';
 import {
   getLevelState,
   onLevelsChange,
@@ -64,7 +64,7 @@ import {
   goToLevel,
   advanceLevel,
   stopLevels,
-} from './levels.js?v=20261130j';
+} from './levels.js?v=20261130k';
 
 // ---- Per-balloon hit counter (0-5), ported from public 0697599 ----
 const LABEL_GAP = 4;
