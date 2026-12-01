@@ -75,6 +75,22 @@ export const BOARDS = {
     keepGreen: true,
     blue: { x: 1060, y: 500, pinned: true },
   },
+  // 5.13 board 10: the chapter 1 door. No new ability: board 8's chain mirrored to the left (push the block left
+  // flush to the ledge, hop up, one roll under the gap), with board 6's pull toward a spike strip in the green phase
+  // (steer it off). 3 hits on the blue in the pocket open the chapter 1 door.
+  10: {
+    zone: [340, 1020],
+    block: { x: 700, w: 56, h: 44, track: [588, 960] },
+    spikes: { x: 880 },
+    wind: 20, windHoldMs: 1500,
+    solids: [
+      { kind: 'ledge', x1: 290, x2: 560, top: FLOOR_Y - 100, bottom: FLOOR_Y },
+      { kind: 'ceil', x1: 430, x2: 480, top: 300, bottom: FLOOR_Y - 100 - 46 },
+      { kind: 'wall', x1: 270, x2: 290, top: 300, bottom: FLOOR_Y },
+    ],
+    greenMinX: 600, blueMaxX: 410,
+    blue: { x: 360, y: 496, pinned: true },
+  },
 };
 const HELPER_H = 60;
 const BALL_H = 34;
@@ -406,6 +422,8 @@ export const ch1Methods = {
       const bb = b.body; if (!bb) continue;
       if (!b.jumpBalloon && c.greenMaxX && bb.center.x > c.greenMaxX) { bb.x -= bb.center.x - c.greenMaxX; if (bb.velocity.x > 0) bb.velocity.x = 0; }
       if (b.jumpBalloon && c.blueMinX && bb.center.x < c.blueMinX) { bb.x += c.blueMinX - bb.center.x; if (bb.velocity.x < 0) bb.velocity.x = 0; }
+      if (!b.jumpBalloon && c.greenMinX && bb.center.x < c.greenMinX) { bb.x += c.greenMinX - bb.center.x; if (bb.velocity.x < 0) bb.velocity.x = 0; }
+      if (b.jumpBalloon && c.blueMaxX && bb.center.x > c.blueMaxX) { bb.x -= bb.center.x - c.blueMaxX; if (bb.velocity.x > 0) bb.velocity.x = 0; }
     }
     // The balloon safe zone is held by main.js clampBalloonsToZone (boundsZone -> ch1BoundsZone); balloons also rest on the block.
     if (this.ch1Block) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, this.ch1Block.obj);
