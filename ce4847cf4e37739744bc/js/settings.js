@@ -92,6 +92,10 @@ export const DEFAULTS = {
   board3BlueDist: 500,    // 5.6: board 3 blue appears this many px from the guy after the fifth green hit (must need Run: see BOARD3_BLUE_DIST)
   board3GreenHits: 5,     // 5.6: green hits on board 3 that unlock Run (each hit refills its time limit)
   board1LimitSecs: 2.5,   // 5.4: board 1 balloon time limit in seconds (0 = off). Refills on every touch. See board1WallProof.
+  board4GreenDrift: 63,  // 5.7: board 4 green drift speed (px/s; about half the 126 px/s walk). Clamped 10-140 in the game.
+  board4BlueMul: 1.15,    // 5.7: board 4 blue speed x run speed (1.15 x 280 = 322 px/s)
+  board4BlueRange: 400,   // 5.7: board 4 blue turn range from its spawn (px). Clamped 100-400 so it stays inside the safe zone.
+  board4GreenHits: 5,     // 5.7: green hits on board 4 that release the blue
   spawnDriftPct: 10,      // 5.3: initial green / blue-step spawn drifts down at this % of its normal fall speed (0 = hover)
   board1LaunchH: 90,
   board1FallMul: 12,
@@ -161,6 +165,10 @@ export const SLIDERS = [
   { key: 'board3GreenHits', label: 'Board 3 green hits to unlock Run', min: 1, max: 10, step: 1, group: 'Board 1 (admin)' },
   { key: 'board1LimitSecs', label: 'Board 1 balloon time limit (s, 0 = off)', min: 0, max: 8, step: 0.1, group: 'Board 1 (admin)' },
   { key: 'spawnDriftPct', label: 'Spawn drift (% of fall speed)', min: 0, max: 100, step: 1, group: 'Board 1 (admin)' },
+  { key: 'board4GreenDrift', label: 'Board 4 green drift speed (px/s)', min: 10, max: 140, step: 1, group: 'Board 4 (admin)' },
+  { key: 'board4BlueMul', label: 'Board 4 blue speed (x run speed)', min: 0.5, max: 1.6, step: 0.05 },
+  { key: 'board4BlueRange', label: 'Board 4 blue turn range (px, max 400)', min: 100, max: 400, step: 10 },
+  { key: 'board4GreenHits', label: 'Board 4 green hits to release the blue', min: 1, max: 10, step: 1 },
   { key: 'board1LaunchH', label: 'Board 1 launch cap (px)', min: 40, max: 200, step: 5, group: 'Board 1 (admin)' },
   { key: 'board1FallMul', label: 'Board 1 gravity / fall x', min: 2, max: 30, step: 0.5 },
 ];
