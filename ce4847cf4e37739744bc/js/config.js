@@ -96,6 +96,15 @@ export const DOOR_OPEN_MS = 800;
 // 480 after every hit; it drifts down 46 px in the 2.5 s limit, so it never gets below 526 (walk reach 540).
 export const BOARD2_BLUE_Y = 480;
 export const BOARD1_BLUE_X = 785;
+// 5.6 board 3 (player view): balloons fall this much faster than on board 2 (gravity, drift and terminal speed).
+export const BOARD3_FALL_BOOST = 1.1;
+// 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
+// Walk = runSpeed x walkMul = 280 x 0.45 = 126 px/s, run = 280 px/s, balloon time limit 2.5 s: walking covers
+// 315 px, running 700 px. Hands/body reach about 55 px of that, so the blue needs a 445 px approach:
+// 3.5 s walking (too slow, limit 2.5 s) vs 1.6 s running (0.9 s to spare). Admin slider 'board3BlueDist'.
+export const BOARD3_BLUE_DIST = 500;
+// 5.6 board 3: the door stands this far past the blue, on the side away from the guy (board 1: 85).
+export const BOARD3_DOOR_GAP = 85;
 export const BOARD1_DOOR = { x: 700, w: 44, h: 100 };
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off

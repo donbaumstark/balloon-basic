@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5i';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -490,7 +490,7 @@ class GameScene extends Phaser.Scene {
       this.makeLevelBreakBalloons(s);
       return;
     }
-    if (this.boardOnEff(s) && this.levelNum() <= 2) {
+    if (this.boardOnEff(s) && this.levelNum() <= 3) {
       this.makeBoardBalloons(s);
       return;
     }
@@ -586,7 +586,8 @@ class GameScene extends Phaser.Scene {
 
   board1GravityMul(s = getSettings()) {
     const mul = Number(s.board1FallMul);
-    return Number.isFinite(mul) && mul > 0 ? mul : 12;
+    const base = Number.isFinite(mul) && mul > 0 ? mul : 12;
+    return this.playerBoard3() ? base * BOARD3_FALL_BOOST : base; // 5.6: board 3 balloons fall about 10 % faster than board 2's
   }
 
   highBalloonY() { return FLOOR_Y - 190; }
@@ -644,8 +645,9 @@ class GameScene extends Phaser.Scene {
   board1ExtrasOn(s = getSettings()) { return isAdminView() && !!s.board1Extras; }
   // 5.4: the 1-2 board flow is always on for players on board 1, whatever an old admin save says.
   boardOnEff(s = getSettings()) { return !!s.boardOn || this.playerScripted(); }
+  // 5.6: and player board 3.
   // 5.5: also true for player board 2 (same stripped treatment: no extras, walls solid, time limit, no ground loss).
-  board1Clean(s = getSettings()) { return (this.levelNum() === 1 && !this.board1ExtrasOn(s)) || this.playerBoard2(); }
+  board1Clean(s = getSettings()) { return (this.levelNum() === 1 && !this.board1ExtrasOn(s)) || this.playerBoard2() || this.playerBoard3(); }
   // 5.3: board 1 movement is walk only (admin view can switch it off to test).
   // 5.5: hop is locked on board 1, and on player board 2 until Jump is unlocked (fifth green hit). Run, sprint and dive stay locked on board 2.
   hopLocked(s = getSettings()) { return this.walkOnly(s) && !(this.playerBoard2() && hasJump()); }
@@ -851,7 +853,7 @@ class GameScene extends Phaser.Scene {
 
   // Ramp: start with startBalloons, add one every rampEvery s up to maxBalloons.
   stepRamp(time, s) {
-    if (featureOn('levelBreaksOn', s) || (this.boardOnEff(s) && this.levelNum() <= 2)) { this.rampAt = time; return; }
+    if (featureOn('levelBreaksOn', s) || (this.boardOnEff(s) && this.levelNum() <= 3)) { this.rampAt = time; return; }
     if (!s.rampOn || !this.balloons.length || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
     if (time - this.rampAt >= s.rampEvery * 1000) { this.rampAt = time; this.addBalloon('ramp'); }
   }
@@ -1199,8 +1201,10 @@ class GameScene extends Phaser.Scene {
   // Random layout per round: spread out, off the start spot, inside the walls.
   // 5.4: player view on board 1 has no obstacles, gems, wall gems or helpers: they are never created at all.
   // 5.5: player view, boards 1 and 2: the stripped, scripted boards (green and blue only).
-  playerScripted() { return this.levelNum() <= 2 && !isAdminView(); }
+  // 5.6: board 3 is a stripped, scripted board too (green and blue only), so boards 1-3 are scripted in player view.
+  playerScripted() { return this.levelNum() <= 3 && !isAdminView(); }
   playerBoard2() { return this.levelNum() === 2 && !isAdminView(); }
+  playerBoard3() { return this.levelNum() === 3 && !isAdminView(); }
 
   clearObstacles() {
     if (this.obsCollider) { this.obsCollider.destroy(); this.obsCollider = null; }
