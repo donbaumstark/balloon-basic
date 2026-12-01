@@ -10,6 +10,37 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Balloon">
+  <script>
+    // Self-update: GitHub Pages caches index.html (max-age=600) and a home-screen icon can keep an old copy.
+    // Fetch version.json with cache:no-store; if it names a newer build, replace this URL with ?v=<that version> once.
+    window.BALLOON_BUILD = { version: '5.7', cache: '20261201v5k' };
+    (function () {
+      var RUNNING = window.BALLOON_BUILD.version;
+      var KEY = 'balloon.updatedTo';
+      var check = function () {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        var url = new URL('version.json', location.href);
+        url.searchParams.set('t', String(Date.now()));
+        fetch(url.toString(), { cache: 'no-store' }).then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (data) {
+          if (!data) return;
+          var next = String(data.version || '');
+          if (!next || next === RUNNING) return;
+          var here = new URL(location.href);
+          if (here.searchParams.get('v') === next) return;
+          try { if (sessionStorage.getItem(KEY) === next) return; sessionStorage.setItem(KEY, next); } catch (e) {}
+          here.searchParams.set('v', next);
+          location.replace(here.toString());
+        }).catch(function () {});
+      };
+      check();
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') check();
+      });
+    })();
+  </script>
   <link rel="manifest" href="manifest.webmanifest?v=20261201v5k">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261201v5k">
   <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png?v=20261201v5k">
