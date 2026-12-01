@@ -81,6 +81,16 @@ export const GUY = {
 // never come on screen in that time (see board1WallProof in main.js).
 export const BOARD1_SPAWN_DX = 130;
 export const BOARD1_SPAWN_Y = 592;
+// 5.7.2: on player board 1, and at the start of board 2, balloons spawn larger,
+// start higher, and move slower, then ease to the current (5.7.1) values.
+// Progress = max(hits / EARLY.hits, elapsed / EARLY.secs), capped at 1 (whichever comes first).
+export const EARLY = {
+  size: 1.25,   // spawn size vs the current balloon radius
+  lift: 60,     // spawn this many px higher (smaller y); still on screen at the four phone sizes
+  speed: 0.70,  // fall / drift speed at the start
+  hits: 8,      // ease to 1x / 0 lift / 100% speed over this many hits...
+  secs: 30,     // ...or this many seconds, whichever comes first
+};
 // Board 1 step two: the blue balloon drifts in at about head height (so a walk-only
 // guy can reach it) and, at the default 10 % drift, also lands in about 3.0 s.
 export const BOARD1_BLUE_Y = 611;

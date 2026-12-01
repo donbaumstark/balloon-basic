@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, EARLY, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5l';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -468,7 +468,7 @@ class GameScene extends Phaser.Scene {
 
   makeOneBalloon(kind, x, y, vx = 0, vy = 0, id = null, keepPhys = null) {
     const s = getSettings();
-    const r = s.balloonRadius;
+    const r = this.earlyRadius(s);
     const phys = spreadPhys(s, kind, keepPhys);
     const obj = this.add.circle(x, y, r, 0x000000, 0);
     this.physics.add.existing(obj);
@@ -525,6 +525,7 @@ class GameScene extends Phaser.Scene {
   makeBoardBalloons(s) {
     this.destroyBalloons();
     this.rampAt = this.time.now;
+    this.armEarlyEase();
     const first = KIND_BY_ID.red;
     const second = KIND_BY_ID.blue;
     if (this.levelNum() >= 2 && !this.playerScripted()) {
@@ -568,7 +569,7 @@ class GameScene extends Phaser.Scene {
   // to the side of the guy so he walks into it. No other balloon is spawned.
   spawnBoard1Green() {
     const x = BALLOON_START.x + BOARD1_SPAWN_DX;
-    const y = BOARD1_SPAWN_Y;
+    const y = this.earlySpawnY(BOARD1_SPAWN_Y);
     // No height/rise-speed spread: board-1 airtime has to stay under the
     // run-to-wall budget, so the first balloon is deterministic.
     const kind = KIND_BY_ID.green;
@@ -585,7 +586,7 @@ class GameScene extends Phaser.Scene {
   // speed (terminal speed, times the board-1 fall multiplier the green falls at).
   driftSpeed(b, s = getSettings()) {
     const pct = clamp(Number(s.spawnDriftPct), 0, 100);
-    return (Number.isFinite(pct) ? pct : 10) / 100 * this.fallCap(b) * this.board1GravityMul(s);
+    return (Number.isFinite(pct) ? pct : 10) / 100 * this.fallCap(b) * this.board1GravityMul(s) * this.earlySpeedMul();
   }
 
   isBoard1Starter(b) {
@@ -621,7 +622,8 @@ class GameScene extends Phaser.Scene {
       this.board3BlueDir = doorDir;
     }
     if (x === null) x = this.board1Clean() ? BOARD1_BLUE_X : clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80); // 5.5: fixed spot on the clean boards
-    const y = this.playerBoard4() ? BOARD4_BLUE_Y : (this.playerBoard2() ? BOARD2_BLUE_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY())); // 5.7: board 4 blue stays just above standing reach
+    const baseY = this.playerBoard4() ? BOARD4_BLUE_Y : (this.playerBoard2() ? BOARD2_BLUE_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY())); // 5.7: board 4 blue stays just above standing reach
+    const y = this.earlySpawnY(baseY);
     const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
@@ -728,8 +730,11 @@ class GameScene extends Phaser.Scene {
     for (const b of this.balloons) {
       if (z) {
         const x = b.body.center.x;
-        if (x < z.lo) { b.body.x += z.lo - x; b.body.velocity.x = Math.max(0, b.body.velocity.x); }
-        else if (x > z.hi) { b.body.x += z.hi - x; b.body.velocity.x = Math.min(0, b.body.velocity.x); }
+        const baseR = s.balloonRadius || 36;
+        const extra = Math.max(0, (b.r || baseR) - baseR); // bigger early balloons: keep center+radius inside the same zone edge
+        const lo = z.lo + extra, hi = z.hi - extra;
+        if (x < lo) { b.body.x += lo - x; b.body.velocity.x = Math.max(0, b.body.velocity.x); }
+        else if (x > hi) { b.body.x += hi - x; b.body.velocity.x = Math.min(0, b.body.velocity.x); }
       }
       // Board 2 blue stays above standing reach (the hop gate) by hovering at BOARD2_BLUE_MAX_Y.
       if (this.playerBoard2() && b.jumpBalloon && b.body.center.y > BOARD2_BLUE_MAX_Y) {
@@ -1342,9 +1347,46 @@ class GameScene extends Phaser.Scene {
   // 5.6: board 3 is a stripped, scripted board too (green and blue only), so boards 1-3 are scripted in player view.
   // 5.7: board 4 (the chase) is a stripped, scripted board too: boards 1-4 are scripted in player view.
   playerScripted() { return this.levelNum() <= 4 && !isAdminView(); }
+  playerBoard1() { return this.levelNum() === 1 && !isAdminView(); }
   playerBoard2() { return this.levelNum() === 2 && !isAdminView(); }
   playerBoard3() { return this.levelNum() === 3 && !isAdminView(); }
   playerBoard4() { return this.levelNum() === 4 && !isAdminView(); }
+
+  // 5.7.2: early-game ease on player board 1, and again at the start of board 2.
+  // Size, spawn height and fall/drift speed start boosted/slower and ease to the 5.7.1 values.
+  earlyOn() { return this.playerBoard1() || this.playerBoard2(); }
+  armEarlyEase() { this.earlyAt = this.earlyOn() ? this.time.now : null; }
+  earlyProgress() {
+    if (!this.earlyOn() || this.earlyAt == null) return 1;
+    const hits = Math.max(0, this.hits || 0);
+    const secs = Math.max(0, (this.time.now - this.earlyAt) / 1000);
+    return clamp(Math.max(hits / EARLY.hits, secs / EARLY.secs), 0, 1);
+  }
+  earlySizeMul() { return this.earlyOn() ? EARLY.size + (1 - EARLY.size) * this.earlyProgress() : 1; }
+  earlySpeedMul() { return this.earlyOn() ? EARLY.speed + (1 - EARLY.speed) * this.earlyProgress() : 1; }
+  earlyLift() { return this.earlyOn() ? EARLY.lift * (1 - this.earlyProgress()) : 0; }
+  earlySpawnY(base) {
+    const r = this.earlyRadius();
+    // Keep the top of the balloon on screen (below the canvas top, with a small margin).
+    return Math.max(r + 8, base - this.earlyLift());
+  }
+  earlyRadius(s = getSettings()) { return (s.balloonRadius || 36) * this.earlySizeMul(); }
+  applyEarlyBalloonSize(s = getSettings()) {
+    if (!this.balloons || !this.balloons.length) return;
+    const r = this.earlyOn() ? this.earlyRadius(s) : (s.balloonRadius || 36);
+    for (const b of this.balloons) {
+      if (!b.body) continue;
+      if (Math.abs((b.r || 0) - r) < 0.05) { b.r = r; continue; }
+      const cx = b.body.center.x, cy = b.body.center.y;
+      const vx = b.body.velocity.x, vy = b.body.velocity.y;
+      b.r = r;
+      if (b.obj && b.obj.setRadius) b.obj.setRadius(r);
+      b.body.setCircle(r);
+      b.body.position.x = cx - b.body.halfWidth;
+      b.body.position.y = cy - b.body.halfHeight;
+      b.body.velocity.set(vx, vy);
+    }
+  }
 
   clearObstacles() {
     if (this.obsCollider) { this.obsCollider.destroy(); this.obsCollider = null; }
@@ -1468,6 +1510,7 @@ class GameScene extends Phaser.Scene {
     if (this.boardStep === 'door' && this.doorUntil && time >= this.doorUntil && !this.over) this.finishDoor();
     if (!this.over && !this.winOpen) {
       const s = getSettings();
+      this.applyEarlyBalloonSize(s);
       // Terminal velocity per balloon: fall speed is capped; rising is not.
       for (const b of this.balloons) {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
@@ -1483,7 +1526,7 @@ class GameScene extends Phaser.Scene {
         } // 5.3: slow drift until touched
         else {
           const board1 = this.board1Flight(b);
-          const fallMul = board1 ? this.board1GravityMul(getSettings()) : 1;
+          const fallMul = (board1 ? this.board1GravityMul(s) : 1) * this.earlySpeedMul();
           if (b.body.velocity.y < 0) {
             b.body.setGravityY(b.phys.riseG || b.phys.g * fallMul);
             if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g * fallMul); b.peakY = null; if (b.reDrift) { b.reDrift = false; b.drifting = true; b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } }
@@ -2871,6 +2914,7 @@ class GameScene extends Phaser.Scene {
       showHidden: !!s.showHidden,
       winOpen: !!this.winOpen,
       bounds: { zone: this.boundsZone(s), guyLimits: this.guyLimits(), speed: this.boundsSpeed(s) },
+      early: { on: this.earlyOn(), progress: this.earlyProgress(), sizeMul: this.earlySizeMul(), speedMul: this.earlySpeedMul(), lift: this.earlyLift(), radius: this.earlyRadius(s), at: this.earlyAt, hits: this.hits || 0, secs: this.earlyAt == null ? 0 : (this.time.now - this.earlyAt) / 1000 },
       run: { unlocked: hasRun(), walkOnly: this.walkOnly(s), sprintLocked: this.sprintLocked(), hopCap: Number.isFinite(this.hopSpeedCap(s)) ? this.hopSpeedCap(s) : null, speed: this.guySpeed(s), greenHitsNeeded: this.greenHitsNeeded(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'RUN!'), energy: this.energy },
       jump: { unlocked: hasJump(), hopLocked: this.hopLocked(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'JUMP!'), flashAlpha: this.jumpFlashRect ? this.jumpFlashRect.alpha : 0, sub: !!(this.jumpSubText && this.jumpSubText.visible) },
       xTrack: this.xTrack ? { ...this.xTrack } : null,
