@@ -1804,7 +1804,9 @@ class GameScene extends Phaser.Scene {
     if (card) card.hidden = true;
     this.winOpen = false;
     const next = Math.max(2, this.levelNum() + 1);
+    this.continuing = true; // passing a board is not an admin jump
     setSetting('level', next);
+    this.continuing = false;
     saveProgress({ reached: Math.max(loadProgress().reached, next) });
     this.physics.resume();
     this.steer.id = null;
@@ -2075,7 +2077,7 @@ class GameScene extends Phaser.Scene {
     else if (key === 'startBalloons') this.refreshBalloons(false, this.startCount(getSettings()));
     else if (key === 'maxBalloons') this.refreshBalloons(false, Math.min(this.balloons.length, getSettings().maxBalloons));
     else if (key === 'obstacleCount') this.layoutObstacles(this.guy.body.center.x);
-    else if (key === 'level') this.applyLevel(null);
+    else if (key === 'level') { this.applyLevel(null); if (!this.continuing) this.restart(); } // 5.3: admin jump-to-board starts that board fresh
     else if (key === 'fallScale' || key === 'riseScale' || key === 'heightSpread' || key === 'riseSpread' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     if (key === 'showLines' || key === 'scrollTimeMarks' || key === 'walkMul' || key === 'runSpeed' || key === '*') this.redrawWorld();
     if (key === 'wallGems' || key === '*') this.resetWallGems();
@@ -2461,7 +2463,7 @@ function buildSettingsPanel(getScene) {
     const s = getSettings();
     const admin = isAdminView();
     body.innerHTML = '';
-    title.textContent = admin ? 'Settings (5.2, admin)' : 'Settings (5.2)';
+    title.textContent = admin ? `Settings (${VERSION}, admin)` : `Settings (${VERSION})`;
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('log-btn', admin);
     show('reset-walls', admin);
@@ -2488,14 +2490,14 @@ function buildSettingsPanel(getScene) {
     if (!admin) return;
 
     // Level design (admin only): pick the level, then its four switches.
-    group('Level design (admin)');
+    group('Jump to board and board design (admin)');
     const lrow = document.createElement('label');
     lrow.className = 'settings-row';
-    lrow.innerHTML = '<span class="settings-name">Editing level (also the level played)</span>';
+    lrow.innerHTML = '<span class="settings-name">Jump to board (also the board played)</span>';
     const lsel = document.createElement('select');
     lsel.id = 'set-level';
     for (let n = LEVEL_MIN; n <= LEVEL_MAX; n += 1) {
-      const o = document.createElement('option'); o.value = String(n); o.textContent = `Level ${n} (age ${n})`;
+      const o = document.createElement('option'); o.value = String(n); o.textContent = `Board ${n} (${Math.ceil(n / 10)}.${((n - 1) % 10) + 1})`;
       if (n === clampLevel(s.level)) o.selected = true;
       lsel.appendChild(o);
     }
@@ -2505,7 +2507,7 @@ function buildSettingsPanel(getScene) {
     for (const t of LEVEL_TOGGLES) {
       const row = document.createElement('label');
       row.className = 'settings-row';
-      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = `Level ${clampLevel(s.level)}: ${t.label}`;
+      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = `Board ${clampLevel(s.level)}: ${t.label}`;
       const input = document.createElement('input');
       input.type = 'checkbox'; input.checked = lt[t.key]; input.id = `lvl-${t.key}`;
       input.addEventListener('change', () => setLevelToggle(getSettings().level, t.key, input.checked));
