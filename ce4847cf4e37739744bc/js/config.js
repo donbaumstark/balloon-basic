@@ -1,4 +1,4 @@
-// Balloon 3.0 config (copied from 2.0 round one). One guy, one balloon, one room.
+// Balloon 3.0 config. Scroller: one guy, one balloon, a world ~4 screens wide.
 export const VERSION = '3.0';
 export const WIDTH = 390;
 export const HEIGHT = 844;
@@ -16,7 +16,11 @@ export const FLOOR_Y = 684;
 export const BALLOON_TYPES = [
   { id: 'main', color: '#e5484d', gravity: 250, radius: 36 },
 ];
-export const BALLOON_START = { x: WIDTH / 2, y: 170 };
+// Scroller world (3.0): about four screens wide; the camera follows the guy.
+export const WORLD_W = WIDTH * 4;
+export const WALL = 10;              // wall thickness at each map end (game px)
+export const FLOAT_GRAVITY = 40;     // gentle balloon gravity (px/s^2); fall speed is capped (terminal velocity)
+export const BALLOON_START = { x: WORLD_W / 2, y: 170 };
 
 // Guy (stick figure). Body box 28x84; feet at the bottom of the box.
 export const GUY = {

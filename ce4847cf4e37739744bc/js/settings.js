@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=20261130v3d';
+import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=20261201v3e';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -7,40 +7,34 @@ export const COLOR_CHOICES = [
 
 export const DEFAULTS = {
   balloonColor: BALLOON_TYPES[0].color,
-  balloonGravity: BALLOON_TYPES[0].gravity,
+  fallTime: 30,       // seconds from the ceiling to the ground (speed dynamic)
+  riseHeight: 420,    // px the balloon climbs after a touch (speed dynamic)
   balloonRadius: BALLOON_TYPES[0].radius,
-  hitPower: 560,
-  sidePush: 160,
   runSpeed: 280,
-  jumpStrength: 560,
-  midAirRehits: false,
   sound: true,
   showHits: true,
   showBest: true,
   showTimer: true,
-  showJoystick: true,
+  showArrow: true,
   showHitHint: true,
   showGameOver: true,
   showVersion: true,
 };
 
 export const SLIDERS = [
-  { key: 'balloonGravity', label: 'Balloon fall speed (gravity)', min: 1, max: 800, step: 1 },
+  { key: 'fallTime', label: 'Fall time, top to ground (s)', min: 3, max: 120, step: 1 },
+  { key: 'riseHeight', label: 'Rise height after a touch (px)', min: 40, max: 640, step: 10 },
   { key: 'balloonRadius', label: 'Balloon size (hitbox radius)', min: 20, max: 60, step: 1 },
-  { key: 'hitPower', label: 'Hit power', min: 250, max: 900, step: 10 },
-  { key: 'sidePush', label: 'Side push on hit', min: 0, max: 400, step: 10 },
   { key: 'runSpeed', label: 'Guy run speed', min: 100, max: 600, step: 10 },
-  { key: 'jumpStrength', label: 'Guy jump strength', min: 250, max: 900, step: 10 },
 ];
 
 export const TOGGLES = [
-  { key: 'midAirRehits', label: 'Mid-air re-hits', group: 'Play' },
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },
   { key: 'showBest', label: 'High score', group: 'Show on screen' },
   { key: 'showTimer', label: 'Time-to-ground timer', group: 'Show on screen' },
-  { key: 'showJoystick', label: 'Joystick graphic', group: 'Show on screen' },
-  { key: 'showHitHint', label: 'Hit-zone hint', group: 'Show on screen' },
+  { key: 'showArrow', label: 'Off-screen balloon arrow', group: 'Show on screen' },
+  { key: 'showHitHint', label: 'Run hint text', group: 'Show on screen' },
   { key: 'showGameOver', label: 'Game-over panel text', group: 'Show on screen' },
   { key: 'showVersion', label: 'Version label', group: 'Show on screen' },
 ];

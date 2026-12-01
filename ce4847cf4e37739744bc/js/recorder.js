@@ -9,7 +9,7 @@
 // Only the last MAX_SESSIONS sessions are kept. Ended sessions are also
 // saved best-effort to localStorage (balloon3.log.v1) so they survive a
 // reload; if storage is full, older sessions are left out of the saved copy.
-import { VERSION, STORAGE_LOG } from './config.js?v=20261130v3d';
+import { VERSION, STORAGE_LOG } from './config.js?v=20261201v3e';
 
 const MAX_SESSIONS = 5;
 const MAX_FRAMES = 36000;      // ~10 min at 60 fps
@@ -18,7 +18,7 @@ const MAX_EVENTS = 5000;
 const DROP_CHUNK = 600;        // drop oldest in chunks (cheap)
 
 // Per-frame columns (each frame is one array, compact for memory).
-export const FRAME_COLUMNS = ['t', 'frame', 'balloonX', 'balloonY', 'balloonVx', 'balloonVy', 'playerX', 'playerY', 'playerVx', 'playerVy'];
+export const FRAME_COLUMNS = ['t', 'frame', 'balloonX', 'balloonY', 'balloonVx', 'balloonVy', 'playerX', 'playerY', 'playerVx', 'playerVy', 'cameraX'];
 
 const r1 = (n) => Math.round(n * 10) / 10;
 let sessions = loadSaved();
@@ -84,7 +84,7 @@ export function startSession(now, settings, reason) {
   event(now, 'start', { reason });
 }
 
-// Player input: { type: 'axis'|'jump'|'touchDown'|'touchUp'|'key', source, ... }
+// Player input: { type: 'steerDown'|'steerUp'|'direction'|'key', source, ... }
 export function input(now, type, data) {
   if (!cur || cur.endedAt) return;
   cur.inputs.push({ t: Math.round(now - cur.t0), type, ...data });
@@ -97,11 +97,11 @@ export function event(now, type, data) {
   trim(cur.events, MAX_EVENTS, cur, 'events');
 }
 
-export function frame(now, loopFrame, bb, gb) {
+export function frame(now, loopFrame, bb, gb, camX) {
   if (!cur || cur.endedAt) return;
   cur.frames.push([Math.round(now - cur.t0), loopFrame,
     r1(bb.center.x), r1(bb.center.y), r1(bb.velocity.x), r1(bb.velocity.y),
-    r1(gb.center.x), r1(gb.center.y), r1(gb.velocity.x), r1(gb.velocity.y)]);
+    r1(gb.center.x), r1(gb.center.y), r1(gb.velocity.x), r1(gb.velocity.y), r1(camX || 0)]);
   trim(cur.frames, MAX_FRAMES, cur, 'frames');
 }
 

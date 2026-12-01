@@ -1,18 +1,22 @@
-// Balloon 2.0, round one: one guy, one balloon, one room. Keep it up.
+// Balloon 3.0 scroller: one guy, one balloon, a world about four screens wide.
+// One finger: the guy runs toward wherever the finger is. Any touch between
+// the balloon and the guy launches it straight up (no jump, no hit button).
+// The balloon floats down slowly (capped fall speed); touching the ground ends the game.
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
-  REHIT_MIN_VY, REHIT_COOLDOWN_MS, OBSTACLES, STORAGE_BEST, debugEnabled,
-} from './config.js?v=20261130v3d';
+  OBSTACLES, STORAGE_BEST, WORLD_W, WALL, FLOAT_GRAVITY, debugEnabled,
+} from './config.js?v=20261201v3e';
 import {
   DEFAULTS, SLIDERS, TOGGLES, COLOR_CHOICES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261130v3d';
-import { unlockAudio, playPop, popCount } from './sound.js?v=20261130v3d';
-import * as Sound from './sound.js?v=20261130v3d';
-import * as Rec from './recorder.js?v=20261130v3d'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3e';
+import { unlockAudio, playPop, popCount } from './sound.js?v=20261201v3e';
+import * as Sound from './sound.js?v=20261201v3e';
+import * as Rec from './recorder.js?v=20261201v3e'; // 3.0 session recorder (read-only)
 
-const JOY = { restX: 96, restY: FLOOR_Y + 80, radius: 46, knob: 22, dead: 0.15 };
-const HIT_HINT = { x: WIDTH * 0.75, y: FLOOR_Y + 80 };
+const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
+const SWING_MS = 260;      // cosmetic arm swing after a touch
+const STEER_DEAD = 6;      // px: close enough, stop under the finger
 
 function loadBest() {
   try { return Math.max(0, parseInt(localStorage.getItem(STORAGE_BEST) || '0', 10) || 0); } catch (e) { return 0; }
@@ -23,17 +27,30 @@ function saveBest(n) {
 const hex = (c) => parseInt(String(c).replace('#', ''), 16);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// Round one balloon = BALLOON_TYPES[0] with admin overrides.
+// Speed dynamic. From the admin "fall time" (ceiling to ground, seconds) and
+// "rise height" (px climbed after a touch), work out a gentle gravity g, a
+// capped fall speed vmax (terminal velocity) and the launch speed.
+// Distance d = vmax*T - vmax^2/(2g)  ->  vmax = gT - sqrt(g^2 T^2 - 2 g d).
+function physicsFor(s) {
+  const r = s.balloonRadius;
+  const d = Math.max(1, FLOOR_Y - 2 * r);           // ceiling to ground for the balloon's bottom
+  const T = Math.max(1, s.fallTime);
+  const g = Math.max(FLOAT_GRAVITY, (2.5 * d) / (T * T));
+  const vmax = g * T - Math.sqrt(Math.max(0, g * g * T * T - 2 * g * d));
+  const launch = Math.sqrt(2 * g * Math.max(1, s.riseHeight));
+  return { g, vmax, launch, d, T };
+}
+
 function balloonSpec() {
   const s = getSettings();
-  return { ...BALLOON_TYPES[0], color: s.balloonColor, gravity: s.balloonGravity, radius: s.balloonRadius };
+  return { ...BALLOON_TYPES[0], color: s.balloonColor, radius: s.balloonRadius, ...physicsFor(s) };
 }
 
 class GameScene extends Phaser.Scene {
   constructor() { super('game'); }
 
   create() {
-    this.physics.world.setBounds(0, 0, WIDTH, FLOOR_Y);
+    this.physics.world.setBounds(WALL, 0, WORLD_W - 2 * WALL, FLOOR_Y);
     this.input.addPointer(2);
 
     this.hits = 0;
@@ -41,36 +58,45 @@ class GameScene extends Phaser.Scene {
     this.over = false;
     this.overAt = 0;
     this.lastHitAt = -1e9;
-    this.hitThisJump = false;
-    this.jumpRequestAt = -1e9;
+    this.swingAt = -1e9;
     this.runPhase = 0;
-    this.joy = { id: null, baseX: JOY.restX, baseY: JOY.restY, knobX: JOY.restX, knobY: JOY.restY, axis: 0 };
+    this.steer = { id: null, sx: 0 }; // finger in screen px; converted to world x every frame
 
-    this.drawRoom();
+    this.drawWorld();
     this.obstacles = this.createObstacles(OBSTACLES);
 
     // Guy: invisible arcade box; the stick figure is drawn on top.
-    this.guy = this.add.rectangle(WIDTH / 2, FLOOR_Y - GUY.height / 2, GUY.width, GUY.height, 0x000000, 0);
+    this.guy = this.add.rectangle(BALLOON_START.x, FLOOR_Y - GUY.height / 2, GUY.width, GUY.height, 0x000000, 0);
     this.physics.add.existing(this.guy);
     this.guy.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
     if (this.obstacles) this.physics.add.collider(this.guy, this.obstacles);
 
     this.balloonGfx = this.add.graphics().setDepth(5);
     this.guyGfx = this.add.graphics().setDepth(6);
-    this.uiGfx = this.add.graphics().setDepth(8);
+    this.uiGfx = this.add.graphics().setDepth(18).setScrollFactor(0);
     this.makeBalloon(BALLOON_START.x, BALLOON_START.y, 0, 0);
 
+    // Camera follows the guy sideways only; the world is exactly one screen tall.
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, WORLD_W, HEIGHT);
+    cam.startFollow(this.guy, false, 0.18, 0);
+    cam.centerOn(this.guy.x, HEIGHT / 2);
+
     const font = { fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontStyle: 'bold', resolution: TEXT_RES };
-    this.hitsText = this.add.text(16, 12, '', { ...font, fontSize: '28px', color: '#eceae4' }).setDepth(20);
-    this.bestText = this.add.text(WIDTH - 16, 18, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20);
-    this.hintText = this.add.text(HIT_HINT.x, HIT_HINT.y, 'TAP TO HIT', { ...font, fontSize: '17px', color: '#9a9890' })
-      .setOrigin(0.5).setDepth(9);
+    this.hitsText = this.add.text(16, 12, '', { ...font, fontSize: '28px', color: '#eceae4' }).setDepth(20).setScrollFactor(0);
+    this.bestText = this.add.text(WIDTH - 16, 18, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
+    this.hintText = this.add.text(HINT.x, HINT.y, 'HOLD A FINGER TO RUN THERE', { ...font, fontSize: '16px', color: '#9a9890' })
+      .setOrigin(0.5).setDepth(9).setScrollFactor(0);
     // Time-to-ground timer (display only): follows the balloon, dark outline for contrast.
     this.timerText = this.add.text(0, 0, '', { ...font, fontSize: '18px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 })
       .setOrigin(0.5, 1).setDepth(19).setVisible(false);
     this.timerValue = null;
+    // Off-screen balloon arrow label (time to ground), fixed on screen.
+    this.arrowText = this.add.text(0, 0, '', { ...font, fontSize: '15px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 })
+      .setOrigin(0.5).setDepth(19).setScrollFactor(0).setVisible(false);
+    this.arrowSide = 0;
 
-    this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false);
+    this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false).setScrollFactor(0);
     const bg = this.add.rectangle(0, 0, 300, 210, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
     this.overTitle = this.add.text(0, -70, 'Game over', { ...font, fontSize: '32px', color: '#eceae4' }).setOrigin(0.5);
     this.overHits = this.add.text(0, -22, '', { ...font, fontSize: '22px', color: '#eceae4' }).setOrigin(0.5);
@@ -80,19 +106,29 @@ class GameScene extends Phaser.Scene {
 
     this.bindInput();
     this.applyUi();
-    this.recDir = 0; this.recTouchAxis = 0; // recorder hook
+    this.recDir = 0; // recorder hook
     Rec.startSession(this.time.now, getSettings(), 'load'); // recorder hook
     this.unsub = onSettingsChange((s, key) => this.onSettings(key));
     this.events.once('shutdown', () => this.unsub && this.unsub());
   }
 
-  // ---- Room ----
-  drawRoom() {
+  // ---- World: floor, walls at both map ends, faint markers so scrolling reads ----
+  drawWorld() {
     const g = this.add.graphics().setDepth(1);
-    g.fillStyle(0x161a17, 1).fillRect(0, FLOOR_Y, WIDTH, HEIGHT - FLOOR_Y);
-    g.lineStyle(3, 0x3a3e3a, 1);
-    g.strokeRect(1.5, 1.5, WIDTH - 3, FLOOR_Y - 1.5);
-    g.lineStyle(4, 0x6f6d66, 1).lineBetween(0, FLOOR_Y, WIDTH, FLOOR_Y);
+    g.fillStyle(0x161a17, 1).fillRect(0, FLOOR_Y, WORLD_W, HEIGHT - FLOOR_Y);
+    // Background panels, one shade change per screen.
+    for (let i = 0; i < WORLD_W / WIDTH; i += 1) {
+      g.fillStyle(i % 2 ? 0x121512 : 0x101311, 1).fillRect(i * WIDTH, 0, WIDTH, FLOOR_Y);
+    }
+    g.lineStyle(2, 0x1d211e, 1);
+    for (let x = 65; x < WORLD_W; x += 130) g.lineBetween(x, 40, x, FLOOR_Y - 40);
+    g.lineStyle(3, 0x3a3e3a, 1).lineBetween(0, 1.5, WORLD_W, 1.5); // ceiling
+    g.lineStyle(4, 0x6f6d66, 1).lineBetween(0, FLOOR_Y, WORLD_W, FLOOR_Y);
+    g.lineStyle(2, 0x3a3e3a, 1);
+    for (let x = 0; x <= WORLD_W; x += 65) g.lineBetween(x, FLOOR_Y + 2, x, FLOOR_Y + 12);
+    // Walls at the map ends.
+    g.fillStyle(0x6f6d66, 1).fillRect(0, 0, WALL, FLOOR_Y).fillRect(WORLD_W - WALL, 0, WALL, FLOOR_Y);
+    g.fillStyle(0xc9a227, 1).fillRect(WALL - 2, 0, 2, FLOOR_Y).fillRect(WORLD_W - WALL, 0, 2, FLOOR_Y);
   }
 
   // Obstacle hook: static bodies from config, colliding with balloon + guy.
@@ -118,16 +154,16 @@ class GameScene extends Phaser.Scene {
     const b = this.add.circle(x, y, r, 0x000000, 0);
     this.physics.add.existing(b);
     b.body.setCircle(r, 0, 0);
-    // Walls / ceiling / floor do not bounce: bounce 0, so it stops sideways
-    // motion and slides down a wall.
-    b.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(spec.gravity).setDragX(30);
+    // Ceiling / walls / floor do not bounce (bounce 0). No wind: no sideways motion.
+    b.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(spec.g).setDragX(30);
     b.body.setVelocity(vx, vy);
     this.balloon = b;
     this.balloonR = r;
+    this.phys = spec;
     if (this.obstacles) this.balloonCollider = this.physics.add.collider(b, this.obstacles);
   }
 
-  // ---- Input ----
+  // ---- Input: one finger steers; nothing else ----
   bindInput() {
     this.input.on('pointerdown', (p) => {
       unlockAudio();
@@ -135,39 +171,18 @@ class GameScene extends Phaser.Scene {
         if (this.time.now - this.overAt > 450) this.restart();
         return;
       }
-      if (p.x < WIDTH / 2) {
-        if (this.joy.id === null) {
-          Rec.input(this.time.now, 'touchDown', { source: 'touch', side: 'left', x: Math.round(p.x), y: Math.round(p.y) }); // recorder hook
-          this.joy.id = p.id;
-          this.joy.baseX = p.x; this.joy.baseY = p.y;
-          this.joy.knobX = p.x; this.joy.knobY = p.y;
-          this.joy.axis = 0;
-        }
-      } else {
-        Rec.input(this.time.now, 'jump', { source: 'touch', x: Math.round(p.x), y: Math.round(p.y) }); // recorder hook
-        this.requestJump();
+      if (this.steer.id === null) {
+        this.steer.id = p.id; this.steer.sx = p.x;
+        Rec.input(this.time.now, 'steerDown', { source: 'touch', x: Math.round(p.x), y: Math.round(p.y), worldX: Math.round(p.x + this.cameras.main.scrollX) }); // recorder hook
       }
     });
     this.input.on('pointermove', (p) => {
-      if (p.id !== this.joy.id) return;
-      const dx = clamp(p.x - this.joy.baseX, -JOY.radius, JOY.radius);
-      this.joy.knobX = this.joy.baseX + dx;
-      this.joy.knobY = this.joy.baseY;
-      const a = dx / JOY.radius;
-      this.joy.axis = Math.abs(a) < JOY.dead ? 0 : a;
-      const ax = this.joy.axis; // recorder hook: log joystick axis changes (>= 0.05 or to/from 0)
-      if (Math.abs(ax - this.recTouchAxis) >= 0.05 || (ax === 0) !== (this.recTouchAxis === 0)) {
-        this.recTouchAxis = ax;
-        Rec.input(this.time.now, 'axis', { source: 'touch', axis: Math.round(ax * 100) / 100 });
-      }
+      if (p.id === this.steer.id) this.steer.sx = p.x;
     });
     const release = (p) => {
-      if (p.id !== this.joy.id) return;
-      Rec.input(this.time.now, 'touchUp', { source: 'touch', side: 'left' }); // recorder hook
-      this.recTouchAxis = 0; // recorder hook
-      this.joy.id = null; this.joy.axis = 0;
-      this.joy.baseX = this.joy.knobX = JOY.restX;
-      this.joy.baseY = this.joy.knobY = JOY.restY;
+      if (p.id !== this.steer.id) return;
+      Rec.input(this.time.now, 'steerUp', { source: 'touch' }); // recorder hook
+      this.steer.id = null;
     };
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
@@ -176,10 +191,9 @@ class GameScene extends Phaser.Scene {
     if (kb) {
       this.keys = kb.addKeys('LEFT,RIGHT,A,D');
       kb.on('keydown', (e) => {
-        if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+        if (['Space', 'Enter'].includes(e.code)) {
           unlockAudio();
-          if (this.over) { if (this.time.now - this.overAt > 450) this.restart(); }
-          else { Rec.input(this.time.now, 'jump', { source: 'keyboard', key: e.code }); this.requestJump(); } // recorder hook
+          if (this.over && this.time.now - this.overAt > 450) this.restart();
         }
         if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code) && !e.repeat) Rec.input(this.time.now, 'key', { source: 'keyboard', key: e.code, down: true }); // recorder hook
       });
@@ -190,11 +204,15 @@ class GameScene extends Phaser.Scene {
     }
   }
 
-  requestJump() { this.jumpRequestAt = this.time.now; }
-
   onGround() {
     const b = this.guy.body;
     return b.blocked.down || b.touching.down;
+  }
+
+  // Steering target in world x, or null when no finger is down.
+  steerTargetX() {
+    if (this.steer.id === null) return null;
+    return this.steer.sx + this.cameras.main.scrollX;
   }
 
   // ---- Loop ----
@@ -202,25 +220,28 @@ class GameScene extends Phaser.Scene {
     this.debugFrames = (this.debugFrames || 0) + 1;
     if (!this.over) {
       const s = getSettings();
-      let axis = this.joy.axis;
+      const bb = this.balloon.body;
+      // Terminal velocity: fall speed is capped; rising is not.
+      if (bb.velocity.y > this.phys.vmax) bb.velocity.y = this.phys.vmax;
+
+      let vx = 0;
+      let source = 'touch';
+      const tx = this.steerTargetX();
+      if (tx !== null) {
+        const dx = tx - this.guy.body.center.x;
+        if (Math.abs(dx) > STEER_DEAD) vx = Math.sign(dx) * Math.min(s.runSpeed, Math.abs(dx) * 8);
+      }
       if (this.keys) {
         const k = this.keys;
         const kAxis = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
-        if (kAxis !== 0) axis = kAxis;
+        if (kAxis !== 0) { vx = kAxis * s.runSpeed; source = 'keyboard'; }
       }
-      this.guy.body.setVelocityX(axis * s.runSpeed);
-      const dir = Math.sign(axis); // recorder hook: run direction changes (touch or keyboard)
-      if (dir !== this.recDir) { this.recDir = dir; Rec.input(time, 'direction', { source: axis === this.joy.axis ? 'touch' : 'keyboard', dir, axis: Math.round(axis * 100) / 100 }); }
-      const grounded = this.onGround();
-      if (grounded && time - this.jumpRequestAt < 120) {
-        this.guy.body.setVelocityY(-s.jumpStrength);
-        this.jumpRequestAt = -1e9;
-        this.hitThisJump = false;
-      }
-      if (grounded) this.hitThisJump = false;
-      this.runPhase += Math.abs(axis) * 0.25;
-      if (!grounded || this.guy.body.velocity.y < 0) this.checkHit(time, s);
-      Rec.frame(time, this.game.loop.frame, this.balloon.body, this.guy.body); // recorder hook
+      this.guy.body.setVelocityX(vx);
+      const dir = Math.sign(vx); // recorder hook: run direction changes
+      if (dir !== this.recDir) { this.recDir = dir; Rec.input(time, 'direction', { source, dir }); }
+      this.runPhase += (Math.abs(vx) / Math.max(1, s.runSpeed)) * 0.25;
+      this.checkHit(time, s);
+      Rec.frame(time, this.game.loop.frame, bb, this.guy.body, this.cameras.main.scrollX); // recorder hook
       this.checkFloor();
     }
     this.draw();
@@ -230,15 +251,18 @@ class GameScene extends Phaser.Scene {
     const top = this.guy.body.y;
     const x = this.guy.body.center.x;
     return [
-      { x, y: top + GUY.headRadius, r: GUY.headRadius },
-      { x: x - 15, y: top - 14, r: GUY.handRadius },
-      { x: x + 15, y: top - 14, r: GUY.handRadius },
+      { x, y: top + GUY.headRadius, r: GUY.headRadius, zone: 'head' },
+      { x: x - 15, y: top - 14, r: GUY.handRadius, zone: 'leftHand' },
+      { x: x + 15, y: top - 14, r: GUY.handRadius, zone: 'rightHand' },
     ];
   }
 
-  // Hit only while the guy is jumping (head or raised hands touch the balloon).
+  // Any touch launches the balloon straight up, standing or running. No
+  // cooldown: it bounces every time it comes back down. It only triggers while
+  // the balloon is not already rising, so one touch is counted once.
   checkHit(time, s) {
     const bb = this.balloon.body;
+    if (bb.velocity.y < 0) return;
     const bx = bb.center.x, by = bb.center.y, r = this.balloonR;
     let best = null;
     for (const z of this.contactZones()) {
@@ -246,36 +270,27 @@ class GameScene extends Phaser.Scene {
       if (d < r + z.r && (!best || d < best.d)) best = { ...z, d };
     }
     if (!best) return;
-    if (s.midAirRehits) {
-      if (time - this.lastHitAt < REHIT_COOLDOWN_MS) return;
-    } else {
-      if (this.hitThisJump) return;
-      if (bb.velocity.y < REHIT_MIN_VY) return;
-    }
-    const offset = clamp((bx - best.x) / (r + best.r), -1, 1);
-    bb.setVelocity(offset * s.sidePush + this.guy.body.velocity.x * 0.2, -s.hitPower);
-    this.hitThisJump = true;
+    bb.setVelocity(0, -this.phys.launch);
     this.lastHitAt = time;
+    this.swingAt = time;
     this.hits += 1;
     if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
     if (s.sound) playPop();
     Rec.setHits(this.hits); // recorder hook
-    Rec.event(time, 'hit', { hits: this.hits, zone: best.r === GUY.headRadius ? 'head' : (best.x < this.guy.body.center.x ? 'leftHand' : 'rightHand'), balloonX: Math.round(bx), balloonY: Math.round(by), newVx: Math.round(bb.velocity.x), newVy: Math.round(bb.velocity.y) }); // recorder hook
+    Rec.event(time, 'hit', { hits: this.hits, zone: best.zone, balloonX: Math.round(bx), balloonY: Math.round(by), newVx: 0, newVy: Math.round(bb.velocity.y), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
     this.applyUi();
   }
 
   // Seconds until the balloon's bottom reaches the floor line used by
-  // checkFloor (FLOOR_Y - 0.5), from its current y / vy and effective gravity
-  // (body gravityY + world gravity), assuming no hit. Accounts for the
-  // ceiling stop (bounce 0: a rising balloon that would pass y=0 stops there
-  // and falls from rest) and maxVelocity.y. Vertical drag is 0 (only dragX
-  // is set), so it is not modelled. Display only; never changes physics.
+  // checkFloor (FLOOR_Y - 0.5), from its current y / vy, gravity and the
+  // capped fall speed (rising is not capped), assuming no touch. Accounts for
+  // the ceiling stop (bounce 0). Display only; never changes physics.
   timeToGround() {
     const bb = this.balloon.body;
     const floor = FLOOR_Y - 0.5;
     const g = bb.allowGravity ? bb.gravity.y + this.physics.world.gravity.y : 0;
-    const vmax = bb.maxVelocity.y;
-    let vy = clamp(bb.velocity.y, -vmax, vmax);
+    const vmax = this.phys.vmax;
+    let vy = Math.min(bb.velocity.y, vmax);
     let bottom = bb.bottom;
     let t = 0;
     if (bottom >= floor) return 0;
@@ -283,11 +298,12 @@ class GameScene extends Phaser.Scene {
       t = (-vy - Math.sqrt(Math.max(0, vy * vy - 2 * g * bb.y))) / g; // time to reach the ceiling
       bottom = bb.height; vy = 0;
     }
+    if (g <= 1e-6) return vy > 1e-6 ? t + (floor - bottom) / vy : Infinity;
+    if (vy < 0) { t += -vy / g; bottom -= (vy * vy) / (2 * g); vy = 0; } // up to the peak
     const d = floor - bottom;
-    if (g <= 1e-6) return vy > 1e-6 ? t + d / vy : Infinity;
     let tf = (-vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * d))) / g;
     if (vy + g * tf > vmax) {
-      const ta = (vmax - vy) / g;
+      const ta = Math.max(0, (vmax - vy) / g);
       tf = ta + (d - (vy * ta + 0.5 * g * ta * ta)) / vmax;
     }
     return t + tf;
@@ -295,7 +311,7 @@ class GameScene extends Phaser.Scene {
 
   drawTimer(s) {
     const tt = this.timerText;
-    if (this.over || !s.showTimer) { tt.setVisible(false); this.timerValue = null; return; } // hidden on the game-over freeze
+    if (this.over || !s.showTimer) { tt.setVisible(false); this.timerValue = this.over ? null : this.timeToGround(); return; } // hidden on the game-over freeze
     const v = this.timeToGround();
     this.timerValue = v;
     tt.setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '--');
@@ -303,7 +319,7 @@ class GameScene extends Phaser.Scene {
     const bb = this.balloon.body;
     const r = this.balloonR;
     const halfW = tt.width / 2;
-    const x = clamp(bb.center.x, halfW + 6, WIDTH - halfW - 6);
+    const x = clamp(bb.center.x, halfW + 6, WORLD_W - halfW - 6);
     let y = bb.center.y - r - 6; // bottom of the text, just above the balloon
     if (y - tt.height < 6) {
       // No room above (balloon near the ceiling): put it under the string.
@@ -324,23 +340,22 @@ class GameScene extends Phaser.Scene {
     this.over = true;
     this.overAt = this.time.now;
     this.physics.pause(); // freeze on contact
-    this.joy.id = null; this.joy.axis = 0;
-    this.joy.baseX = this.joy.knobX = JOY.restX;
-    this.joy.baseY = this.joy.knobY = JOY.restY;
+    this.steer.id = null;
     this.overHits.setText(`Hits: ${this.hits}`);
     this.overBest.setText(`Best: ${this.best}`);
     this.applyUi();
-    Rec.endSession(this.time.now, 'gameover', { hits: this.hits, best: this.best, balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), playerX: Math.round(this.guy.body.center.x) }); // recorder hook
+    Rec.endSession(this.time.now, 'gameover', { hits: this.hits, best: this.best, balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), playerX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
   }
 
   restart() {
     this.over = false;
     this.hits = 0;
-    this.hitThisJump = false;
     this.lastHitAt = -1e9;
-    this.jumpRequestAt = -1e9;
-    this.guy.body.reset(WIDTH / 2, FLOOR_Y - GUY.height / 2);
+    this.swingAt = -1e9;
+    this.steer.id = null;
+    this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
     this.makeBalloon(BALLOON_START.x, BALLOON_START.y, 0, 0);
+    this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
     this.physics.resume();
     this.applyUi();
     this.recDir = 0; // recorder hook
@@ -352,8 +367,9 @@ class GameScene extends Phaser.Scene {
     if (key === 'balloonRadius' || key === '*') {
       const bb = this.balloon.body;
       this.makeBalloon(bb.center.x, Math.min(bb.center.y, FLOOR_Y - getSettings().balloonRadius - 2), bb.velocity.x, bb.velocity.y);
-    } else if (key === 'balloonGravity') {
-      this.balloon.body.setGravityY(getSettings().balloonGravity);
+    } else if (key === 'fallTime' || key === 'riseHeight') {
+      this.phys = balloonSpec();
+      this.balloon.body.setGravityY(this.phys.g);
     }
     this.applyUi();
   }
@@ -385,52 +401,59 @@ class GameScene extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
     this.drawTimer(s);
 
-    // Stick figure, always two arms; both raised on a jump.
+    // Stick figure, always two arms. After a touch both arms swing up in a V
+    // for a moment (eye candy only; the launch already happened).
     const gg = this.guyGfx;
     gg.clear();
     const body = this.guy.body;
     const gx = body.center.x, top = body.y, feet = body.bottom;
-    const jumping = !this.onGround() || body.velocity.y < 0;
+    const swinging = this.time.now - this.swingAt < SWING_MS;
     const headY = top + GUY.headRadius, neck = top + 2 * GUY.headRadius, hip = feet - 34, shoulder = neck + 6;
     gg.lineStyle(4, 0xeceae4, 1);
     gg.strokeCircle(gx, headY, GUY.headRadius - 1);
     gg.lineBetween(gx, neck, gx, hip);
-    if (jumping) {
-      gg.lineBetween(gx, shoulder, gx - 15, top - 14);
-      gg.lineBetween(gx, shoulder, gx + 15, top - 14);
-      gg.lineBetween(gx, hip, gx - 10, feet - 10); gg.lineBetween(gx - 10, feet - 10, gx - 8, feet);
-      gg.lineBetween(gx, hip, gx + 10, feet - 10); gg.lineBetween(gx + 10, feet - 10, gx + 8, feet);
+    const sw = Math.sin(this.runPhase) * 10;
+    if (swinging) {
+      const k = clamp(((this.time.now - this.swingAt) / SWING_MS - 0.5) * 2, 0, 1); // up, hold, then back down
+      const handY = (top - 14) + (shoulder + 26 - (top - 14)) * k;
+      gg.lineBetween(gx, shoulder, gx - 15, handY);
+      gg.lineBetween(gx, shoulder, gx + 15, handY);
     } else {
-      const sw = Math.sin(this.runPhase) * 10;
       gg.lineBetween(gx, shoulder, gx - 12 - sw * 0.4, shoulder + 26);
       gg.lineBetween(gx, shoulder, gx + 12 - sw * 0.4, shoulder + 26);
-      gg.lineBetween(gx, hip, gx - 9 + sw, feet);
-      gg.lineBetween(gx, hip, gx + 9 - sw, feet);
     }
+    gg.lineBetween(gx, hip, gx - 9 + sw, feet);
+    gg.lineBetween(gx, hip, gx + 9 - sw, feet);
 
-    // Thumb strip UI.
+    // Fixed HUD: finger marker + off-screen balloon arrow.
     const u = this.uiGfx;
     u.clear();
-    if (s.showJoystick) {
-      u.lineStyle(2, 0x6f6d66, this.joy.id === null ? 0.6 : 0.9);
-      u.strokeCircle(this.joy.baseX, this.joy.baseY, JOY.radius);
-      u.fillStyle(0xeceae4, this.joy.id === null ? 0.25 : 0.5);
-      u.fillCircle(this.joy.knobX, this.joy.knobY, JOY.knob);
-      if (this.joy.id === null) {
-        u.fillStyle(0x6f6d66, 0.8);
-        u.fillTriangle(JOY.restX - JOY.radius - 14, JOY.restY, JOY.restX - JOY.radius - 4, JOY.restY - 8, JOY.restX - JOY.radius - 4, JOY.restY + 8);
-        u.fillTriangle(JOY.restX + JOY.radius + 14, JOY.restY, JOY.restX + JOY.radius + 4, JOY.restY - 8, JOY.restX + JOY.radius + 4, JOY.restY + 8);
-      }
+    if (this.steer.id !== null && !this.over) {
+      u.lineStyle(2, 0xc9a227, 0.7).strokeCircle(this.steer.sx, FLOOR_Y + 22, 10);
     }
-    if (s.showHitHint) {
-      u.lineStyle(2, 0x6f6d66, 0.6);
-      u.strokeRoundedRect(HIT_HINT.x - 70, HIT_HINT.y - 34, 140, 68, 14);
+    const cam = this.cameras.main;
+    const sx = x - cam.scrollX;
+    let side = 0;
+    if (sx + r < 0) side = -1; else if (sx - r > WIDTH) side = 1;
+    this.arrowSide = side;
+    if (side && s.showArrow && !this.over) {
+      const ay = clamp(y, 70, FLOOR_Y - 30);
+      const ax = side < 0 ? 12 : WIDTH - 12;
+      u.fillStyle(c, 1);
+      u.fillTriangle(ax, ay, ax - side * 22, ay - 15, ax - side * 22, ay + 15);
+      u.lineStyle(2, 0xeceae4, 0.9).strokeTriangle(ax, ay, ax - side * 22, ay - 15, ax - side * 22, ay + 15);
+      const v = this.timerValue;
+      this.arrowText.setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '').setPosition(ax - side * 44, ay)
+        .setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4')).setVisible(s.showTimer);
+    } else {
+      this.arrowText.setVisible(false);
     }
   }
 
   debugState() {
     const bb = this.balloon.body;
     const s = getSettings();
+    const cam = this.cameras.main;
     return {
       version: VERSION,
       hits: this.hits,
@@ -439,23 +462,30 @@ class GameScene extends Phaser.Scene {
       physicsPaused: this.physics.world.isPaused,
       frames: this.debugFrames || 0,
       loopFrame: this.game.loop.frame,
-      balloon: { x: bb.center.x, y: bb.center.y, vx: bb.velocity.x, vy: bb.velocity.y, r: this.balloonR, gravity: bb.gravity.y, color: s.balloonColor },
-      guy: { x: this.guy.body.center.x, top: this.guy.body.y, feet: this.guy.body.bottom, vy: this.guy.body.velocity.y, onGround: this.onGround() },
+      balloon: { x: bb.center.x, y: bb.center.y, top: bb.y, bottom: bb.bottom, vx: bb.velocity.x, vy: bb.velocity.y, r: this.balloonR, gravity: bb.gravity.y, color: s.balloonColor },
+      phys: { ...this.phys },
+      guy: { x: this.guy.body.center.x, left: this.guy.body.x, right: this.guy.body.right, top: this.guy.body.y, feet: this.guy.body.bottom, vx: this.guy.body.velocity.x, vy: this.guy.body.velocity.y, onGround: this.onGround() },
+      camera: { scrollX: cam.scrollX, width: cam.width },
+      world: { width: WORLD_W, wall: WALL },
+      steering: this.steer.id !== null,
+      arrowSide: this.arrowSide,
       floorY: FLOOR_Y,
       popCount: Sound.popCount,
       ui: {
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
-        gameOver: this.overPanel.visible, joystick: s.showJoystick,
+        gameOver: this.overPanel.visible,
         timer: this.timerText.visible,
         timerText: this.timerText.text,
         timerValue: this.timerValue,
         timerBox: this.timerText.getBounds(),
+        arrowText: this.arrowText.visible ? this.arrowText.text : null,
         version: !document.getElementById('version-label').classList.contains('off'),
       },
       obstacles: OBSTACLES.length,
     };
   }
 }
+
 
 // ---- Admin settings panel (this hidden build only) ----
 function buildSettingsPanel(getScene) {
@@ -485,7 +515,8 @@ function buildSettingsPanel(getScene) {
     crow.appendChild(sel); body.appendChild(crow);
 
     for (const sl of SLIDERS) {
-      if (sl.key === 'hitPower') group('Hit and guy');
+      if (sl.key === 'fallTime') group('Speed dynamic (admin)');
+      if (sl.key === 'balloonRadius') group('Balloon and guy');
       const row = document.createElement('label');
       row.className = 'settings-row';
       const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = sl.label;
@@ -506,12 +537,6 @@ function buildSettingsPanel(getScene) {
       input.type = 'checkbox'; input.checked = !!s[t.key]; input.id = `set-${t.key}`;
       input.addEventListener('change', () => setSetting(t.key, input.checked));
       row.append(name, input); body.appendChild(row);
-      if (t.key === 'midAirRehits') {
-        const help = document.createElement('div');
-        help.className = 'settings-help';
-        help.textContent = 'Off: one hit per jump, and only while the balloon is falling or near the top of its arc. On: hit it again any time.';
-        body.appendChild(help);
-      }
     }
   };
 
@@ -570,7 +595,7 @@ if (debugEnabled()) {
     state: () => sceneRef().debugState(),
     place: (x, y, vx = 0, vy = 0) => { const sc = sceneRef(); sc.balloon.body.reset(x, y); sc.balloon.body.setVelocity(vx, vy); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },
-    jump: () => sceneRef().requestJump(),
+    camera: () => ({ scrollX: sceneRef().cameras.main.scrollX }),
     restart: () => sceneRef().restart(),
     settings: () => ({ ...getSettings() }),
     set: (k, v) => setSetting(k, v),
