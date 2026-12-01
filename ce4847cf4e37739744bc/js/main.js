@@ -1587,6 +1587,11 @@ class GameScene extends Phaser.Scene {
       if (Math.abs(x - gx) > BOARD4_ESCAPE_DIST) this.board4Fail(b, 'far');
       else if (b.offMs > BOARD4_ESCAPE_OFFSCREEN_MS) this.board4Fail(b, 'offscreen');
     }
+    for (const b of this.balloons) { // balloons are the primary range gate: never outside the zone
+      if (!b.board4) continue;
+      const x = b.body.center.x;
+      if (x < BOARD4_ZONE.lo || x > BOARD4_ZONE.hi) { b.body.x += clamp(x, BOARD4_ZONE.lo, BOARD4_ZONE.hi) - x; b.dir = x < BOARD4_ZONE.lo ? 1 : -1; }
+    }
     if (this.b4TextUntil && time >= this.b4TextUntil) { this.b4TextUntil = 0; if (this.b4Text) this.b4Text.setVisible(false); }
   }
 
