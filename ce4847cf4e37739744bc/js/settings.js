@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3k';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS } from './config.js?v=20261201v3l';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -6,6 +6,7 @@ export const COLOR_CHOICES = [
 ];
 
 export const DEFAULTS = {
+  level: 1,           // admin: level being edited, also the level played (1-100)
   startBalloons: 2,   // balloons at the start of a round
   rampOn: true,       // add a balloon every rampEvery s, up to maxBalloons
   rampEvery: 25,      // s between added balloons

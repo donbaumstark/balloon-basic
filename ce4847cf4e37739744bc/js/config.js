@@ -85,6 +85,7 @@ export const STORAGE_SETTINGS = 'balloon3.settings.v1';
 export const STORAGE_BEST = 'balloon3.best.v1';
 export const STORAGE_BEST_GEMS = 'balloon3.bestGems.v1';
 export const STORAGE_LOG = 'balloon3.log.v1';
+export const STORAGE_LEVELS = 'balloon3.levels.v1'; // per-level design toggles (admin)
 
 export const debugEnabled = () =>
   typeof location !== 'undefined' && /(?:\?|&)debug(?:&|=|$)/.test(location.search);

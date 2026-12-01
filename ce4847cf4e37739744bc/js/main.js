@@ -8,13 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
-} from './config.js?v=20261201v3k';
+} from './config.js?v=20261201v3l';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3k';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3k';
-import * as Sound from './sound.js?v=20261201v3k';
-import * as Rec from './recorder.js?v=20261201v3k'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3l';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3l';
+import * as Sound from './sound.js?v=20261201v3l';
+import * as Rec from './recorder.js?v=20261201v3l'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3l';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -186,13 +187,32 @@ class GameScene extends Phaser.Scene {
     this.recDir = 0; // recorder hook
     this.startRec('load');
     this.unsub = onSettingsChange((s, key) => this.onSettings(key));
-    this.events.once('shutdown', () => this.unsub && this.unsub());
+    this.unsubLv = onLevelChange((n, key) => { if (n === this.levelNum()) this.applyLevel(key); });
+    this.events.once('shutdown', () => { if (this.unsub) this.unsub(); if (this.unsubLv) this.unsubLv(); });
+  }
+
+  // Level design toggles for the level being played (admin only).
+  lv() { return getLevelToggles(getSettings().level); }
+  levelNum() { return clampLevel(getSettings().level); }
+
+  // Level or one of its toggles changed: apply right away.
+  applyLevel(key) {
+    const s = getSettings();
+    const L = this.lv();
+    if (!key || key === 'obstacles') this.layoutObstacles(this.guy.body.center.x);
+    if (!key || key === 'gems') {
+      if (!L.gems) { this.gems = []; if (this.powerup && this.powerup.kind === 'burst') this.powerup = null; } else if (!this.gems.some((g) => !g.bonus)) this.resetGems();
+    }
+    Rec.setMeta({ level: this.levelNum(), levelToggles: L });
+    Rec.event(this.time.now, 'level', { level: this.levelNum(), toggles: L, changed: key || 'level' }); // recorder hook
+    this.applyUi();
   }
 
   startRec(reason) {
     Rec.startSession(this.time.now, getSettings(), reason); // recorder hook
     const list = this.balloons.map((b) => ({ id: b.id, color: b.kind.id, type: b.kind.label, fallTime: Math.round(b.phys.T * 10) / 10, maxHeight: Math.round(b.phys.H), vmax: Math.round(b.phys.vmax * 10) / 10 }));
-    Rec.setMeta({ balloons: list, showColors: getSettings().showColors });
+    Rec.setMeta({ balloons: list, showColors: getSettings().showColors, level: this.levelNum(), levelToggles: this.lv() });
+    Rec.event(this.time.now, 'level', { level: this.levelNum(), toggles: this.lv() });
     Rec.event(this.time.now, 'balloons', { balloons: list, showColors: getSettings().showColors });
     if (this.obsList) Rec.event(this.time.now, 'obstacles', { list: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: Math.round(o.x), w: o.w, h: o.h })) });
   }
@@ -436,7 +456,7 @@ class GameScene extends Phaser.Scene {
     this.obsList = [];
     this.inPuddle = null;
     const kinds = ['crate', 'wall', 'puddle'];
-    const n = clamp(Math.round(s.obstacleCount), 0, 10);
+    const n = this.lv().obstacles ? clamp(Math.round(s.obstacleCount), 0, 10) : 0; // level toggle: obstacles off = none (hop still works)
     const gap = clamp((WORLD_W - 2 * WALL - 180 - 260) / Math.max(1, n) - 75, 30, 150); // tighter when there are many
     for (let i = 0; i < n; i += 1) {
       const kind = kinds[i % kinds.length];
@@ -621,7 +641,8 @@ class GameScene extends Phaser.Scene {
 
   spawnPowerup(time, s, kind = null, x = null) {
     const kinds = Object.keys(POWERUPS);
-    kind = kind || kinds[Math.floor(Math.random() * kinds.length)];
+    const pool = this.lv().gems ? kinds : kinds.filter((k) => k !== 'burst'); // gems off: no gem bursts
+    if (!kind || !pool.includes(kind)) kind = pool[Math.floor(Math.random() * pool.length)];
     if (x === null) {
       const gx = this.guy.body.center.x;
       const lo = WALL + 30, hi = WORLD_W - WALL - 30;
@@ -761,6 +782,7 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     const now = this.time.now;
     this.gems = [];
+    if (!this.lv().gems) return; // level toggle: gems off
     const bx = this.balloons.length ? this.balloons[0].body.center.x : BALLOON_START.x;
     for (let i = 0; i < s.gemCount; i += 1) {
       if (i === 0) this.addGem(now, s, { center: bx, min: GEM.keepAwayFromGuy, max: GEM.near });
@@ -771,6 +793,7 @@ class GameScene extends Phaser.Scene {
 
   // Keep the ground at gemCount regular gems (bonus gems are extra).
   syncGemCount(time, s) {
+    if (!this.lv().gems) { if (this.gems.length) this.gems = []; return; }
     const regular = () => this.gems.filter((g) => !g.bonus).length;
     while (regular() < s.gemCount) this.addGem(time, s);
     while (regular() > s.gemCount) { const i = this.gems.findIndex((g) => !g.bonus); this.gems.splice(i, 1); }
@@ -838,7 +861,7 @@ class GameScene extends Phaser.Scene {
     this.timerValue = times.length ? times[0].t : null;
     this.timerTimes = times.map((x) => x.t);
     for (const tt of this.timerTexts) tt.setVisible(false);
-    if (this.over || !s.showTimer) return;
+    if (this.over || !s.showTimer || !this.lv().timers) return; // level toggle: timers off
     const placed = [];
     for (const it of [...times].sort((a, b) => a.t - b.t)) {
       const tt = this.timerTexts[it.i];
@@ -873,9 +896,10 @@ class GameScene extends Phaser.Scene {
     this.physics.pause(); // freeze on contact
     this.steer.id = null;
     const s = getSettings();
-    this.overGems.setText(`Gems: ${this.gemsGot}`);
+    const gemsOn = this.lv().gems;
+    this.overGems.setText(gemsOn ? `Gems: ${this.gemsGot}` : '');
     this.overHits.setText(`Hits: ${this.hits}`);
-    this.overBest.setText(`Best: ${this.bestGems} ${this.bestGems === 1 ? 'gem' : 'gems'}, ${this.best} ${this.best === 1 ? 'hit' : 'hits'}`);
+    this.overBest.setText(gemsOn ? `Best: ${this.bestGems} ${this.bestGems === 1 ? 'gem' : 'gems'}, ${this.best} ${this.best === 1 ? 'hit' : 'hits'}` : `Best: ${this.best} ${this.best === 1 ? 'hit' : 'hits'}`);
     const names = this.balloons.map((x) => x.kind.label);
     this.overTypes.setText(s.showColors ? `Dropped: ${b.kind.label} (${b.kind.id})\nBalloons: ${names.join(', ')}` : '').setVisible(s.showColors);
     this.applyUi();
@@ -912,6 +936,7 @@ class GameScene extends Phaser.Scene {
     else if (key === 'startBalloons') this.refreshBalloons(false, this.startCount(getSettings()));
     else if (key === 'maxBalloons') this.refreshBalloons(false, Math.min(this.balloons.length, getSettings().maxBalloons));
     else if (key === 'obstacleCount') this.layoutObstacles(this.guy.body.center.x);
+    else if (key === 'level') this.applyLevel(null);
     else if (key === 'fallScale' || key === 'riseScale' || /^(fall|rise)_/.test(key)) this.refreshBalloons(false);
     this.applyUi();
   }
@@ -920,8 +945,9 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     this.hitsText.setText(`${this.hits}`).setVisible(s.showHits);
     this.bestText.setText(`Best ${this.best}`).setVisible(s.showBest);
-    this.gemsText.setText(`${this.gemsGot}`).setVisible(s.showGems);
-    this.bestGemsText.setText(`Best gems ${this.bestGems}`).setVisible(s.showBest && s.showGems);
+    const gemsOn = s.showGems && this.lv().gems; // level toggle: gem HUD hides with gems off
+    this.gemsText.setText(`${this.gemsGot}`).setVisible(gemsOn);
+    this.bestGemsText.setText(`Best gems ${this.bestGems}`).setVisible(s.showBest && gemsOn);
     this.hintText.setVisible(s.showHitHint);
     this.overPanel.setVisible(this.over && s.showGameOver);
     const v = document.getElementById('version-label');
@@ -1018,7 +1044,7 @@ class GameScene extends Phaser.Scene {
     // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;
     u.clear();
-    if (s.showGems) drawGem(u, 26, 63, 9, GEM_COLORS[2]);
+    if (s.showGems && this.lv().gems) drawGem(u, 26, 63, 9, GEM_COLORS[2]);
     if (s.showColors) {
       this.chipTexts.forEach((t, i) => { if (t.visible) u.fillStyle(hex(this.balloons[i].kind.color), 1).fillCircle(t.x, 26, 6); });
     }
@@ -1059,7 +1085,7 @@ class GameScene extends Phaser.Scene {
     for (const t of this.arrowTexts) t.setVisible(false);
     this.arrowSide = 0;
     this.arrowsShown = [];
-    if (this.over || !s.showArrow) return;
+    if (this.over || !s.showArrow || !this.lv().arrows) return; // level toggle: arrows off
     const items = this.balloons.map((b, i) => ({ b, i, t: this.timerTimes ? this.timerTimes[i] : this.timeToGround(b) })).sort((a, b) => a.t - b.t);
     for (const it of items) {
       const bb = it.b.body;
@@ -1078,7 +1104,7 @@ class GameScene extends Phaser.Scene {
       u.lineStyle(2, 0xeceae4, 0.9).strokeTriangle(ax, ay, ax - side * 22, ay - 15, ax - side * 22, ay + 15);
       const v = it.t;
       this.arrowTexts[it.i].setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '').setPosition(ax - side * 44, ay)
-        .setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4')).setVisible(s.showTimer);
+        .setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4')).setVisible(s.showTimer && this.lv().timers);
     }
   }
 
@@ -1107,6 +1133,7 @@ class GameScene extends Phaser.Scene {
       helper: { on: !!s.helperOn, x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helper_${k.id}`]).map((k) => k.id) },
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
       hopping: this.hopping,
+      level: { n: this.levelNum(), toggles: this.lv() },
       powerups: { ground: this.powerup ? { kind: this.powerup.kind, x: this.powerup.x, id: this.powerup.id } : null, active: Object.fromEntries(Object.keys(this.active).filter((k) => this.isActive(k)).map((k) => [k, (this.active[k] - this.time.now) / 1000])), hud: this.puHud.filter((t) => t.visible).map((t) => t.text), handScale: this.handScale(), speed: this.guySpeed(s), nextIn: (this.nextPowerupAt - this.time.now) / 1000 },
       inPuddle: this.inPuddle ? this.inPuddle.id : null,
       gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y, bonus: !!g.bonus })),
@@ -1149,6 +1176,30 @@ function buildSettingsPanel(getScene) {
       const h = document.createElement('div');
       h.className = 'settings-group'; h.textContent = name; body.appendChild(h);
     };
+    // Level design (admin only): pick the level, then its four switches.
+    group('Level design (admin)');
+    const lrow = document.createElement('label');
+    lrow.className = 'settings-row';
+    lrow.innerHTML = '<span class="settings-name">Editing level (also the level played)</span>';
+    const lsel = document.createElement('select');
+    lsel.id = 'set-level';
+    for (let n = LEVEL_MIN; n <= LEVEL_MAX; n += 1) {
+      const o = document.createElement('option'); o.value = String(n); o.textContent = `Level ${n} (age ${n})`;
+      if (n === clampLevel(s.level)) o.selected = true;
+      lsel.appendChild(o);
+    }
+    lsel.addEventListener('change', () => { setSetting('level', Number(lsel.value)); render(); });
+    lrow.appendChild(lsel); body.appendChild(lrow);
+    const lt = getLevelToggles(s.level);
+    for (const t of LEVEL_TOGGLES) {
+      const row = document.createElement('label');
+      row.className = 'settings-row';
+      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = `Level ${clampLevel(s.level)}: ${t.label}`;
+      const input = document.createElement('input');
+      input.type = 'checkbox'; input.checked = lt[t.key]; input.id = `lvl-${t.key}`;
+      input.addEventListener('change', () => setLevelToggle(getSettings().level, t.key, input.checked));
+      row.append(name, input); body.appendChild(row);
+    }
     const crow = document.createElement('label');
     crow.className = 'settings-row';
     crow.innerHTML = '<span class="settings-name">Balloon color / type</span>';
@@ -1245,6 +1296,7 @@ if (debugEnabled()) {
     place: (x, y, vx = 0, vy = 0) => { const sc = sceneRef(); sc.balloon.body.reset(x, y); sc.balloon.body.setVelocity(vx, vy); },
     placeB: (i, x, y, vx = 0, vy = 0) => { const b = sceneRef().balloons[i]; if (b) { b.body.reset(x, y); b.body.setVelocity(vx, vy); } },
     nextKinds: (ids) => { sceneRef().forceKinds = ids; },
+    levelToggle: (n, key, v) => setLevelToggle(n, key, v),
     powerup: (kind, x) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x); },
     hop: (i = 0) => sceneRef().requestHop(sceneRef().balloons[i], { x: 0, y: 0 }),
     placeObs: (i, x) => { const sc = sceneRef(); const o = sc.obsList[i]; if (!o) return; o.x = x; if (o.rect) { o.rect.setPosition(x, o.rect.y); o.rect.body.updateFromGameObject(); } sc.drawObstacles(); },
