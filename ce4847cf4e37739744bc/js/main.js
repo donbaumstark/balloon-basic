@@ -8,15 +8,15 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-} from './config.js?v=20261201v4c';
+} from './config.js?v=20261201v5a';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v4c';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v4c';
-import * as Sound from './sound.js?v=20261201v4c';
-import * as Rec from './recorder.js?v=20261201v4c'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4c';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v4c';
+} from './settings.js?v=20261201v5a';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5a';
+import * as Sound from './sound.js?v=20261201v5a';
+import * as Rec from './recorder.js?v=20261201v5a'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5a';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5a';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -697,14 +697,17 @@ class GameScene extends Phaser.Scene {
     const h = Math.max(HOP.minHeight, s.hopHeight);
     const vy = Math.sqrt(2 * G * h);
     const flight = (2 * vy) / G;
-    this.hopVx = dir * s.hopDistance / flight;
+    // Standing still (|vx| <= 16, same 'not moving' line as energy): hop goes straight up.
+    // A running tap keeps the existing side hop.
+    const moving = Math.abs(gb.velocity.x) > 16;
+    this.hopVx = moving ? dir * s.hopDistance / flight : 0;
     gb.setVelocity(this.hopVx, -vy);
     this.hopping = true;
     this.airSeg = null;
     this.hopAt = this.time.now;
     // One-time jump cost at takeoff (ground or crate top). Never blocks the hop; clamp at 0.
     if (s.energyOn) this.energy = Math.max(0, this.energy - Math.max(0, s.jumpCost ?? 8));
-    Rec.event(this.time.now, 'hop', { side, dir, why: info.why || 'debug', guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: s.hopDistance }); // recorder hook
+    Rec.event(this.time.now, 'hop', { side, dir, why: info.why || 'debug', up: !moving, guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: moving ? s.hopDistance : 0 }); // recorder hook
     return true;
   }
 
