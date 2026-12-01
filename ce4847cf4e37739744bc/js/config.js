@@ -114,6 +114,9 @@ export const BOARD3_DOOR_GAP = 85;
 // 5.6 board 3: Run reaches 700 px per touch, more than the 4-screen world has room for, so in player view the play area
 // is this much wider on each side (hidden walls move out). World x runs from -this to WORLD_W + this.
 export const BOARD3_WORLD_EXT = 730;
+// 5.6 board 2: a hop carries 130 px / 0.653 s = 199 px/s (kept as is), so 2.5 s x 199 + hand reach is more than the stock
+// play area leaves; the hidden walls move out by this much on each side (player view). Hop feel is unchanged.
+export const BOARD2_WORLD_EXT = 190;
 export const BOARD1_DOOR = { x: 700, w: 44, h: 100 };
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
