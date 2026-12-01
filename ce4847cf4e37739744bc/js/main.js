@@ -571,6 +571,22 @@ class GameScene extends Phaser.Scene {
 
   // 5.2: the only balloon on board 1 start. Pinned, no gravity, at head height
   // to the side of the guy so he walks into it. No other balloon is spawned.
+  // 5.7.3 (Don 5:45 PM): on player boards 1-10 a balloon spawns LOCKED where it spawns: no gravity, no drift, no sweep, no
+  // dodge, no pull. It starts falling only when Max first touches it (checkHit unlocks it with the normal hit). A relaunched or
+  // respawned balloon waits locked at its spawn again. The early-game slowdown starts counting from that first touch.
+  lockBalloon(b) {
+    if (!this.playerScripted()) return false;
+    b.pinned = true; b.drifting = false; b.inert = false; b.locked = true; b.peakY = null; b.reDrift = false;
+    b.body.setGravityY(0); b.body.setVelocity(0, 0);
+    return true;
+  }
+  firstTouch(b) {
+    if (this.earlyHold) { this.earlyHold = false; this.earlyAt = this.time.now; }
+    if (!b.locked) return;
+    b.locked = false;
+    Rec.event(this.time.now, 'firstTouch', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y) });
+  }
+
   spawnBoard1Green() {
     const x = BALLOON_START.x + BOARD1_SPAWN_DX;
     const y = this.earlySpawnY(BOARD1_SPAWN_Y);
@@ -578,11 +594,12 @@ class GameScene extends Phaser.Scene {
     // run-to-wall budget, so the first balloon is deterministic.
     const kind = KIND_BY_ID.green;
     const b = this.makeOneBalloon(kind, x, y, 0, 0, null, { H: physicsFor(getSettings(), kind).H, riseMul: 1 });
-    b.drifting = true; // 5.3: drifts down at spawnDriftPct until touched (no longer pinned)
+    b.drifting = true; // 5.3: drifts down at spawnDriftPct until touched (admin / unscripted boards only; player boards lock it below)
     b.board1 = true;
-    if (this.playerBoard4()) { b.board4 = 'green'; b.dir = 1; b.body.setDragX(0); } // 5.7: board 4's green sweeps side to side
+    if (this.playerBoard4()) { b.board4 = 'green'; b.dir = 1; b.body.setDragX(0); } // 5.7: board 4's green (a floor landing is a failed try)
     b.body.setGravityY(0);
     b.body.setVelocity(0, this.driftSpeed(b));
+    this.lockBalloon(b);
     return b;
   }
 
@@ -632,9 +649,10 @@ class GameScene extends Phaser.Scene {
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
     if (this.board1Clean()) { b.board1 = true; b.doorHits = 0; } // 5.5: capped board-1 flight; counts hits toward the door
-    if (this.playerBoard4()) { b.board4 = 'blue'; b.dir = 1; b.offMs = 0; b.body.setDragX(0); b.body.setVelocity(0, 0); } // 5.7: the chase blue holds its sweep height
+    if (this.playerBoard4()) { b.board4 = 'blue'; b.dir = 1; b.offMs = 0; b.body.setDragX(0); b.body.setVelocity(0, 0); } // 5.7: board 4's blue (a floor landing is a failed try)
     else { b.body.setVelocity(0, this.driftSpeed(b)); }
     b.body.setGravityY(0);
+    this.lockBalloon(b);
     this.ch1PlaceBlue(b); // 5.8: board 5-8 blue spot / hover
     this.balloons.push(b);
     return b;
@@ -742,11 +760,6 @@ class GameScene extends Phaser.Scene {
         const lo = z.lo + extra, hi = z.hi - extra;
         if (x < lo) { b.body.x += lo - x; b.body.velocity.x = Math.max(0, b.body.velocity.x); }
         else if (x > hi) { b.body.x += hi - x; b.body.velocity.x = Math.min(0, b.body.velocity.x); }
-      }
-      // Board 2 blue stays above standing reach (the hop gate) by hovering at BOARD2_BLUE_MAX_Y.
-      if (this.playerBoard2() && b.jumpBalloon && b.body.center.y > BOARD2_BLUE_MAX_Y) {
-        b.body.reset(b.body.center.x, BOARD2_BLUE_MAX_Y);
-        b.body.setVelocity(0, 0);
       }
     }
   }
@@ -1377,9 +1390,10 @@ class GameScene extends Phaser.Scene {
   // 5.7.2: early-game ease on player board 1, and again at the start of board 2.
   // Size, spawn height and fall/drift speed start boosted/slower and ease to the 5.7.1 values.
   earlyOn() { return this.playerBoard1() || this.playerBoard2(); }
-  armEarlyEase() { this.earlyAt = this.earlyOn() ? this.time.now : null; }
+  armEarlyEase() { this.earlyAt = this.earlyOn() ? this.time.now : null; this.earlyHold = this.earlyOn() && this.playerScripted(); }
   earlyProgress() {
     if (!this.earlyOn() || this.earlyAt == null) return 1;
+    if (this.earlyHold) return 0; // locked until the first touch: the slowdown starts when the balloon starts to fall
     const hits = Math.max(0, this.hits || 0);
     const secs = Math.max(0, (this.time.now - this.earlyAt) / 1000);
     return clamp(Math.max(hits / EARLY.hits, secs / EARLY.secs), 0, 1);
@@ -1538,13 +1552,7 @@ class GameScene extends Phaser.Scene {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
         else if (b.drifting) {
           b.body.setGravityY(0);
-          // Board 2 blue: stop the drift at the hover cap so the hop gate holds without a time-limit pop.
-          if (this.playerBoard2() && b.jumpBalloon && b.body.center.y >= BOARD2_BLUE_MAX_Y) {
-            b.body.reset(b.body.center.x, BOARD2_BLUE_MAX_Y);
-            b.body.setVelocity(0, 0);
-          } else {
-            b.body.setVelocity(0, this.driftSpeed(b, s));
-          }
+          b.body.setVelocity(0, this.driftSpeed(b, s));
         } // 5.3: slow drift until touched
         else {
           const board1 = this.board1Flight(b);
@@ -1675,43 +1683,15 @@ class GameScene extends Phaser.Scene {
     };
   }
 
-  // Each frame: the green sweeps side to side inside its range at about half walking speed.
+  // 5.7.3: no sweeping, no dodging, no turning away from a still player. Board 4's balloons are locked at their spawn until
+  // Max first touches them, then they fall and move from his hits only. This keeps the escape rule (too far or off screen
+  // too long returns the balloon to its locked spawn, never despawns it) and the zone clamp.
   stepBoard4(time, delta, s) {
     if (!this.playerBoard4() || this.over || this.winOpen) return;
-    const c = this.b4(s);
-    for (const b of this.balloons) {
-      if (b.board4 !== 'green') continue;
-      const x = b.body.center.x;
-      if (x <= BOARD4_GREEN.lo) b.dir = 1; else if (x >= BOARD4_GREEN.hi) b.dir = -1;
-      b.body.setVelocityX(b.dir * c.greenSpeed);
-    }
     const gx = this.guy.body.center.x;
-    if (!this.b4Camp) this.b4Camp = { x: gx, at: time };
-    if (Math.abs(gx - this.b4Camp.x) > BOARD4_CAMP_PX) this.b4Camp = { x: gx, at: time };
-    const camping = time - this.b4Camp.at >= BOARD4_CAMP_MS;
     for (const b of [...this.balloons]) {
-      if (b.board4 !== 'blue') continue;
-      // Hold the sweep height: after a hit it rises, then falls back to BOARD4_BLUE_Y and stays there (never into standing reach).
-      if (b.drifting || (b.body.velocity.y >= 0 && b.body.center.y >= BOARD4_BLUE_Y)) {
-        if (!b.drifting) { b.drifting = true; b.peakY = null; b.reDrift = false; b.body.setGravityY(0); }
-        b.body.y += BOARD4_BLUE_Y - b.body.center.y;
-        b.body.setVelocityY(0);
-      }
-      // Sweeps between its spawn and spawn + range at about 1.15 x run speed, reversing at both ends (and after every hit).
-      const x = b.body.center.x, lo = BOARD4_BLUE_SPAWN_X, hi = BOARD4_BLUE_SPAWN_X + c.blueRange;
-      if (x <= lo) b.dir = 1; else if (x >= hi) b.dir = -1;
-      // If Max has not moved more than 20 px for 1.0 s, the blue ends its current pass short of him and turns away
-      // instead of sweeping through. If there is no room left in the range to turn away, it holds.
-      if (camping) {
-        const toward = Math.sign(gx - x);
-        if (toward && Math.abs(x - gx) <= BOARD4_CAMP_STANDOFF && (b.dir === toward || b.dir === 0)) {
-          const away = -toward;
-          if ((away < 0 && x <= lo) || (away > 0 && x >= hi)) b.dir = 0;
-          else b.dir = away;
-        }
-      }
-      b.body.setVelocityX((b.dir || 0) * c.blueSpeed * (time < (b.burstUntil || 0) ? BOARD4_BURST.mul : 1));
-      // Escape: too far from the guy, or fully off screen too long.
+      if (b.board4 !== 'blue' || b.pinned) continue;
+      const x = b.body.center.x;
       const cam = this.cameras.main;
       const off = x + b.r < cam.scrollX || x - b.r > cam.scrollX + WIDTH;
       b.offMs = off ? (b.offMs || 0) + Math.min(delta, 100) : 0;
@@ -1744,9 +1724,10 @@ class GameScene extends Phaser.Scene {
       // The blue got away (too far, off screen too long, or its time ran out): it floats back to its spawn and the hits reset.
       st.blueEscapes += 1;
       b.doorHits = 0; b.dir = 1; b.offMs = 0; b.timedOut = false;
-      b.drifting = true; b.pinned = false; b.inert = false; b.peakY = null; b.reDrift = false;
+      b.drifting = false; b.peakY = null; b.reDrift = false;
       b.body.reset(b.spawnX, b.spawnY);
-      b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b));
+      b.body.setGravityY(0); b.body.setVelocity(0, 0);
+      this.lockBalloon(b); // back at its spawn, locked until Max touches it again
       this.refillLimit(b);
       this.showBoard4Text('IT GOT AWAY');
     }
@@ -2051,9 +2032,7 @@ class GameScene extends Phaser.Scene {
     let rise = b.phys.H;
     const board1 = this.board1Flight(b);
     if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
-    if (who === 'guy' && b.board4 === 'blue') { rise = BOARD4_BLUE_RISE; b.reDrift = true; } // 5.7: a blue hit sends it high, then back to the sweep height (still above standing reach)
     if (who === 'guy') rise = this.ch1HitRise(b, by, rise, time); // 5.8: hovering blues on boards 5-8
-    if (who === 'guy' && b.jumpBalloon && this.playerBoard2()) { rise = Math.max(30, by - BOARD2_BLUE_Y); b.reDrift = true; b.hitLockUntil = time + 700; } // 5.5: back up to hover height, then drift again
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
       rise = rise * hc.mul;
@@ -2079,9 +2058,9 @@ class GameScene extends Phaser.Scene {
       this.hits += 1;
       b.hits = (b.hits || 0) + 1;
       if (this.limitSecs(s) > 0) this.refillLimit(b, s); // 5.4: every touch refills the time limit
-      if (b.board4 === 'blue') { b.dir = -b.dir; b.burstUntil = time + BOARD4_BURST.ms; } // 5.7: the blue changes direction after each hit
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
+      if (who === 'guy') this.firstTouch(b);
       if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2 && !this.board1Clean(s)) this.boardStep = 'free'; }
       if (this.boardStep === 1 && this.isBoard1Starter(b)) {
         this.stepHits = (this.stepHits || 0) + 1;
