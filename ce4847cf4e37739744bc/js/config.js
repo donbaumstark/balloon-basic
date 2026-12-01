@@ -132,6 +132,8 @@ export const BOARD4_GREEN = { x: 910, lo: 820, hi: 1000 };   // green spawn x an
 export const BOARD4_BLUE_SPAWN_X = 560;                      // blue spawn (left end of its sweep)
 export const BOARD4_DOOR_X = 500;                            // door centre (left of the blue's sweep)
 export const BOARD4_BLUE_RANGE_MAX = 400;                    // longest blue sweep an admin slider may set (keeps it inside the zone)
+export const BOARD4_BLUE_RISE = 180;                         // a blue hit sends it this high (px): above hop reach for a moment, so timing matters
+export const BOARD4_BURST = { mul: 1.45, ms: 700 };           // after each hit the blue bursts to 1.45 x its speed for 0.7 s (the pull-ahead)
 export const BOARD4_ESCAPE_DIST = 600;                       // blue this far (px) from the guy has got away
 export const BOARD4_ESCAPE_OFFSCREEN_MS = 1500;              // or fully off screen this long
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a

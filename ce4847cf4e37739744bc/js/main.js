@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5j';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -1579,7 +1579,7 @@ class GameScene extends Phaser.Scene {
       // Sweeps between its spawn and spawn + range at about 1.15 x run speed, reversing at both ends (and after every hit).
       const x = b.body.center.x, lo = BOARD4_BLUE_SPAWN_X, hi = BOARD4_BLUE_SPAWN_X + c.blueRange;
       if (x <= lo) b.dir = 1; else if (x >= hi) b.dir = -1;
-      b.body.setVelocityX(b.dir * c.blueSpeed);
+      b.body.setVelocityX(b.dir * c.blueSpeed * (time < (b.burstUntil || 0) ? BOARD4_BURST.mul : 1));
       // Escape: too far from the guy, or fully off screen too long.
       const cam = this.cameras.main, gx = this.guy.body.center.x;
       const off = x + b.r < cam.scrollX || x - b.r > cam.scrollX + WIDTH;
@@ -1928,6 +1928,7 @@ class GameScene extends Phaser.Scene {
     let rise = b.phys.H;
     const board1 = this.board1Flight(b);
     if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
+    if (who === 'guy' && b.board4 === 'blue') rise = BOARD4_BLUE_RISE; // 5.7: a blue hit sends it high, so the chase has timing
     if (who === 'guy' && b.jumpBalloon && this.playerBoard2()) { rise = Math.max(30, by - BOARD2_BLUE_Y); b.reDrift = true; b.hitLockUntil = time + 700; } // 5.5: back up to hover height, then drift again
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
@@ -1953,7 +1954,7 @@ class GameScene extends Phaser.Scene {
       this.hits += 1;
       b.hits = (b.hits || 0) + 1;
       if (this.limitSecs(s) > 0) this.refillLimit(b, s); // 5.4: every touch refills the time limit
-      if (b.board4 === 'blue') b.dir = -b.dir; // 5.7: the blue changes direction after each hit
+      if (b.board4 === 'blue') { b.dir = -b.dir; b.burstUntil = time + BOARD4_BURST.ms; } // 5.7: the blue changes direction after each hit
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
       if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2 && !this.board1Clean(s)) this.boardStep = 'free'; }
