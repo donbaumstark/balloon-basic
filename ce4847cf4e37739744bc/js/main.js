@@ -9,16 +9,16 @@ import {
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
   LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_VIEW_MARGIN, board1HeadY,
-} from './config.js?v=20261201v5f';
+} from './config.js?v=20261201v5g';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
   isAdminView, setAdminView, onAdminViewChange, bindAdminEntry, isPlayerToggle,
-} from './settings.js?v=20261201v5f';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5f';
-import * as Sound from './sound.js?v=20261201v5f';
-import * as Rec from './recorder.js?v=20261201v5f'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5f';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5f';
+} from './settings.js?v=20261201v5g';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5g';
+import * as Sound from './sound.js?v=20261201v5g';
+import * as Rec from './recorder.js?v=20261201v5g'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5g';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5g';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
