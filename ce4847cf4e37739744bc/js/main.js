@@ -9,15 +9,16 @@ import {
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
   LEVELS, accumulatedAdds,
-} from './config.js?v=20261201v5c';
+} from './config.js?v=20261201v5d';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
-} from './settings.js?v=20261201v5c';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5c';
-import * as Sound from './sound.js?v=20261201v5c';
-import * as Rec from './recorder.js?v=20261201v5c'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5c';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5c';
+  isAdminView, setAdminView, onAdminViewChange, bindAdminEntry, isPlayerToggle,
+} from './settings.js?v=20261201v5d';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5d';
+import * as Sound from './sound.js?v=20261201v5d';
+import * as Rec from './recorder.js?v=20261201v5d'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5d';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress } from './progress.js?v=20261201v5d';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -2258,14 +2259,48 @@ function buildSettingsPanel(getScene) {
   const btn = document.getElementById('settings-btn');
   const root = document.getElementById('settings');
   const body = document.getElementById('settings-body');
+  const title = document.getElementById('settings-title');
+
+  const addToggle = (t, s) => {
+    const row = document.createElement('label');
+    row.className = 'settings-row';
+    const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = t.label;
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.checked = !!s[t.key]; input.id = `set-${t.key}`;
+    input.addEventListener('change', () => setSetting(t.key, input.checked));
+    row.append(name, input); body.appendChild(row);
+  };
 
   const render = () => {
     const s = getSettings();
+    const admin = isAdminView();
     body.innerHTML = '';
+    title.textContent = admin ? 'Settings (5.1.1, admin)' : 'Settings (5.1.1)';
+    const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+    show('log-btn', admin);
+    show('reset-walls', admin);
+    show('settings-reset', admin);
+    show('admin-exit', admin);
+    show('reset-best', true);
+    show('settings-close', true);
+
     const group = (name) => {
       const h = document.createElement('div');
       h.className = 'settings-group'; h.textContent = name; body.appendChild(h);
     };
+
+    // Player-usable toggles always come first. Admin-only rows are not rendered
+    // in the player view (hidden entirely, not collapsed). Values are never changed by filtering.
+    const playerToggles = TOGGLES.filter((t) => isPlayerToggle(t.key));
+    const adminToggles = TOGGLES.filter((t) => !isPlayerToggle(t.key));
+    let lastGroup = null;
+    for (const t of playerToggles) {
+      if (t.group !== lastGroup) { group(t.group); lastGroup = t.group; }
+      addToggle(t, s);
+    }
+
+    if (!admin) return;
+
     // Level design (admin only): pick the level, then its four switches.
     group('Level design (admin)');
     const lrow = document.createElement('label');
@@ -2364,16 +2399,14 @@ function buildSettingsPanel(getScene) {
       }
       body.appendChild(row);
     }
-    let lastGroup = null;
-    for (const t of TOGGLES) {
-      if (t.group !== lastGroup) { group(t.group); lastGroup = t.group; }
-      const row = document.createElement('label');
-      row.className = 'settings-row';
-      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = t.label;
-      const input = document.createElement('input');
-      input.type = 'checkbox'; input.checked = !!s[t.key]; input.id = `set-${t.key}`;
-      input.addEventListener('change', () => setSetting(t.key, input.checked));
-      row.append(name, input); body.appendChild(row);
+    lastGroup = null;
+    for (const t of adminToggles) {
+      // showHidden lives in the Play group in data, but the player Play block
+      // already listed the player-usable Play toggles at the top. Keep this one
+      // clearly admin-only so the header is not repeated as a second Play group.
+      const gname = t.group === 'Play' ? 'Play (admin)' : t.group;
+      if (gname !== lastGroup) { group(gname); lastGroup = gname; }
+      addToggle(t, s);
     }
     for (const f of [{ key: 'levelUpCongrats', label: 'Level-up congratulations' }, { key: 'levelUpLesson', label: 'Level-up lesson' }]) {
       const row = document.createElement('label');
@@ -2409,6 +2442,9 @@ function buildSettingsPanel(getScene) {
     const sc = getScene();
     if (sc) { sc.best = 0; sc.bestGems = 0; sc.applyUi(); }
   });
+  document.getElementById('admin-exit').addEventListener('click', () => { setAdminView(false); render(); });
+  onAdminViewChange(() => { if (!root.hidden) render(); });
+  bindAdminEntry();
 }
 
 function preventPageGestures() {

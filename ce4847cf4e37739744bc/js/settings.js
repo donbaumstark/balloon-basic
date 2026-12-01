@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5c';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5d';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -231,4 +231,81 @@ export function restoreDefaults() {
 export function onSettingsChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+
+// 5.1.1: one settings set, filtered by viewer. Player-usable = the Play / Show
+// on screen toggles, except showHidden (its default comment marks it admin:
+// it reveals hidden figures without finding them). Filtering never writes a setting.
+export const PLAYER_TOGGLE_KEYS = [
+  'sound',
+  'showColors', 'showHits', 'showBest', 'showGems', 'showTimer',
+  'showArrow', 'showHitHint', 'showGameOver', 'showVersion',
+];
+export const isPlayerToggle = (key) => PLAYER_TOGGLE_KEYS.includes(key);
+
+export const STORAGE_ADMIN_VIEW = 'balloon3.adminView.v1';
+const adminListeners = new Set();
+
+function persistAdminView(on) {
+  try {
+    if (on) localStorage.setItem(STORAGE_ADMIN_VIEW, '1');
+    else localStorage.removeItem(STORAGE_ADMIN_VIEW);
+  } catch (e) { /* private mode */ }
+}
+
+function adminFlagFromUrl() {
+  if (typeof location === 'undefined') return null;
+  const q = new URLSearchParams(location.search);
+  const hash = (location.hash || '').replace(/^#/, '').toLowerCase();
+  const raw = q.has('admin') ? q.get('admin') : (hash === 'admin' || hash === 'player' ? hash : null);
+  if (raw === null) return null;
+  if (raw === '0' || raw === 'false' || raw === 'off' || raw === 'player') return false;
+  return true; // present, 1, true, yes, or #admin
+}
+
+function loadAdminView() {
+  const fromUrl = adminFlagFromUrl();
+  if (fromUrl === false) { persistAdminView(false); return false; }
+  if (fromUrl === true) { persistAdminView(true); return true; }
+  try { return localStorage.getItem(STORAGE_ADMIN_VIEW) === '1'; } catch (e) { return false; }
+}
+
+let adminView = loadAdminView();
+
+export const isAdminView = () => adminView;
+
+export function setAdminView(on) {
+  const next = !!on;
+  if (next === adminView) return;
+  adminView = next;
+  persistAdminView(adminView);
+  for (const fn of adminListeners) fn(adminView);
+}
+
+export function onAdminViewChange(fn) {
+  adminListeners.add(fn);
+  return () => adminListeners.delete(fn);
+}
+
+// Entry: ?admin=1 or #admin (persisted). Exit: ?admin=0, #player, or the
+// "Exit admin view" button. Hidden gesture: five taps on the version label
+// within 3 seconds. The default player URL with no storage is always player view.
+export function bindAdminEntry() {
+  if (typeof window === 'undefined') return;
+  const onNav = () => {
+    const flag = adminFlagFromUrl();
+    if (flag !== null) setAdminView(flag);
+  };
+  window.addEventListener('hashchange', onNav);
+  window.addEventListener('popstate', onNav);
+  const el = document.getElementById('version-label');
+  if (!el) return;
+  let taps = [];
+  el.addEventListener('click', () => {
+    const now = Date.now();
+    taps = taps.filter((t) => now - t < 3000);
+    taps.push(now);
+    if (taps.length >= 5) { taps = []; setAdminView(true); }
+  });
 }
