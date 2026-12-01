@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5h';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -19,7 +19,7 @@ import * as Sound from './sound.js?v=20261201v5h';
 import * as Rec from './recorder.js?v=20261201v5h'; // 3.0 session recorder (read-only)
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5h';
 import { openBadges, badgeCountText } from './badges.js?v=20261201v5h';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards } from './progress.js?v=20261201v5h';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump } from './progress.js?v=20261201v5h';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -595,7 +595,7 @@ class GameScene extends Phaser.Scene {
     const second = KIND_BY_ID.blue;
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
     if (x === null) x = this.board1Clean() ? BOARD1_BLUE_X : clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80); // 5.5: fixed spot on the clean boards
-    const y = this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY(); // 5.3: board 1 blue drifts in at head height
+    const y = this.playerBoard2() ? BOARD2_BLUE_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY()); // 5.3: board 1 blue drifts in at head height
     const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
@@ -647,6 +647,8 @@ class GameScene extends Phaser.Scene {
   // 5.5: also true for player board 2 (same stripped treatment: no extras, walls solid, time limit, no ground loss).
   board1Clean(s = getSettings()) { return (this.levelNum() === 1 && !this.board1ExtrasOn(s)) || this.playerBoard2(); }
   // 5.3: board 1 movement is walk only (admin view can switch it off to test).
+  // 5.5: hop is locked on board 1, and on player board 2 until Jump is unlocked (fifth green hit). Run, sprint and dive stay locked on board 2.
+  hopLocked(s = getSettings()) { return this.walkOnly(s) && !(this.playerBoard2() && hasJump()); }
   walkOnly(s = getSettings()) { return (this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly)) || this.playerBoard2(); }
   // Player view on board 1: the world has no visible end.
   wallsHidden(s = getSettings()) { return this.playerScripted(); }
@@ -712,17 +714,43 @@ class GameScene extends Phaser.Scene {
     if (this.boardStep !== 1) return;
     this.boardStep = 'hooray';
     this.hoorayUntil = this.time.now + 1800;
+    // 5.5: on player board 2 the fifth green hit unlocks Jump for good, with a short item flash.
+    const jump = this.playerBoard2() && !hasJump();
+    if (jump) { markJump(); this.jumpGotAt = this.time.now; }
     if (!this.hoorayText) {
       this.hoorayText = this.add.text(WIDTH / 2, 200, 'HOORAY!', { fontFamily: 'system-ui, sans-serif', fontStyle: '700', fontSize: '36px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 6 })
         .setOrigin(0.5).setDepth(28).setScrollFactor(0);
     }
-    this.hoorayText.setVisible(true);
+    this.hoorayText.setText(jump ? 'JUMP!' : 'HOORAY!').setVisible(true);
+    if (jump) this.playJumpFlash(); else this.hideJumpFlash();
     this.physics.pause();
-    Rec.event(this.time.now, 'hooray', { step: 1, hits: this.stepHits });
+    Rec.event(this.time.now, jump ? 'jumpUnlocked' : 'hooray', { step: 1, hits: this.stepHits });
+  }
+
+  // Metroid-style item flash: a white screen flash that fades, the word pops in, and the new control is named.
+  playJumpFlash() {
+    if (!this.jumpFlashRect) {
+      this.jumpFlashRect = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0xffffff, 0).setScrollFactor(0).setDepth(27);
+      this.jumpSubText = this.add.text(WIDTH / 2, 246, 'TAP TO HOP', { fontFamily: 'system-ui, sans-serif', fontStyle: '700', fontSize: '18px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 })
+        .setOrigin(0.5).setDepth(28).setScrollFactor(0);
+    }
+    this.jumpFlashRect.setAlpha(0.9).setVisible(true);
+    this.tweens.add({ targets: this.jumpFlashRect, alpha: 0, duration: 700, ease: 'Quad.easeOut' });
+    this.hoorayText.setScale(0.4);
+    this.tweens.add({ targets: this.hoorayText, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    this.jumpSubText.setVisible(true);
+    if (getSettings().sound) playChime();
+  }
+  hideJumpFlash() {
+    if (this.jumpFlashRect) { this.tweens.killTweensOf(this.jumpFlashRect); this.jumpFlashRect.setAlpha(0).setVisible(false); }
+    if (this.jumpSubText) this.jumpSubText.setVisible(false);
+    if (this.hoorayText) { this.tweens.killTweensOf(this.hoorayText); this.hoorayText.setScale(1); }
   }
 
   endHooray() {
     this.hoorayUntil = 0;
+    this.hideJumpFlash();
+    this.applyUi();
     if (this.hoorayText) this.hoorayText.setVisible(false);
     if (this.winOpen) return;
     this.physics.resume();
@@ -929,9 +957,9 @@ class GameScene extends Phaser.Scene {
     const grounded = this.onGround();
     const side = dir < 0 ? 'left' : 'right';
     Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, dir, why: info.why || 'debug', half: info.half || null, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
-    if (this.walkOnly(s) || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
+    if (this.hopLocked(s) || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
     const G = GUY.gravity;
-    const h = Math.max(HOP.minHeight, s.hopHeight);
+    const h = Math.max(HOP.minHeight, this.playerBoard2() ? DEFAULTS.hopHeight : s.hopHeight); // 5.5: board 2 hop height is fixed, so the blue's hover height is tuned to it
     const vy = Math.sqrt(2 * G * h);
     const flight = (2 * vy) / G;
     // Standing still (|vx| <= 16, same 'not moving' line as energy): hop goes straight up.
@@ -1304,7 +1332,7 @@ class GameScene extends Phaser.Scene {
           const fallMul = board1 ? this.board1GravityMul(getSettings()) : 1;
           if (b.body.velocity.y < 0) {
             b.body.setGravityY(b.phys.riseG || b.phys.g * fallMul);
-            if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g * fallMul); b.peakY = null; }
+            if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g * fallMul); b.peakY = null; if (b.reDrift) { b.reDrift = false; b.drifting = true; b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } }
           } else {
             b.body.setGravityY(b.phys.g * fallMul);
             if (b.body.velocity.y > this.fallCap(b) * fallMul) b.body.velocity.y = this.fallCap(b) * fallMul;
@@ -1669,6 +1697,7 @@ class GameScene extends Phaser.Scene {
     const bb = b.body;
     if (who === 'helper' && (!hc || hc.mul <= 0 || b.kind.id !== hc.h.kind.id)) return false; // own color only
     if (bb.velocity.y < 0) return false;
+    if (b.hitLockUntil && time < b.hitLockUntil) return false; // 5.5 board 2 blue: one hit per hop
     const bx = bb.center.x, by = bb.center.y, r = b.r;
     let best = null;
     for (const z of this.contactZones(body, who === 'guy' ? this.handScale() : 1)) {
@@ -1679,6 +1708,7 @@ class GameScene extends Phaser.Scene {
     let rise = b.phys.H;
     const board1 = this.board1Flight(b);
     if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
+    if (who === 'guy' && b.jumpBalloon && this.playerBoard2()) { rise = Math.max(30, by - BOARD2_BLUE_Y); b.reDrift = true; b.hitLockUntil = time + 700; } // 5.5: back up to hover height, then drift again
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
       rise = rise * hc.mul;
@@ -2161,6 +2191,7 @@ class GameScene extends Phaser.Scene {
     const fromOver = this.over;
     if (this.winOpen) { const card = document.getElementById('level-up'); if (card) card.hidden = true; this.winOpen = false; this.physics.resume(); }
     if (this.hoorayText) this.hoorayText.setVisible(false);
+    this.hideJumpFlash();
     this.hoorayUntil = 0;
     this.directPass = false;
     this.over = false;
@@ -2232,7 +2263,7 @@ class GameScene extends Phaser.Scene {
     const gemsOn = s.showGems && (this.lv().gems || this.gemsGot > 0); // HUD also shows after a wall gem is collected
     this.gemsText.setText(`${this.gemsGot}`).setVisible(gemsOn);
     this.bestGemsText.setText(`Best gems ${this.bestGems}`).setVisible(s.showBest && gemsOn);
-    this.hintText.setText(this.walkOnly(s) ? 'HOLD A FINGER TO WALK' : 'HOLD A FINGER TO RUN, TAP TO HOP').setVisible(s.showHitHint);
+    this.hintText.setText(this.walkOnly(s) ? (this.hopLocked(s) ? 'HOLD A FINGER TO WALK' : 'HOLD TO WALK, TAP TO HOP') : 'HOLD A FINGER TO RUN, TAP TO HOP').setVisible(s.showHitHint);
     this.overPanel.setVisible(this.over && s.showGameOver);
     const v = document.getElementById('version-label');
     if (v) v.classList.toggle('off', !s.showVersion);
@@ -2563,6 +2594,7 @@ class GameScene extends Phaser.Scene {
       recovering: this.isRecovering(),
       showHidden: !!s.showHidden,
       winOpen: !!this.winOpen,
+      jump: { unlocked: hasJump(), hopLocked: this.hopLocked(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'JUMP!'), flashAlpha: this.jumpFlashRect ? this.jumpFlashRect.alpha : 0, sub: !!(this.jumpSubText && this.jumpSubText.visible) },
       door: { on: this.board1Clean(), state: (this.door || {}).state, x: BOARD1_DOOR.x, w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
       boardStep: this.boardStep || null,
       stepHits: this.stepHits || 0,

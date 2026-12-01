@@ -43,6 +43,8 @@ export function loadProgress() {
     reached: Math.max(1, Number(p.reached) || 1),
     foundHelpers: Array.isArray(p.foundHelpers) ? p.foundHelpers.filter((x) => typeof x === 'string') : [],
     // 5.4: boards passed through the level-up card (1-100).
+    // 5.5: Jump, unlocked by the fifth green hit on board 2. Saved for good.
+    jump: p.jump === true,
     cleared: Array.isArray(p.cleared) ? p.cleared.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 100) : [],
   };
 }
@@ -51,6 +53,10 @@ export function saveProgress(patch) {
   const cur = loadProgress();
   write(STORAGE_PROGRESS, { ...cur, ...patch });
 }
+
+// 5.5: abilities. Jump is unlocked on board 2; anyone who reached board 3 had hop there already.
+export const hasJump = (p = loadProgress()) => p.jump === true || p.reached >= 3;
+export function markJump() { if (loadProgress().jump !== true) saveProgress({ jump: true }); }
 
 // 5.4: record a board as cleared (the level-up card / board pass).
 export function markCleared(n) {

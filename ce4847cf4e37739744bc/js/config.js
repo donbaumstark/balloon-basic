@@ -91,6 +91,10 @@ export const BOARD1_BLUE_Y = 611;
 // back stays far from both (see board1WallProof). On screen from the start (guy at 780 sees 585-975)
 // and while the blue is being hit (guy near the blue sees it too).
 export const DOOR_OPEN_MS = 800;
+// 5.5 board 2: the blue hovers above walking reach. Hands reach up to y = 586 - 46 = 540 standing and to
+// 506 - 46 = 460 at the top of a default 80 px hop, so the blue spawns at 480 and is put back to at most
+// 480 after every hit; it drifts down 46 px in the 2.5 s limit, so it never gets below 526 (walk reach 540).
+export const BOARD2_BLUE_Y = 480;
 export const BOARD1_BLUE_X = 785;
 export const BOARD1_DOOR = { x: 700, w: 44, h: 100 };
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
