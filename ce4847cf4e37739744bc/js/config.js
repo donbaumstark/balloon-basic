@@ -81,6 +81,11 @@ export const GUY = {
 // walls never come on screen in that time (see board1WallProof in main.js).
 export const BOARD1_SPAWN_DX = 160;
 export const BOARD1_SPAWN_Y = 581;
+// 5.3 infinite board 1: in player view the guy never gets closer than this to a
+// side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
+// screen. At the default walk speed and drift he cannot get there in the time one
+// green balloon can stay up, so this is only a seat belt for odd admin tuning.
+export const BOARD1_VIEW_MARGIN = WALL + WIDTH / 2 + 12;
 export const board1HeadY = () => FLOOR_Y - GUY.height + GUY.headRadius;
 
 // Mid-air re-hit rule.

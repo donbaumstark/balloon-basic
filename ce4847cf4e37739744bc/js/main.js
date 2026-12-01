@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5f';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -607,6 +607,49 @@ class GameScene extends Phaser.Scene {
   board1Clean(s = getSettings()) { return this.levelNum() === 1 && !this.board1ExtrasOn(s); }
   // 5.3: board 1 movement is walk only (admin view can switch it off to test).
   walkOnly(s = getSettings()) { return this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly); }
+  // Player view on board 1: the world has no visible end.
+  wallsHidden(s = getSettings()) { return this.levelNum() === 1 && !isAdminView(); }
+
+  // 5.3 proof numbers for the infinite board 1 (px, s). The guy walks at
+  // runSpeed x walkMul. One green balloon can stay up either untouched (drift to
+  // the floor) or, after a hit, for its rise and fall back down. The wall comes on
+  // screen once the camera's edge passes it, long before he could touch it.
+  board1WallProof(s = getSettings()) {
+    const walk = s.runSpeed * (s.walkMul || 0.45);
+    const startX = BALLOON_START.x;
+    const toWallContact = (startX - WALL - GUY.width / 2) / walk;
+    const toWallOnScreen = (startX - (WALL + WIDTH / 2)) / walk;
+    const kind = KIND_BY_ID.green;
+    const ph = physicsFor(s, kind);
+    const r = s.balloonRadius;
+    const floorC = FLOOR_Y - 0.5 - r;
+    const mul = this.board1GravityMul(s);
+    const cap = ph.vmax * mul;
+    const dv = clamp(Number(s.spawnDriftPct), 0, 100) / 100 * cap;
+    const drift = dv > 1e-6 ? (floorC - BOARD1_SPAWN_Y) / dv : Infinity;
+    // After a hit: worst case = hit as high as his hands reach, then no second hit.
+    const hitY = FLOOR_Y - GUY.height - 14 - GUY.handRadius - r;
+    const rise = Math.min(ph.H, Math.max(1, s.board1LaunchH ?? 90));
+    const g = ph.g * mul;
+    let y = hitY, v = -Math.sqrt(2 * g * rise), t = 0;
+    const peak = hitY - rise;
+    let rising = true;
+    while (y < floorC && t < 30) {
+      const dt = 1 / 240;
+      v = Math.min(cap, v + g * dt);
+      y += v * dt; t += dt;
+      if (rising && (y <= peak || v >= 0)) { rising = false; v = Math.max(0, v); }
+    }
+    const afterHit = t;
+    const stayUp = Math.max(drift, afterHit);
+    return {
+      walkSpeed: walk, startX, toWallContact, toWallOnScreen,
+      driftSecs: drift, afterHitSecs: afterHit, stayUpSecs: stayUp,
+      farthestWalkPx: stayUp * walk, nearestWallVisibleAtPx: startX - (WALL + WIDTH / 2),
+      marginPx: (startX - (WALL + WIDTH / 2)) - stayUp * walk, ok: stayUp < toWallOnScreen,
+    };
+  }
+
   wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s); }
 
   doorsAllowed(s = getSettings()) {
@@ -1233,6 +1276,11 @@ class GameScene extends Phaser.Scene {
         this.runDir = Math.sign(vx);
         this.maybeDive(time, s);
         if (this.diving) vx = this.hopVx;
+      }
+      // 5.3: board 1 in player view never shows a side wall (see board1WallProof).
+      if (this.wallsHidden(s)) {
+        const gx0 = this.guy.body.center.x;
+        if ((gx0 <= BOARD1_VIEW_MARGIN && vx < 0) || (gx0 >= WORLD_W - BOARD1_VIEW_MARGIN && vx > 0)) vx = 0;
       }
       this.stepEnergy(time, s, delta, vx);
       this.guy.body.setVelocityX(vx);
@@ -2305,6 +2353,7 @@ class GameScene extends Phaser.Scene {
           kinds: (this.balloons || []).map((x) => x.kind.id),
           spawnX: b ? b.spawnX : null, spawnY: b ? b.spawnY : null,
           headY: board1HeadY(), dx: BOARD1_SPAWN_DX, spawnYConst: BOARD1_SPAWN_Y,
+          proof: this.board1WallProof(st), wallsHidden: this.wallsHidden(st),
           driftPct: st.spawnDriftPct, driftSpeed: b ? this.driftSpeed(b, st) : null, drifting: b ? !!b.drifting : false,
         };
       })(),
