@@ -119,6 +119,8 @@ class GameScene extends Phaser.Scene {
     this.hopping = false;
     this.hopVx = 0;
     this.presses = new Map(); // pointer id -> press not yet a run (may become a hop tap)
+    this.lastFacing = 1; // +1 right / -1 left: last nonzero run direction (tap hops this way when standing)
+    this.runDir = 0;
 
     // Auto helpers (admin): one smaller stick person per balloon color, drawn in that color.
     // No collider with the guy, each other, or obstacles (they pass through).
@@ -367,8 +369,10 @@ class GameScene extends Phaser.Scene {
   shownColor(b) { return getSettings().showColors ? b.kind.color : NEUTRAL_BALLOON; }
 
   // ---- Input ----
-  // A quick tap (shorter than tapMs, moving less than tapPx) hops him toward
-  // that half of the SCREEN: left half = hop left, right half = hop right. A
+  // A quick tap (shorter than tapMs, moving less than tapPx) hops him in the
+  // direction he is running (steering finger or keys), or, standing still, the
+  // way he last faced (default right at round start); the screen half tapped
+  // no longer picks the direction (Dec 1 10:20 AM ET). A
   // press that is held past tapMs, or drags past tapPx, becomes the steering
   // finger and he runs toward it. Steering starts only once a press is known
   // to be a hold/drag, so a tap never walks him first (e.g. off a crate top).
@@ -395,7 +399,10 @@ class GameScene extends Phaser.Scene {
         const ms = this.time.now - pr.t;
         const moved = Math.hypot(p.x - pr.x, p.y - pr.y);
         const s = getSettings();
-        if (!this.over && ms < s.tapMs && moved < s.tapPx) this.requestSideHop(pr.x < WIDTH / 2 ? -1 : 1, { x: pr.x, y: pr.y, ms, moved, source: 'touch' });
+        if (!this.over && ms < s.tapMs && moved < s.tapPx) {
+          const why = this.runDir ? 'running' : 'lastFacing';
+          this.requestSideHop(this.runDir || this.lastFacing, { x: pr.x, y: pr.y, ms, moved, source: 'touch', why, half: pr.x < WIDTH / 2 ? 'left' : 'right' });
+        }
         return;
       }
       if (p.id !== this.steer.id) return;
@@ -443,7 +450,7 @@ class GameScene extends Phaser.Scene {
     for (const [id, pr] of [...this.presses]) if (time - pr.t >= ms) this.promotePress(id, 'hold');
   }
 
-  // Side hop: dir -1 = left, +1 = right (from the screen half tapped). Only
+  // Side hop: dir -1 = left, +1 = right (running direction, else last facing). Only
   // from the ground or a crate top, never mid-air. The arc reaches hopHeight
   // and carries the full hopDistance sideways. Both arms go up for the hop;
   // a balloon it reaches is hit by the normal touch rule.
@@ -452,7 +459,7 @@ class GameScene extends Phaser.Scene {
     const gb = this.guy.body;
     const grounded = this.onGround();
     const side = dir < 0 ? 'left' : 'right';
-    Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
+    Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, dir, why: info.why || 'debug', half: info.half || null, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
     if (!grounded || this.hopping || this.over) return false;
     const G = GUY.gravity;
     const h = Math.max(HOP.minHeight, s.hopHeight);
@@ -462,7 +469,7 @@ class GameScene extends Phaser.Scene {
     gb.setVelocity(this.hopVx, -vy);
     this.hopping = true;
     this.hopAt = this.time.now;
-    Rec.event(this.time.now, 'hop', { side, guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: s.hopDistance }); // recorder hook
+    Rec.event(this.time.now, 'hop', { side, dir, why: info.why || 'debug', guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: s.hopDistance }); // recorder hook
     return true;
   }
 
@@ -582,6 +589,10 @@ class GameScene extends Phaser.Scene {
         const kAxis = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
         if (kAxis !== 0) { vx = kAxis * speed; source = 'keyboard'; }
       }
+      // Facing: running direction from the steering finger or keys; standing
+      // still keeps the last nonzero one (a tap hops that way).
+      this.runDir = Math.sign(vx);
+      if (this.runDir && !this.hopping) this.lastFacing = this.runDir;
       if (this.hopping) {
         // In the air: keep the hop's sideways speed (re-applied, so brushing a
         // crate side doesn't kill it). Landed: back to running.
@@ -976,6 +987,7 @@ class GameScene extends Phaser.Scene {
     this.swingAt = -1e9;
     this.steer.id = null;
     this.presses.clear();
+    this.lastFacing = 1; this.runDir = 0;
     this.droppedBalloon = null;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
     this.helpers.forEach((h, i) => { h.body.reset(BALLOON_START.x + HELPER_START[i % HELPER_START.length], FLOOR_Y - HELPER.height / 2); h.target = null; h.swingAt = -1e9; h.last = ''; });
@@ -1212,7 +1224,7 @@ class GameScene extends Phaser.Scene {
       helper: { on: this.helperAny(s), height: HELPER.height, handles: BALLOON_KINDS.filter((k) => s[`helperOn_${k.id}`]).map((k) => k.id), active: this.helpers.filter((h) => h.active).map((h) => h.kind.id) },
       helpers: this.helpers.map((h) => this.helperInfo(h, s)),
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
-      hopping: this.hopping,
+      hopping: this.hopping, lastFacing: this.lastFacing, runDir: this.runDir,
       level: { n: this.levelNum(), toggles: this.lv() },
       powerups: { ground: this.powerup ? { kind: this.powerup.kind, x: this.powerup.x, id: this.powerup.id } : null, active: Object.fromEntries(Object.keys(this.active).filter((k) => this.isActive(k)).map((k) => [k, (this.active[k] - this.time.now) / 1000])), hud: this.puHud.filter((t) => t.visible).map((t) => t.text), handScale: this.handScale(), speed: this.guySpeed(s), nextIn: (this.nextPowerupAt - this.time.now) / 1000 },
       inPuddle: this.inPuddle ? this.inPuddle.id : null,
@@ -1399,6 +1411,7 @@ if (debugEnabled()) {
     levelToggle: (n, key, v) => setLevelToggle(n, key, v),
     powerup: (kind, x) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x); },
     hop: (dir = 1) => sceneRef().requestSideHop(dir < 0 ? -1 : 1, { source: 'debug' }),
+    facing: (dir) => { sceneRef().lastFacing = dir < 0 ? -1 : 1; },
     placeObs: (i, x) => { const sc = sceneRef(); const o = sc.obsList[i]; if (!o) return; o.x = x; if (o.rect) { o.rect.setPosition(x, o.rect.y); o.rect.body.updateFromGameObject(); } sc.drawObstacles(); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },
     camera: () => ({ scrollX: sceneRef().cameras.main.scrollX }),
