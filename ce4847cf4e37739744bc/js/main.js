@@ -8,14 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-} from './config.js?v=20261201v4a';
+} from './config.js?v=20261201v4b';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v4a';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v4a';
-import * as Sound from './sound.js?v=20261201v4a';
-import * as Rec from './recorder.js?v=20261201v4a'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4a';
+} from './settings.js?v=20261201v4b';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v4b';
+import * as Sound from './sound.js?v=20261201v4b';
+import * as Rec from './recorder.js?v=20261201v4b'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4b';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -536,6 +536,10 @@ class GameScene extends Phaser.Scene {
     if (!dir || k <= 0) return;
     if (!this.airSeg) this.airSeg = { dir, why, vxBefore: this.hopVx, at: time };
     const goal = dir * s.runSpeed * AIR.max * k;
+    // Soft default (k < 1): the steer cap can be below hop vx. Holding the same
+    // way must never slow the hop; only ease toward the cap when it's faster,
+    // or when holding the opposite way.
+    if (dir && Math.sign(this.hopVx || dir) === dir && Math.abs(this.hopVx) >= Math.abs(goal)) return;
     const step = AIR.accel * k * Math.min(50, delta) / 1000;
     this.hopVx = this.hopVx < goal ? Math.min(goal, this.hopVx + step) : Math.max(goal, this.hopVx - step);
   }
