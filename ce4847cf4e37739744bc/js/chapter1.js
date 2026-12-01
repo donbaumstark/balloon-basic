@@ -7,7 +7,7 @@ import { FLOOR_Y, GUY, WIDTH, HEIGHT, BALLOON_START } from './config.js?v=202612
 import { getSettings, isAdminView } from './settings.js?v=20261201v5chh';
 import { playPop, playChime } from './sound.js?v=20261201v5chh';
 import * as Rec from './recorder.js?v=20261201v5chh';
-import { hasPush, markPush, hasSteer, markSteer, hasBall, markBall } from './progress.js?v=20261201v5chh';
+import { hasPush, markPush, hasSteer, markSteer, hasBall, markBall, hasDive, markDive } from './progress.js?v=20261201v5chh';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Horizontal hand reach from the guy's center to a balloon center he can still touch:
@@ -84,11 +84,24 @@ export const BOARDS = {
     greenMinX: 600, blueMaxX: 410,
     blue: { x: 360, y: 496, pinned: true },
   },
+  // 5.7.4 board 11 (chapter 2, board 1): Dive. A ledge 110 px up (a hop climbs 80, a dive peaks at 140) holds the blue, locked at
+  // standing reach on the ledge and 180 px sideways of the face, so only a sprint dive from the floor gets Max up there. The fifth
+  // clean green hit saves Dive. No block, no spikes, no helper, nothing moves until touched.
+  11: {
+    word: 'DIVE!', sub: 'HOLD A RUN, HE DIVES',
+    zone: [540, 1220],
+    solids: [
+      { kind: 'ledge', x1: 1000, x2: 1270, top: FLOOR_Y - 110, bottom: FLOOR_Y },
+      { kind: 'wall', x1: 1270, x2: 1290, top: 300, bottom: FLOOR_Y },
+    ],
+    greenMaxX: 960, blueMinX: 1100,
+    blue: { x: 1180, y: 500, pinned: true },
+  },
 };
 const BALL_H = 34;
 
 export const ch1Methods = {
-  ch1Late() { const n = this.levelNum(); return n >= 5 && n <= 10 && !!BOARDS[n] && !isAdminView(); },
+  ch1Late() { const n = this.levelNum(); return n >= 5 && n <= 11 && !!BOARDS[n] && !isAdminView(); },
   ch1Cfg() { return this.ch1Late() ? BOARDS[this.levelNum()] : null; },
   ch1Stops(c = this.ch1Cfg()) { return c ? [c.zone[0] - STOP_PAD, c.zone[1] + STOP_PAD] : null; },
   // main.js guyLimits() (5.6/5.7 hard stop, held before and right after the physics step) uses this on boards 5-8.
@@ -146,6 +159,7 @@ export const ch1Methods = {
     if (!this.ch1Late()) return null;
     if (n === 5 && !hasPush()) { markPush(); Rec.event(this.time.now, 'pushUnlocked', {}); return BOARDS[5]; }
     if (n === 6 && !hasSteer()) { markSteer(); Rec.event(this.time.now, 'steerUnlocked', {}); return BOARDS[6]; }
+    if (n === 11 && !hasDive()) { markDive(); Rec.event(this.time.now, 'diveUnlocked', {}); return BOARDS[11]; }
     if (n === 7 && !hasBall()) { markBall(); Rec.event(this.time.now, 'ballUnlocked', {}); return BOARDS[7]; }
     return null;
   },

@@ -19,7 +19,7 @@ import * as Sound from './sound.js?v=20261201v5chh';
 import * as Rec from './recorder.js?v=20261201v5chh'; // 3.0 session recorder (read-only)
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5chh';
 import { openBadges, badgeCountText } from './badges.js?v=20261201v5chh';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun } from './progress.js?v=20261201v5chh';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chh';
 import { installChapter1 } from './chapter1.js?v=20261201v5chh'; // 5.8+: player boards 5-8
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
@@ -713,7 +713,8 @@ class GameScene extends Phaser.Scene {
   // 5.6: board 3 starts walk-only too (Jump carries in, so hop is open there); the fifth green hit unlocks plain Run.
   hopLocked(s = getSettings()) { return this.walkOnly(s) && !((this.playerBoard2() && hasJump()) || this.playerBoard3()); }
   // 5.6: Run on board 3 is plain run only. Sprint (hold to dash) and the sprint dive stay locked there; they get their own gate later.
-  sprintLocked() { return this.playerBoard3() || this.playerBoard4() || this.ch1Late(); } // 5.8: sprint and dive stay locked on boards 5-8 // 5.7: and board 4
+  // 5.7.4: board 11 earns Dive (the fifth green hit saves it); sprint and the auto dive open there and stay locked on boards 3-10.
+  sprintLocked() { if (this.ch1Late() && this.levelNum() >= 11 && hasDive()) return false; return this.playerBoard3() || this.playerBoard4() || this.ch1Late(); } // 5.8: sprint and dive stay locked on boards 5-8 // 5.7: and board 4
   // 5.6: a hop's sideways speed is capped: board 2 at its own hop speed, board 3 before Run at the walk speed, so hop chains and mid-air nudges cannot out-walk the time limit.
   hopSpeedCap(s = getSettings()) {
     if (this.playerBoard3() && !hasRun()) return s.runSpeed * (s.walkMul || 0.45);
