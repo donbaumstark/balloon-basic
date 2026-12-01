@@ -577,6 +577,10 @@ class GameScene extends Phaser.Scene {
     return !!(b && (b.board1 || (this.boardStep === 1 && b.kind && b.kind.id === 'green')));
   }
 
+  // 5.5: the slow, capped board-1 flight (launch height, fall speed) applies to every balloon
+  // flagged board1: the green at step 1, and on the clean boards the blue as well.
+  board1Flight(b) { return !!(this.isBoard1Starter(b) && (this.boardStep === 1 || (b.board1 && this.board1Clean()))); }
+
   board1GravityMul(s = getSettings()) {
     const mul = Number(s.board1FallMul);
     return Number.isFinite(mul) && mul > 0 ? mul : 12;
@@ -1287,7 +1291,7 @@ class GameScene extends Phaser.Scene {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
         else if (b.drifting) { b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } // 5.3: slow drift until touched
         else {
-          const board1 = this.isBoard1Starter(b) && this.boardStep === 1;
+          const board1 = this.board1Flight(b);
           const fallMul = board1 ? this.board1GravityMul(getSettings()) : 1;
           if (b.body.velocity.y < 0) {
             b.body.setGravityY(b.phys.riseG || b.phys.g * fallMul);
@@ -1664,7 +1668,7 @@ class GameScene extends Phaser.Scene {
     }
     if (!best) return false;
     let rise = b.phys.H;
-    const board1 = this.isBoard1Starter(b) && this.boardStep === 1;
+    const board1 = this.board1Flight(b);
     if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
@@ -2079,8 +2083,30 @@ class GameScene extends Phaser.Scene {
     if (b.obj) { if (b.obj.body) b.obj.body.enable = false; b.obj.destroy(); }
   }
 
+  // 5.5: on the clean boards (board 1; player board 2) ground contact is NOT a lose condition.
+  // A balloon that reaches the floor bounces back up high enough for the hands (rise 100 px, the
+  // same launch rule as a hit) and stays hittable. Only the time limit ending it (timedOut) fails.
+  floorBounce(b) {
+    const s = getSettings();
+    const rise = Math.min(b.phys.H, 100);
+    const mul = this.board1GravityMul(s);
+    const g = b.phys.g * mul;
+    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * g * rise);
+    b.drifting = false; b.pinned = false; b.inert = false;
+    b.body.reset(b.body.center.x, FLOOR_Y - b.r - 3);
+    b.body.setVelocity(0, -launch);
+    b.body.setGravityY(launch * launch / (2 * Math.max(1, rise)));
+    b.peakY = b.body.center.y - rise;
+    b.bounces = (b.bounces || 0) + 1;
+    Rec.event(this.time.now, 'floorBounce', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x) });
+  }
+
   checkFloor() {
-    const left = this.balloons.filter((b) => b.body && (b.body.blocked.down || b.body.bottom >= FLOOR_Y - 0.5));
+    const onFloor = (b) => b.body && (b.body.blocked.down || b.body.bottom >= FLOOR_Y - 0.5);
+    if (this.board1Clean()) {
+      for (const b of this.balloons) if (onFloor(b) && !b.timedOut) this.floorBounce(b);
+    }
+    const left = this.balloons.filter((b) => onFloor(b));
     if (!left.length) return;
     const staying = this.balloons.filter((b) => !left.includes(b));
     this.goneBalloons = this.goneBalloons || [];
