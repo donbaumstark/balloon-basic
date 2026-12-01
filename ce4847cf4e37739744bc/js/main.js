@@ -263,11 +263,12 @@ class GameScene extends Phaser.Scene {
     this.layoutObstacles();
     this.resetGems();
     this.bindInput();
-    this.events.on('postupdate', () => { // 5.7: the guy's limits also hold right after the physics step (no frame of overshoot)
-      if (!this.guy || !this.guy.body || !this.wallsHidden()) return;
-      const gb = this.guy.body, gl = this.guyLimits(), x = gb.center.x;
-      if (x < gl.lo) { gb.x += gl.lo - x; gb.updateCenter(); gb.velocity.x = 0; } else if (x > gl.hi) { gb.x += gl.hi - x; gb.updateCenter(); gb.velocity.x = 0; }
-    });
+    // 5.7.3: the guy's limits hold after EVERY physics step, not once per frame. A slow frame runs several fixed steps
+    // with the same velocity, and the one-per-frame clamp let him run past a limit inside the frame (and hit balloons from there).
+    if (this._holdLimits) this.physics.world.off('worldstep', this._holdLimits);
+    this._holdLimits = () => this.holdGuyLimits();
+    this.physics.world.on('worldstep', this._holdLimits);
+    this.events.on('postupdate', () => this.holdGuyLimits());
     this.applyUi();
     this.recDir = 0; // recorder hook
     this.startRec('load');
@@ -1079,6 +1080,14 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  // Pin the guy's body inside his hidden limits (body x, center refreshed, sideways velocity and any hop carry stopped).
+  holdGuyLimits() {
+    if (!this.guy || !this.guy.body || !this.wallsHidden()) return;
+    const gb = this.guy.body, gl = this.effectiveGuyLimits(), x = gb.x + gb.halfWidth;
+    if (x < gl.lo) { gb.x += gl.lo - x; gb.updateCenter(); gb.velocity.x = 0; if (this.hopping) this.hopVx = 0; }
+    else if (x > gl.hi) { gb.x += gl.hi - x; gb.updateCenter(); gb.velocity.x = 0; if (this.hopping) this.hopVx = 0; }
+  }
+
   onGround() {
     const b = this.guy.body;
     return b.blocked.down || b.touching.down;
@@ -1620,8 +1629,7 @@ class GameScene extends Phaser.Scene {
       this.stepEnergy(time, s, delta, vx);
       this.guy.body.setVelocityX(vx);
       if (this.wallsHidden(s)) { // 5.6: hard stop: a mid-air nudge cannot creep him past the hidden limits
-        const gl = this.effectiveGuyLimits(s), gc = this.guy.body.center.x;
-        if (gc < gl.lo) { this.guy.body.x += gl.lo - gc; this.guy.body.velocity.x = 0; } else if (gc > gl.hi) { this.guy.body.x += gl.hi - gc; this.guy.body.velocity.x = 0; }
+        this.holdGuyLimits();
       }
       this.stepPuddles(time);
       const dir = Math.sign(vx); // recorder hook: run direction changes
