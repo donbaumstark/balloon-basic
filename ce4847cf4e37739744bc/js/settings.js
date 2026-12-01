@@ -85,6 +85,9 @@ export const DEFAULTS = {
   // both views. On (admin view only): the 5.2 extras come back for testing.
   // Players never get them on board 1, whatever this says.
   board1Extras: false,
+  // 5.3: board 1 is walk only (no run speed, no sprint, no hop or dive). Players
+  // always get this on board 1; in admin view this toggle can switch it off for testing.
+  board1WalkOnly: true,
   board1LaunchH: 90,
   board1FallMul: 12,
   sound: true,
@@ -154,6 +157,7 @@ export const SLIDERS = [
 export const TOGGLES = [
   { key: 'rampOn', label: 'Add balloons over time', group: 'Balloons (admin)' },
   { key: 'lightningOn', label: 'Lightning power-up', group: 'Power-ups (admin)' },
+  { key: 'board1WalkOnly', label: 'Board 1 walk only (players always)', group: 'Board 1 (admin)' },
   { key: 'board1Extras', label: 'Board 1 extras: wall gems, Lightning, random power-ups, 2nd color', group: 'Board 1 (admin)' },
   { key: 'wallGems', label: 'Wall gems', group: 'Wall gems (admin)' },
   { key: 'wallBreakOn', label: 'Wall breaking', group: 'Wall gems (admin)' },

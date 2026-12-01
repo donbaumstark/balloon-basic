@@ -598,6 +598,8 @@ class GameScene extends Phaser.Scene {
   // Players never see them on board 1. Other boards are unchanged.
   board1ExtrasOn(s = getSettings()) { return isAdminView() && !!s.board1Extras; }
   board1Clean(s = getSettings()) { return this.levelNum() === 1 && !this.board1ExtrasOn(s); }
+  // 5.3: board 1 movement is walk only (admin view can switch it off to test).
+  walkOnly(s = getSettings()) { return this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly); }
   wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s); }
 
   doorsAllowed(s = getSettings()) {
@@ -828,7 +830,7 @@ class GameScene extends Phaser.Scene {
     const grounded = this.onGround();
     const side = dir < 0 ? 'left' : 'right';
     Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, dir, why: info.why || 'debug', half: info.half || null, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
-    if (!grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false;
+    if (this.walkOnly(s) || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
     const G = GUY.gravity;
     const h = Math.max(HOP.minHeight, s.hopHeight);
     const vy = Math.sqrt(2 * G * h);
@@ -892,6 +894,8 @@ class GameScene extends Phaser.Scene {
 
   // Guy's run speed right now (power-ups / obstacles hook in here).
   guySpeed(s) {
+    // 5.3: board 1 is walk only: always the walk speed, never run / boots / sprint.
+    if (this.walkOnly(s)) return s.runSpeed * (s.walkMul || 0.45);
     let mul = (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1) * (this.isActive('boots') ? POWERUPS.boots.speedMul : 1);
     if (s.energyOn && this.energy < 10) mul *= (s.walkMul || 0.45); // red / out of energy: slow to a walk, never stop, arms still work
     else if (this.sprinting && s.sprintOn) mul *= (s.sprintMul || 1.6);
@@ -979,7 +983,7 @@ class GameScene extends Phaser.Scene {
   }
 
   stepSprint(time, s, dir) {
-    if (!s.sprintOn || this.diving || this.isRecovering(time)) {
+    if (!s.sprintOn || this.walkOnly(s) || this.diving || this.isRecovering(time)) {
       this.endSprint(time, 'off');
       this.runHoldAt = 0; this.runHoldDir = 0;
       return;
@@ -1044,7 +1048,7 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     const time = this.time.now;
     const gb = this.guy.body;
-    if (!this.onGround() || this.hopping || this.over) return false;
+    if (this.walkOnly(s) || !this.onGround() || this.hopping || this.over) return false;
     const G = GUY.gravity;
     const h = Math.max((s.hopHeight || 80) + 10, s.diveHeight || 140);
     const dist = Math.max((s.hopDistance || 130) + 10, s.diveDistance || 260);
@@ -2011,7 +2015,7 @@ class GameScene extends Phaser.Scene {
     const gemsOn = s.showGems && (this.lv().gems || this.gemsGot > 0); // HUD also shows after a wall gem is collected
     this.gemsText.setText(`${this.gemsGot}`).setVisible(gemsOn);
     this.bestGemsText.setText(`Best gems ${this.bestGems}`).setVisible(s.showBest && gemsOn);
-    this.hintText.setVisible(s.showHitHint);
+    this.hintText.setText(this.walkOnly(s) ? 'HOLD A FINGER TO WALK' : 'HOLD A FINGER TO RUN, TAP TO HOP').setVisible(s.showHitHint);
     this.overPanel.setVisible(this.over && s.showGameOver);
     const v = document.getElementById('version-label');
     if (v) v.classList.toggle('off', !s.showVersion);
