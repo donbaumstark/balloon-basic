@@ -8,14 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, debugEnabled,
-} from './config.js?v=20261201v3l';
+} from './config.js?v=20261201v3m';
 import {
   DEFAULTS, SLIDERS, TOGGLES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3l';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3l';
-import * as Sound from './sound.js?v=20261201v3l';
-import * as Rec from './recorder.js?v=20261201v3l'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3l';
+} from './settings.js?v=20261201v3m';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3m';
+import * as Sound from './sound.js?v=20261201v3m';
+import * as Rec from './recorder.js?v=20261201v3m'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v3m';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -111,7 +111,7 @@ class GameScene extends Phaser.Scene {
     this.inPuddle = null;
     this.hopping = false;
     this.hopVx = 0;
-    this.hopTap = null; // pointer id of a balloon tap (not a steering finger)
+    this.presses = new Map(); // pointer id -> press not yet a run (may become a hop tap)
 
     // Auto helper (admin): smaller gold buddy; no collider with the guy.
     this.helper = this.add.rectangle(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
@@ -358,7 +358,12 @@ class GameScene extends Phaser.Scene {
 
   shownColor(b) { return getSettings().showColors ? b.kind.color : NEUTRAL_BALLOON; }
 
-  // ---- Input: one finger steers; nothing else ----
+  // ---- Input ----
+  // A quick tap (shorter than tapMs, moving less than tapPx) hops him toward
+  // that half of the SCREEN: left half = hop left, right half = hop right. A
+  // press that is held past tapMs, or drags past tapPx, becomes the steering
+  // finger and he runs toward it. Steering starts only once a press is known
+  // to be a hold/drag, so a tap never walks him first (e.g. off a crate top).
   bindInput() {
     this.input.on('pointerdown', (p) => {
       unlockAudio();
@@ -366,18 +371,25 @@ class GameScene extends Phaser.Scene {
         if (this.time.now - this.overAt > 450) this.restart();
         return;
       }
-      const tapped = this.balloonAt(p.x + this.cameras.main.scrollX, p.y);
-      if (tapped) { this.hopTap = p.id; this.requestHop(tapped, p); return; }
-      if (this.steer.id === null) {
-        this.steer.id = p.id; this.steer.sx = p.x;
-        Rec.input(this.time.now, 'steerDown', { source: 'touch', x: Math.round(p.x), y: Math.round(p.y), worldX: Math.round(p.x + this.cameras.main.scrollX) }); // recorder hook
-      }
+      this.presses.set(p.id, { x: p.x, y: p.y, lastX: p.x, t: this.time.now });
     });
     this.input.on('pointermove', (p) => {
-      if (p.id === this.steer.id) this.steer.sx = p.x;
+      if (p.id === this.steer.id) { this.steer.sx = p.x; return; }
+      const pr = this.presses.get(p.id);
+      if (!pr) return;
+      pr.lastX = p.x;
+      if (Math.hypot(p.x - pr.x, p.y - pr.y) >= getSettings().tapPx) this.promotePress(p.id, 'drag');
     });
     const release = (p) => {
-      if (p.id === this.hopTap) { this.hopTap = null; return; }
+      const pr = this.presses.get(p.id);
+      if (pr) {
+        this.presses.delete(p.id);
+        const ms = this.time.now - pr.t;
+        const moved = Math.hypot(p.x - pr.x, p.y - pr.y);
+        const s = getSettings();
+        if (!this.over && ms < s.tapMs && moved < s.tapPx) this.requestSideHop(pr.x < WIDTH / 2 ? -1 : 1, { x: pr.x, y: pr.y, ms, moved, source: 'touch' });
+        return;
+      }
       if (p.id !== this.steer.id) return;
       Rec.input(this.time.now, 'steerUp', { source: 'touch' }); // recorder hook
       this.steer.id = null;
@@ -407,36 +419,42 @@ class GameScene extends Phaser.Scene {
     return b.blocked.down || b.touching.down;
   }
 
-  // Balloon under a tap (world coordinates), nearest first; a little slop for fingers.
-  balloonAt(wx, wy) {
-    let best = null;
-    for (const b of this.balloons) {
-      const d = Math.hypot(wx - b.body.center.x, wy - b.body.center.y);
-      if (d <= b.r + HOP.tapSlop && (!best || d < best.d)) best = { b, d };
-    }
-    return best ? best.b : null;
+  // A held/dragged press becomes the steering finger (first one wins).
+  promotePress(id, why) {
+    const pr = this.presses.get(id);
+    if (!pr) return;
+    this.presses.delete(id);
+    if (this.steer.id !== null) return;
+    this.steer.id = id; this.steer.sx = pr.lastX;
+    Rec.input(this.time.now, 'steerDown', { source: 'touch', why, heldMs: Math.round(this.time.now - pr.t), x: Math.round(pr.lastX), y: Math.round(pr.y), worldX: Math.round(pr.lastX + this.cameras.main.scrollX) }); // recorder hook
   }
 
-  // Hop toward a tapped balloon: only from the ground (or a crate top). The
-  // arc reaches hopHeight; sideways it carries up to hopDistance (less if the
-  // balloon is closer). Both arms go up for the whole hop.
-  requestHop(b, p) {
+  // Presses held past tapMs turn into a run (called every frame).
+  stepPresses(time) {
+    const ms = getSettings().tapMs;
+    for (const [id, pr] of [...this.presses]) if (time - pr.t >= ms) this.promotePress(id, 'hold');
+  }
+
+  // Side hop: dir -1 = left, +1 = right (from the screen half tapped). Only
+  // from the ground or a crate top, never mid-air. The arc reaches hopHeight
+  // and carries the full hopDistance sideways. Both arms go up for the hop;
+  // a balloon it reaches is hit by the normal touch rule.
+  requestSideHop(dir, info = {}) {
     const s = getSettings();
     const gb = this.guy.body;
     const grounded = this.onGround();
-    Rec.input(this.time.now, 'hopTap', { source: 'touch', balloonId: b.id, color: b.kind.id, x: Math.round(p.x), y: Math.round(p.y), grounded }); // recorder hook
-    if (!grounded || this.hopping) return false;
+    const side = dir < 0 ? 'left' : 'right';
+    Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
+    if (!grounded || this.hopping || this.over) return false;
     const G = GUY.gravity;
     const h = Math.max(HOP.minHeight, s.hopHeight);
     const vy = Math.sqrt(2 * G * h);
     const flight = (2 * vy) / G;
-    const dx = b.body.center.x - gb.center.x;
-    const dist = Math.min(s.hopDistance, Math.abs(dx));
-    this.hopVx = Math.abs(dx) < 6 ? 0 : Math.sign(dx) * dist / flight;
+    this.hopVx = dir * s.hopDistance / flight;
     gb.setVelocity(this.hopVx, -vy);
     this.hopping = true;
     this.hopAt = this.time.now;
-    Rec.event(this.time.now, 'hop', { balloonId: b.id, color: b.kind.id, guyX: Math.round(gb.center.x), targetX: Math.round(b.body.center.x), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: Math.round(dist) }); // recorder hook
+    Rec.event(this.time.now, 'hop', { side, guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: s.hopDistance }); // recorder hook
     return true;
   }
 
@@ -542,6 +560,7 @@ class GameScene extends Phaser.Scene {
       // Terminal velocity per balloon: fall speed is capped; rising is not.
       for (const b of this.balloons) if (b.body.velocity.y > this.fallCap(b)) b.body.velocity.y = this.fallCap(b);
 
+      this.stepPresses(time);
       const speed = this.guySpeed(s);
       let vx = 0;
       let source = 'touch';
@@ -895,6 +914,7 @@ class GameScene extends Phaser.Scene {
     this.droppedBalloon = b;
     this.physics.pause(); // freeze on contact
     this.steer.id = null;
+    this.presses.clear();
     const s = getSettings();
     const gemsOn = this.lv().gems;
     this.overGems.setText(gemsOn ? `Gems: ${this.gemsGot}` : '');
@@ -914,6 +934,7 @@ class GameScene extends Phaser.Scene {
     this.lastHitAt = -1e9;
     this.swingAt = -1e9;
     this.steer.id = null;
+    this.presses.clear();
     this.droppedBalloon = null;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
     this.helper.body.reset(BALLOON_START.x - 70, FLOOR_Y - HELPER.height / 2);
@@ -1130,6 +1151,7 @@ class GameScene extends Phaser.Scene {
       camera: { scrollX: cam.scrollX, width: cam.width },
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
+      presses: this.presses.size,
       helper: { on: !!s.helperOn, x: this.helper.body.center.x, vx: this.helper.body.velocity.x, top: this.helper.body.y, height: this.helper.body.height, target: this.helperTarget, handles: BALLOON_KINDS.filter((k) => s[`helper_${k.id}`]).map((k) => k.id) },
       obstacles3: this.obsList.map((o) => ({ id: o.id, kind: o.kind, x: o.x, w: o.w, h: o.h })),
       hopping: this.hopping,
@@ -1298,7 +1320,7 @@ if (debugEnabled()) {
     nextKinds: (ids) => { sceneRef().forceKinds = ids; },
     levelToggle: (n, key, v) => setLevelToggle(n, key, v),
     powerup: (kind, x) => { const sc = sceneRef(); sc.spawnPowerup(sc.time.now, getSettings(), kind, x); },
-    hop: (i = 0) => sceneRef().requestHop(sceneRef().balloons[i], { x: 0, y: 0 }),
+    hop: (dir = 1) => sceneRef().requestSideHop(dir < 0 ? -1 : 1, { source: 'debug' }),
     placeObs: (i, x) => { const sc = sceneRef(); const o = sc.obsList[i]; if (!o) return; o.x = x; if (o.rect) { o.rect.setPosition(x, o.rect.y); o.rect.body.updateFromGameObject(); } sc.drawObstacles(); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },
     camera: () => ({ scrollX: sceneRef().cameras.main.scrollX }),

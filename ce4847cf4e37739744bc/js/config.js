@@ -42,7 +42,7 @@ export const OBSTACLE_KINDS = {
   wall: { w: 18, h: 52, solid: true, color: 0x6f6d66, edge: 0xeceae4 },
   puddle: { w: 84, h: 6, slow: 0.45, color: 0x2f7bff, edge: 0x9fc4ff },
 };
-export const HOP = { minHeight: 64, tapSlop: 14 }; // min hop height clears the 52 px wall
+export const HOP = { minHeight: 64 }; // min hop height clears the 52 px wall
 // Power-ups (3.0): occasional pickups on the ground, collected by running over
 // them. Timed ones last powerupSecs (default 8 s). No gem magnet (saved for the
 // second-balloon unlock).
