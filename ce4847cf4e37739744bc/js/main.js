@@ -2510,6 +2510,32 @@ function buildSettingsPanel(getScene) {
       addToggle(t, s);
     }
 
+    // 5.4 board select (player view). Only boards the player has cleared are listed,
+    // plus the current one (marked). Uncleared and later boards are not shown at all,
+    // so he cannot tell they exist. Picking a cleared board starts it fresh and closes
+    // the panel. The row style is the same as the other gear-panel rows. Admin keeps
+    // the jump-to-any-board selector below instead.
+    if (!admin) {
+      const cur = clampLevel(s.level);
+      const others = clearedBoards(cur).filter((n) => n !== cur);
+      if (others.length) {
+        group('Replay a board');
+        for (const n of [...others, cur].sort((a, b) => a - b)) {
+          const row = document.createElement('label');
+          row.className = 'settings-row';
+          const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = n === cur ? `Board ${n} (now)` : `Board ${n}`;
+          const input = document.createElement('input');
+          input.type = 'checkbox'; input.id = `board-${n}`; input.checked = n === cur;
+          input.addEventListener('change', () => {
+            if (n === cur) { input.checked = true; return; }
+            setSetting('level', n); // starts that board fresh (onSettings -> restart)
+            open(false);
+          });
+          row.append(name, input); body.appendChild(row);
+        }
+      }
+    }
+
     if (!admin) return;
 
     // Level design (admin only): pick the level, then its four switches.
