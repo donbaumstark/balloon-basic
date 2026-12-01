@@ -74,7 +74,13 @@ export const GUY = {
 // Board 1 (5.2): green starter at walk-in head height, offset to the side.
 // Launch height and fall gravity are capped/sped so five hits come fast and
 // the side walls cannot be reached while the balloon is in the air.
-export const BOARD1_SPAWN_DX = 70;
+// 5.3: the green no longer hovers. It spawns this far to the side and this high
+// (center y), then drifts down at spawnDriftPct % of the normal board-1 fall
+// speed until touched. Height is picked so the default 10 % drift lands in about
+// 3.6 s: a walk-only player reaches it with about 2.5 s to spare, and the
+// walls never come on screen in that time (see board1WallProof in main.js).
+export const BOARD1_SPAWN_DX = 160;
+export const BOARD1_SPAWN_Y = 581;
 export const board1HeadY = () => FLOOR_Y - GUY.height + GUY.headRadius;
 
 // Mid-air re-hit rule.

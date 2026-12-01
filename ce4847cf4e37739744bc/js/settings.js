@@ -88,6 +88,7 @@ export const DEFAULTS = {
   // 5.3: board 1 is walk only (no run speed, no sprint, no hop or dive). Players
   // always get this on board 1; in admin view this toggle can switch it off for testing.
   board1WalkOnly: true,
+  spawnDriftPct: 10,      // 5.3: initial green / blue-step spawn drifts down at this % of its normal fall speed (0 = hover)
   board1LaunchH: 90,
   board1FallMul: 12,
   sound: true,
@@ -150,6 +151,7 @@ export const SLIDERS = [
   { key: 'diveRecover', label: 'Dive ground recovery (s)', min: 0.2, max: 3, step: 0.1 },
   { key: 'diveHeight', label: 'Dive height (px)', min: 80, max: 280, step: 10 },
   { key: 'diveDistance', label: 'Dive distance (px)', min: 80, max: 400, step: 10 },
+  { key: 'spawnDriftPct', label: 'Spawn drift (% of fall speed)', min: 0, max: 100, step: 1, group: 'Board 1 (admin)' },
   { key: 'board1LaunchH', label: 'Board 1 launch cap (px)', min: 40, max: 200, step: 5, group: 'Board 1 (admin)' },
   { key: 'board1FallMul', label: 'Board 1 gravity / fall x', min: 2, max: 30, step: 0.5 },
 ];

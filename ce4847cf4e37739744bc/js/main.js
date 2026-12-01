@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, board1HeadY,
 } from './config.js?v=20261201v5f';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -525,16 +525,23 @@ class GameScene extends Phaser.Scene {
   // to the side of the guy so he walks into it. No other balloon is spawned.
   spawnBoard1Green() {
     const x = BALLOON_START.x + BOARD1_SPAWN_DX;
-    const y = board1HeadY();
+    const y = BOARD1_SPAWN_Y;
     // No height/rise-speed spread: board-1 airtime has to stay under the
     // run-to-wall budget, so the first balloon is deterministic.
     const kind = KIND_BY_ID.green;
     const b = this.makeOneBalloon(kind, x, y, 0, 0, null, { H: physicsFor(getSettings(), kind).H, riseMul: 1 });
-    b.pinned = true;
+    b.drifting = true; // 5.3: drifts down at spawnDriftPct until touched (no longer pinned)
     b.board1 = true;
     b.body.setGravityY(0);
-    b.body.setVelocity(0, 0);
+    b.body.setVelocity(0, this.driftSpeed(b));
     return b;
+  }
+
+  // 5.3: drift speed of an untouched spawn: spawnDriftPct % of its normal fall
+  // speed (terminal speed, times the board-1 fall multiplier the green falls at).
+  driftSpeed(b, s = getSettings()) {
+    const pct = clamp(Number(s.spawnDriftPct), 0, 100);
+    return (Number.isFinite(pct) ? pct : 10) / 100 * this.fallCap(b) * this.board1GravityMul(s);
   }
 
   isBoard1Starter(b) {
@@ -553,10 +560,10 @@ class GameScene extends Phaser.Scene {
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
     if (x === null) x = clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80);
     const b = this.makeOneBalloon(second, x, this.highBalloonY());
-    b.pinned = true;
+    b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
     b.body.setGravityY(0);
-    b.body.setVelocity(0, 0);
+    b.body.setVelocity(0, this.driftSpeed(b));
     this.balloons.push(b);
     return b;
   }
@@ -678,21 +685,22 @@ class GameScene extends Phaser.Scene {
     n = clamp(Math.round(n), 1, MAX_BALLOONS);
     // Board 1 start is green-only; a start-count slider must not add others.
     if (this.boardStep === 1) n = Math.min(n, Math.max(1, this.balloons.length));
-    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned, inert: b.inert, spawnX: b.spawnX, spawnY: b.spawnY, hits: b.hits, jumpBalloon: b.jumpBalloon, breakColor: b.breakColor, board1: b.board1 }));
+    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned, inert: b.inert, spawnX: b.spawnX, spawnY: b.spawnY, hits: b.hits, jumpBalloon: b.jumpBalloon, breakColor: b.breakColor, board1: b.board1, drifting: b.drifting }));
     if (rebuild || keep.length !== this.balloons.length) {
       this.destroyBalloons();
       for (const k of keep) {
         const nb = this.makeOneBalloon(k.kind, k.x, Math.min(k.y, FLOOR_Y - s.balloonRadius - 2), k.vx, k.vy, k.id, k.phys);
         nb.peakY = k.peakY; nb.pinned = k.pinned; nb.inert = k.inert;
         nb.spawnX = k.spawnX; nb.spawnY = k.spawnY; nb.hits = k.hits;
-        nb.jumpBalloon = k.jumpBalloon; nb.breakColor = k.breakColor; nb.board1 = k.board1;
+        nb.jumpBalloon = k.jumpBalloon; nb.breakColor = k.breakColor; nb.board1 = k.board1; nb.drifting = k.drifting;
         if (nb.pinned || nb.inert) { nb.body.setGravityY(0); nb.body.setVelocity(0, 0); }
+        else if (nb.drifting) { nb.body.setGravityY(0); nb.body.setVelocity(0, this.driftSpeed(nb)); }
         this.balloons.push(nb);
       }
     } else {
       for (const b of this.balloons) {
         b.phys = spreadPhys(s, b.kind, b.phys);
-        if (!b.pinned) b.body.setGravityY(b.body.velocity.y < 0 ? b.phys.riseG : b.phys.g);
+        if (!b.pinned && !b.drifting) b.body.setGravityY(b.body.velocity.y < 0 ? b.phys.riseG : b.phys.g);
       }
     }
     while (this.balloons.length < n) this.addBalloon('admin');
@@ -1163,6 +1171,7 @@ class GameScene extends Phaser.Scene {
       // Terminal velocity per balloon: fall speed is capped; rising is not.
       for (const b of this.balloons) {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
+        else if (b.drifting) { b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } // 5.3: slow drift until touched
         else {
           const board1 = this.isBoard1Starter(b) && this.boardStep === 1;
           const fallMul = board1 ? this.board1GravityMul(getSettings()) : 1;
@@ -1527,7 +1536,7 @@ class GameScene extends Phaser.Scene {
       b.hits = (b.hits || 0) + 1;
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
-      if (b.pinned || b.inert) { b.pinned = false; b.inert = false; b.body.setGravityY(riseG); if (this.boardStep === 2) this.boardStep = 'free'; }
+      if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2) this.boardStep = 'free'; }
       if (this.boardStep === 1 && this.isBoard1Starter(b)) {
         this.stepHits = (this.stepHits || 0) + 1;
         if (this.stepHits >= 5) this.showHooray();
@@ -1836,6 +1845,7 @@ class GameScene extends Phaser.Scene {
   timeToGround(b = this.balloons[0]) {
     const bb = b.body;
     const floor = FLOOR_Y - 0.5;
+    if (b.drifting) { const v = this.driftSpeed(b); return v > 1e-6 ? Math.max(0, floor - bb.bottom) / v : Infinity; }
     const g = bb.allowGravity ? bb.gravity.y + this.physics.world.gravity.y : 0;
     const vmax = this.fallCap(b);
     let vy = Math.min(bb.velocity.y, vmax);
@@ -2252,7 +2262,7 @@ class GameScene extends Phaser.Scene {
   debugState() {
     const s = getSettings();
     const cam = this.cameras.main;
-    const bal = (b) => b && b.body ? ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys }, hits: b.hits || 0, spawnX: b.spawnX, spawnY: b.spawnY, pinned: !!b.pinned, inert: !!b.inert, jumpBalloon: !!b.jumpBalloon, breakColor: !!b.breakColor, board1: !!b.board1 }) : null;
+    const bal = (b) => b && b.body ? ({ id: b.id, color: b.kind.id, type: b.kind.label, shown: this.shownColor(b), x: b.body.center.x, y: b.body.center.y, top: b.body.y, bottom: b.body.bottom, vx: b.body.velocity.x, vy: b.body.velocity.y, r: b.r, gravity: b.body.gravity.y, fallCap: this.fallCap(b), phys: { ...b.phys }, hits: b.hits || 0, spawnX: b.spawnX, spawnY: b.spawnY, pinned: !!b.pinned, inert: !!b.inert, jumpBalloon: !!b.jumpBalloon, breakColor: !!b.breakColor, board1: !!b.board1, drifting: !!b.drifting }) : null;
     const firstArrow = this.arrowTexts.find((t) => t.visible);
     const firstTimer = this.timerTexts[0];
     return {
@@ -2294,7 +2304,8 @@ class GameScene extends Phaser.Scene {
           count: (this.balloons || []).length,
           kinds: (this.balloons || []).map((x) => x.kind.id),
           spawnX: b ? b.spawnX : null, spawnY: b ? b.spawnY : null,
-          headY: board1HeadY(), dx: BOARD1_SPAWN_DX,
+          headY: board1HeadY(), dx: BOARD1_SPAWN_DX, spawnYConst: BOARD1_SPAWN_Y,
+          driftPct: st.spawnDriftPct, driftSpeed: b ? this.driftSpeed(b, st) : null, drifting: b ? !!b.drifting : false,
         };
       })(),
       foundHelpers: [...(this.foundHelpers || [])],
