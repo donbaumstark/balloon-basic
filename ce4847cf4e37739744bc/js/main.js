@@ -20,6 +20,7 @@ import * as Rec from './recorder.js?v=20261201v5m'; // 3.0 session recorder (rea
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5m';
 import { openBadges, badgeCountText } from './badges.js?v=20261201v5m';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun } from './progress.js?v=20261201v5m';
+import { installChapter1 } from './chapter1.js?v=20261201v5m'; // 5.8+: player boards 5-8
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -406,6 +407,7 @@ class GameScene extends Phaser.Scene {
     this.playRight = rightOpen ? WORLD_W + WIDTH : WORLD_W + ext;
     this.physics.world.setBounds(this.playLeft + WALL, 0, (this.playRight - this.playLeft) - 2 * WALL, FLOOR_Y);
     this.cameras.main.setBounds(this.playLeft, 0, this.playRight - this.playLeft, HEIGHT);
+    if (this.ch1Late()) this.ch1Camera(); // 5.8: boards 5-8: the camera never shows past the hard stop
     this.redrawWorld();
   }
 
@@ -493,6 +495,7 @@ class GameScene extends Phaser.Scene {
   makeBalloons() {
     const s = getSettings();
     this.door = { state: 'locked', at: 0 }; // 5.5: every board start has a locked door
+    this.ch1Build(); // 5.8: board 5-8 objects (block, spikes, gaps, ledge); clears them on other boards
     this.board3DoorX = null; this.peekStage = 0;
     if (this.worldExtApplied !== this.worldExt()) this.applyWorldBounds(); // 5.6: hidden walls move out on player boards 2-3
     this.foundHelpers = loadProgress().foundHelpers || [];
@@ -500,7 +503,7 @@ class GameScene extends Phaser.Scene {
       this.makeLevelBreakBalloons(s);
       return;
     }
-    if (this.boardOnEff(s) && (this.levelNum() <= 3 || this.playerBoard4())) {
+    if (this.boardOnEff(s) && (this.levelNum() <= 3 || this.playerBoard4() || this.ch1Late())) {
       this.makeBoardBalloons(s);
       return;
     }
@@ -586,7 +589,7 @@ class GameScene extends Phaser.Scene {
   // speed (terminal speed, times the board-1 fall multiplier the green falls at).
   driftSpeed(b, s = getSettings()) {
     const pct = clamp(Number(s.spawnDriftPct), 0, 100);
-    return (Number.isFinite(pct) ? pct : 10) / 100 * this.fallCap(b) * this.board1GravityMul(s) * this.earlySpeedMul();
+    return this.ch1DriftSpeed(b, (Number.isFinite(pct) ? pct : 10) / 100 * this.fallCap(b) * this.board1GravityMul(s) * this.earlySpeedMul());
   }
 
   isBoard1Starter(b) {
@@ -600,7 +603,7 @@ class GameScene extends Phaser.Scene {
   board1GravityMul(s = getSettings()) {
     const mul = Number(s.board1FallMul);
     const base = Number.isFinite(mul) && mul > 0 ? mul : 12;
-    return (this.playerBoard3() || this.playerBoard4()) ? base * BOARD3_FALL_BOOST : base; // 5.6: board 3 balloons fall about 10 % faster than board 2's
+    return (this.playerBoard3() || this.playerBoard4() || this.ch1Late()) ? base * BOARD3_FALL_BOOST : base; // 5.6: board 3 balloons fall about 10 % faster than board 2's
   }
 
   highBalloonY() { return FLOOR_Y - 190; }
@@ -631,6 +634,7 @@ class GameScene extends Phaser.Scene {
     if (this.playerBoard4()) { b.board4 = 'blue'; b.dir = 1; b.offMs = 0; b.body.setDragX(0); b.body.setVelocity(0, 0); } // 5.7: the chase blue holds its sweep height
     else { b.body.setVelocity(0, this.driftSpeed(b)); }
     b.body.setGravityY(0);
+    this.ch1PlaceBlue(b); // 5.8: board 5-8 blue spot / hover
     this.balloons.push(b);
     return b;
   }
@@ -684,13 +688,13 @@ class GameScene extends Phaser.Scene {
   boardOnEff(s = getSettings()) { return !!s.boardOn || this.playerScripted(); }
   // 5.6: and player board 3.
   // 5.5: also true for player board 2 (same stripped treatment: no extras, walls solid, time limit, no ground loss).
-  board1Clean(s = getSettings()) { return (this.levelNum() === 1 && !this.board1ExtrasOn(s)) || this.playerBoard2() || this.playerBoard3() || this.playerBoard4(); }
+  board1Clean(s = getSettings()) { return (this.levelNum() === 1 && !this.board1ExtrasOn(s)) || this.playerBoard2() || this.playerBoard3() || this.playerBoard4() || this.ch1Late(); }
   // 5.3: board 1 movement is walk only (admin view can switch it off to test).
   // 5.5: hop is locked on board 1, and on player board 2 until Jump is unlocked (fifth green hit). Run, sprint and dive stay locked on board 2.
   // 5.6: board 3 starts walk-only too (Jump carries in, so hop is open there); the fifth green hit unlocks plain Run.
   hopLocked(s = getSettings()) { return this.walkOnly(s) && !((this.playerBoard2() && hasJump()) || this.playerBoard3()); }
   // 5.6: Run on board 3 is plain run only. Sprint (hold to dash) and the sprint dive stay locked there; they get their own gate later.
-  sprintLocked() { return this.playerBoard3() || this.playerBoard4(); } // 5.7: and board 4
+  sprintLocked() { return this.playerBoard3() || this.playerBoard4() || this.ch1Late(); } // 5.8: sprint and dive stay locked on boards 5-8 // 5.7: and board 4
   // 5.6: a hop's sideways speed is capped: board 2 at its own hop speed, board 3 before Run at the walk speed, so hop chains and mid-air nudges cannot out-walk the time limit.
   hopSpeedCap(s = getSettings()) {
     if (this.playerBoard3() && !hasRun()) return s.runSpeed * (s.walkMul || 0.45);
@@ -705,6 +709,7 @@ class GameScene extends Phaser.Scene {
   boundsSpeed(s = getSettings()) { const z = this.boundsZone(s); return z ? z.speedMax : s.runSpeed * (s.walkMul || 0.45); }
   // Guy's hidden limits (guy centre x): the invisible stop that keeps the walls off screen.
   guyLimits() {
+    if (this.ch1Late()) return this.ch1GuyLimits(); // 5.8: boards 5-8: zone + hand reach
     if (this.playerBoard4()) return { lo: BOARD4_BAND.lo, hi: BOARD4_BAND.hi }; // 5.7: board 4's reachable area = the balloon zone + hand reach
     return { lo: (this.playLeft ?? 0) + BOARD1_VIEW_MARGIN, hi: (this.playRight ?? WORLD_W) - BOARD1_VIEW_MARGIN };
   }
@@ -712,6 +717,7 @@ class GameScene extends Phaser.Scene {
   // balloon at the zone edge still leaves the guy short of his hidden limits. The figure only sizes the zone; it does
   // not pop balloons (Don 4:34 PM). Null when the figure is off (admin) or in admin view. Board 4 uses a fixed chase zone.
   boundsZone(s = getSettings()) {
+    if (this.ch1Late()) return this.ch1BoundsZone(s); // 5.8: boards 5-8 have their own zone
     if (!this.playerScripted()) return null;
     if (this.playerBoard4()) return { lo: BOARD4_ZONE.lo, hi: BOARD4_ZONE.hi, reach: BOARD4_BAND.hi - BOARD4_ZONE.hi, speedMax: s.runSpeed, limit: this.limitSecs(s) }; // 5.7: fixed chase zone, balloons are the primary range gate
     const lim = this.limitSecs(s);
@@ -759,7 +765,7 @@ class GameScene extends Phaser.Scene {
     if (!w) return gl;
     return { lo: Math.max(gl.lo, w.lo), hi: Math.min(gl.hi, w.hi) };
   }
-  greenHitsNeeded(s = getSettings()) { if (this.playerBoard4()) return this.b4(s).greenHits; return this.playerBoard3() ? clamp(Math.round(Number(s.board3GreenHits)) || 5, 1, 10) : 5; }
+  greenHitsNeeded(s = getSettings()) { if (this.ch1Late()) return this.ch1GreenHits(s); if (this.playerBoard4()) return this.b4(s).greenHits; return this.playerBoard3() ? clamp(Math.round(Number(s.board3GreenHits)) || 5, 1, 10) : 5; }
   walkOnly(s = getSettings()) { return (this.levelNum() === 1 && (!isAdminView() || !!s.board1WalkOnly)) || this.playerBoard2() || (this.playerBoard3() && !hasRun()); }
   // Player view on board 1: the world has no visible end.
   wallsHidden(s = getSettings()) { return this.playerScripted(); }
@@ -831,12 +837,14 @@ class GameScene extends Phaser.Scene {
     // 5.6: on player board 3 the green's last hit unlocks Run for good (plain run only), with a RUN! flash, and refills energy so the run is not slowed.
     const run = this.playerBoard3() && !hasRun();
     if (run) { markRun(); this.runGotAt = this.time.now; this.resetMoveEnergy(); this.applyUi(); }
+    const ab = this.ch1Unlock(); // 5.8+: Push / Steer / Ball on boards 5-7
+    if (ab) { this.abilityGotAt = this.time.now; this.resetMoveEnergy(); this.applyUi(); }
     if (!this.hoorayText) {
       this.hoorayText = this.add.text(WIDTH / 2, 200, 'HOORAY!', { fontFamily: 'system-ui, sans-serif', fontStyle: '700', fontSize: '36px', color: '#c9a227', stroke: '#0f1210', strokeThickness: 6 })
         .setOrigin(0.5).setDepth(28).setScrollFactor(0);
     }
-    this.hoorayText.setText(jump ? 'JUMP!' : (run ? 'RUN!' : 'HOORAY!')).setVisible(true);
-    if (jump || run) this.playJumpFlash(run ? 'HOLD A FINGER TO RUN' : 'TAP TO HOP'); else this.hideJumpFlash();
+    this.hoorayText.setText(ab ? ab.word : (jump ? 'JUMP!' : (run ? 'RUN!' : 'HOORAY!'))).setVisible(true);
+    if (jump || run || ab) this.playJumpFlash(ab ? ab.sub : (run ? 'HOLD A FINGER TO RUN' : 'TAP TO HOP')); else this.hideJumpFlash();
     this.physics.pause();
     Rec.event(this.time.now, jump ? 'jumpUnlocked' : (run ? 'runUnlocked' : 'hooray'), { step: 1, hits: this.stepHits });
   }
@@ -993,7 +1001,7 @@ class GameScene extends Phaser.Scene {
 
   // Ramp: start with startBalloons, add one every rampEvery s up to maxBalloons.
   stepRamp(time, s) {
-    if (featureOn('levelBreaksOn', s) || (this.boardOnEff(s) && (this.levelNum() <= 3 || this.playerBoard4()))) { this.rampAt = time; return; }
+    if (featureOn('levelBreaksOn', s) || (this.boardOnEff(s) && (this.levelNum() <= 3 || this.playerBoard4() || this.ch1Late()))) { this.rampAt = time; return; }
     if (!s.rampOn || !this.balloons.length || this.balloons.length >= Math.min(s.maxBalloons, MAX_BALLOONS)) { this.rampAt = time; return; }
     if (time - this.rampAt >= s.rampEvery * 1000) { this.rampAt = time; this.addBalloon('ramp'); }
   }
@@ -1099,9 +1107,9 @@ class GameScene extends Phaser.Scene {
     const grounded = this.onGround();
     const side = dir < 0 ? 'left' : 'right';
     Rec.input(this.time.now, 'hopTap', { source: info.source || 'touch', side, dir, why: info.why || 'debug', half: info.half || null, x: Math.round(info.x || 0), y: Math.round(info.y || 0), ms: Math.round(info.ms || 0), moved: Math.round(info.moved || 0), grounded, hopping: this.hopping }); // recorder hook
-    if (this.hopLocked(s) || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
+    if (this.hopLocked(s) || this.ch1NoHop() || !grounded || this.hopping || this.diving || this.isRecovering() || this.over) return false; // 5.3: no hop on board 1
     const G = GUY.gravity;
-    const h = Math.max(HOP.minHeight, (this.playerBoard2() || this.playerBoard3()) ? DEFAULTS.hopHeight : s.hopHeight); // 5.5: board 2 hop height is fixed, so the blue's hover height is tuned to it
+    const h = Math.max(HOP.minHeight, (this.playerBoard2() || this.playerBoard3() || this.ch1Late()) ? DEFAULTS.hopHeight : s.hopHeight); // 5.5: board 2 hop height is fixed, so the blue's hover height is tuned to it
     const vy = Math.sqrt(2 * G * h);
     const flight = (2 * vy) / G;
     // Standing still (|vx| <= 16, same 'not moving' line as energy): hop goes straight up.
@@ -1168,6 +1176,8 @@ class GameScene extends Phaser.Scene {
   guySpeed(s) {
     // 5.3: board 1 is walk only: always the walk speed, never run / boots / sprint.
     if (this.walkOnly(s)) return s.runSpeed * (s.walkMul || 0.45);
+    const ch1Cap = this.ch1SpeedCap(s); // 5.8: pushing the block / rolling caps the speed
+    if (Number.isFinite(ch1Cap)) return ch1Cap;
     let mul = (this.inPuddle ? OBSTACLE_KINDS.puddle.slow : 1) * (this.isActive('boots') ? POWERUPS.boots.speedMul : 1);
     if (s.energyOn && this.energy < 10) mul *= (s.walkMul || 0.45); // red / out of energy: slow to a walk, never stop, arms still work
     else if (this.sprinting && s.sprintOn) mul *= (s.sprintMul || 1.6);
@@ -1346,7 +1356,7 @@ class GameScene extends Phaser.Scene {
   // 5.5: player view, boards 1 and 2: the stripped, scripted boards (green and blue only).
   // 5.6: board 3 is a stripped, scripted board too (green and blue only), so boards 1-3 are scripted in player view.
   // 5.7: board 4 (the chase) is a stripped, scripted board too: boards 1-4 are scripted in player view.
-  playerScripted() { return this.levelNum() <= 4 && !isAdminView(); }
+  playerScripted() { return (this.levelNum() <= 4 && !isAdminView()) || this.ch1Late(); } // 5.8: and player boards 5-8
   playerBoard1() { return this.levelNum() === 1 && !isAdminView(); }
   playerBoard2() { return this.levelNum() === 2 && !isAdminView(); }
   playerBoard3() { return this.levelNum() === 3 && !isAdminView(); }
@@ -1603,6 +1613,7 @@ class GameScene extends Phaser.Scene {
         const gx0 = this.guy.body.center.x, gl = this.effectiveGuyLimits(s);
         if ((gx0 <= gl.lo && vx < 0) || (gx0 >= gl.hi && vx > 0)) { vx = 0; if (this.hopping) this.hopVx = 0; }
       }
+      vx = this.ch1Step(time, s, delta, vx); // 5.8: push, safe-zone clamps and the hard stop on boards 5-8
       this.stepEnergy(time, s, delta, vx);
       this.guy.body.setVelocityX(vx);
       if (this.wallsHidden(s)) { // 5.6: hard stop: a mid-air nudge cannot creep him past the hidden limits
@@ -2030,6 +2041,7 @@ class GameScene extends Phaser.Scene {
     const board1 = this.board1Flight(b);
     if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
     if (who === 'guy' && b.board4 === 'blue') { rise = BOARD4_BLUE_RISE; b.reDrift = true; } // 5.7: a blue hit sends it high, then back to the sweep height (still above standing reach)
+    if (who === 'guy') rise = this.ch1HitRise(b, by, rise, time); // 5.8: hovering blues on boards 5-8
     if (who === 'guy' && b.jumpBalloon && this.playerBoard2()) { rise = Math.max(30, by - BOARD2_BLUE_Y); b.reDrift = true; b.hitLockUntil = time + 700; } // 5.5: back up to hover height, then drift again
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
@@ -2046,6 +2058,7 @@ class GameScene extends Phaser.Scene {
       const kick = off * Math.sqrt(60 * N);
       newVx = clamp(bb.velocity.x + kick, -60, 60);
     }
+    if (who === 'guy') newVx = this.ch1HitVx(b, best, newVx, s); // 5.9: Steer on boards 6-8
     bb.setVelocity(newVx, -launch);
     bb.setGravityY(riseG);
     b.peakY = by - rise;
@@ -2066,7 +2079,7 @@ class GameScene extends Phaser.Scene {
       // 5.3: with no wall gems on board 1, hitting the blue step-two balloon passes the board
       // (5.2 passed it by collecting both wall gems). Admin extras on keeps the 5.2 pass.
       // 5.5: the blue needs doorHits hits (each refills its time limit); the last one opens the door.
-      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen && this.boardStep !== 'door') {
+      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen && this.boardStep !== 'door' && this.ch1DoorHitCounts(b)) {
         b.doorHits = (b.doorHits || 0) + 1;
         Rec.event(time, 'doorHit', { n: b.doorHits, of: this.doorHitsNeeded(s) });
         if (b.doorHits >= this.doorHitsNeeded(s)) this.startDoorOpen(time);
@@ -2737,6 +2750,7 @@ class GameScene extends Phaser.Scene {
     for (const b of this.balloons) this.drawBalloon(g, b);
     this.drawTimers(s);
     this.drawDoor();
+    this.ch1Draw(); // 5.8: block / spikes / gaps / ledge
 
     // Gems: gentle bob, pop-in scale when new; sparkle ring on pickup.
     const gm = this.gemGfx;
@@ -2920,6 +2934,7 @@ class GameScene extends Phaser.Scene {
       xTrack: this.xTrack ? { ...this.xTrack } : null,
       door: { on: this.hasBoardDoor(), state: (this.door || {}).state, x: this.doorX(), w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
       boardStep: this.boardStep || null,
+      ch1: this.ch1State(), // 5.8: boards 5-8
       stepHits: this.stepHits || 0,
       board1: (() => {
         const st = getSettings();
@@ -3229,6 +3244,7 @@ preventPageGestures();
 
 // No custom pause code: Phaser's built-in visibility handling pauses the
 // game loop when the page is hidden and resumes it when shown.
+installChapter1(GameScene); // 5.8: boards 5-8 methods
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',

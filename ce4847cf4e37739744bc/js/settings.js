@@ -112,6 +112,10 @@ export const DEFAULTS = {
   showHitHint: true,
   showGameOver: true,
   showVersion: true,
+  // 5.8 board 5 (Push), admin-only sliders. Players never see them.
+  board5GreenHits: 5,     // green hits on board 5 that unlock Push
+  board5BlueY: 438,       // blue hover height (balloon center y): above a floor hop (460), within a hop from the block top (416)
+  board5PushSpeed: 90,    // px/s the block slides while pushed (below walk speed 126)
 };
 
 export const SLIDERS = [
@@ -171,6 +175,9 @@ export const SLIDERS = [
   { key: 'board4GreenHits', label: 'Board 4 green hits to release the blue', min: 1, max: 10, step: 1 },
   { key: 'board1LaunchH', label: 'Board 1 launch cap (px)', min: 40, max: 200, step: 5, group: 'Board 1 (admin)' },
   { key: 'board1FallMul', label: 'Board 1 gravity / fall x', min: 2, max: 30, step: 0.5 },
+  { key: 'board5GreenHits', label: 'Board 5 green hits to unlock Push', min: 1, max: 10, step: 1, group: 'Boards 5-8 (admin)' },
+  { key: 'board5BlueY', label: 'Board 5 blue hover height (center y, px)', min: 400, max: 470, step: 2 },
+  { key: 'board5PushSpeed', label: 'Board 5 block push speed (px/s)', min: 30, max: 126, step: 2 },
 ];
 
 export const TOGGLES = [

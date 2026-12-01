@@ -47,6 +47,10 @@ export function loadProgress() {
     jump: p.jump === true,
     // 5.6: Run, unlocked by the fifth green hit on board 3. Saved for good.
     run: p.run === true,
+    // 5.8-5.10 (boards 5-7): Push, Steer and Ball, each unlocked by the fifth green hit there. Saved for good.
+    push: p.push === true,
+    steer: p.steer === true,
+    ball: p.ball === true,
     cleared: Array.isArray(p.cleared) ? p.cleared.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 100) : [],
   };
 }
@@ -62,6 +66,13 @@ export function markJump() { if (loadProgress().jump !== true) saveProgress({ ju
 // 5.6: Run is unlocked on board 3 (plain run only: sprint and the sprint dive stay locked there); older saves that already reached board 4 had it.
 export const hasRun = (p = loadProgress()) => p.run === true || p.reached >= 4;
 export function markRun() { if (loadProgress().run !== true) saveProgress({ run: true }); }
+// 5.8: Push (board 5), 5.9: Steer (board 6), 5.10: Ball (board 7). Saves that already reached the next board count them as earned.
+export const hasPush = (p = loadProgress()) => p.push === true || p.reached >= 6;
+export function markPush() { if (loadProgress().push !== true) saveProgress({ push: true }); }
+export const hasSteer = (p = loadProgress()) => p.steer === true || p.reached >= 7;
+export function markSteer() { if (loadProgress().steer !== true) saveProgress({ steer: true }); }
+export const hasBall = (p = loadProgress()) => p.ball === true || p.reached >= 8;
+export function markBall() { if (loadProgress().ball !== true) saveProgress({ ball: true }); }
 
 // 5.4: record a board as cleared (the level-up card / board pass).
 export function markCleared(n) {
