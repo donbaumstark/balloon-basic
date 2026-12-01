@@ -34,6 +34,7 @@ export const DEFAULTS = {
   tapMs: 200,         // a press shorter than this (and moving less than tapPx) is a hop tap
   tapPx: 14,          // finger movement (px) that turns a press into a run
   airSteer: 20,       // % mid-air hop steering (soft Mario default; 50 fully reversed a hop); 0 = off
+  airSteerDrain: 12,  // %/s extra energy drain while steering mid-hop
   // Energy / sprint / dive (4.0). All default ON and the energy bar is shown from the start.
   energyOn: true,
   showEnergy: true,   // energy bar visible from the start
@@ -99,6 +100,7 @@ export const SLIDERS = [
   { key: 'sprintDrain', label: 'Sprint drain (%/s)', min: 0, max: 60, step: 1 },
   { key: 'energyRegen', label: 'Energy recover (%/s)', min: 0, max: 60, step: 1 },
   { key: 'walkMul', label: 'Walk speed x (out of energy)', min: 0.2, max: 0.9, step: 0.05 },
+  { key: 'airSteerDrain', label: 'Air-steer drain (%/s)', min: 0, max: 20, step: 1 },
   { key: 'sprintHold', label: 'Sprint hold (s)', min: 0.2, max: 3, step: 0.1, group: 'Sprint and dive (admin)' },
   { key: 'sprintMin', label: 'Sprint min energy %', min: 0, max: 100, step: 1 },
   { key: 'sprintMul', label: 'Sprint speed x', min: 1.1, max: 3, step: 0.1 },

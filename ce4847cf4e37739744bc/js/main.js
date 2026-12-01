@@ -608,8 +608,14 @@ class GameScene extends Phaser.Scene {
     if (!s.energyOn) { this.energy = 100; this.energyBand = 'green'; return; }
     const dt = Math.min(50, delta) / 1000;
     const moving = Math.abs(vx) > 16;
-    if (this.diving || this.hopping) {
-      // no extra drain in the air; a dive already paid its burst
+    if (this.diving) {
+      // a dive already paid its burst
+    } else if (this.hopping) {
+      // Unsteered hop: no further drain (the jump cost is paid at takeoff).
+      // Holding a mid-air steer adds airSteerDrain %/s on top, clamped at 0.
+      if (this.runDir && (s.airSteerDrain || 0) > 0) {
+        this.energy = Math.max(0, this.energy - s.airSteerDrain * dt);
+      }
     } else if (!moving || this.isRecovering(time)) {
       this.energy = Math.min(100, this.energy + (s.energyRegen || 0) * dt);
     } else if (this.onGround()) {
