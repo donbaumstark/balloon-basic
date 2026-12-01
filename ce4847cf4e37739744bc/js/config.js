@@ -178,3 +178,7 @@ export function levelFeatureSlot(level, key) {
 
 export const debugEnabled = () =>
   typeof location !== 'undefined' && /(?:\?|&)debug(?:&|=|$)/.test(location.search);
+
+// 5.6 board 3: when the blue appears the camera glides to it (ms), holds (ms), and glides back, with play paused.
+export const PEEK_PAN_MS = 450;
+export const PEEK_HOLD_MS = 500;

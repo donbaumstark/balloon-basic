@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5i';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -488,6 +488,7 @@ class GameScene extends Phaser.Scene {
   makeBalloons() {
     const s = getSettings();
     this.door = { state: 'locked', at: 0 }; // 5.5: every board start has a locked door
+    this.board3DoorX = null; this.peekStage = 0;
     if (this.worldExtApplied !== this.worldExt()) this.applyWorldBounds(); // 5.6: hidden walls move out on player boards 2-3
     this.foundHelpers = loadProgress().foundHelpers || [];
     if (featureOn('levelBreaksOn', s) && !this.playerScripted()) {
@@ -599,6 +600,15 @@ class GameScene extends Phaser.Scene {
   spawnJumpBalloon(x = null) {
     const second = KIND_BY_ID.blue;
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
+    let doorDir = 0;
+    if (x === null && this.playerBoard3()) { // 5.6: far from the guy, on the side with more room (toward the middle of the world), inside the safe zone
+      const s3 = getSettings(), z = this.boundsZone(s3);
+      const dist = clamp(Math.round(Number(s3.board3BlueDist)) || BOARD3_BLUE_DIST, 150, 900);
+      doorDir = gx >= BALLOON_START.x ? -1 : 1;
+      x = gx + doorDir * dist;
+      if (z) x = clamp(x, z.lo, z.hi);
+      this.board3DoorX = x + doorDir * BOARD3_DOOR_GAP; // the door stands past the blue, away from the guy
+    }
     if (x === null) x = this.board1Clean() ? BOARD1_BLUE_X : clamp(gx + 200, WALL + 80, WORLD_W - WALL - 80); // 5.5: fixed spot on the clean boards
     const y = this.playerBoard2() ? BOARD2_BLUE_Y : (this.board1Clean() ? BOARD1_BLUE_Y : this.highBalloonY()); // 5.3: board 1 blue drifts in at head height
     const b = this.makeOneBalloon(second, x, y);
@@ -808,6 +818,34 @@ class GameScene extends Phaser.Scene {
     // 5.2: both the default board and the level-breaks L1 path move to the
     // pinned blue jump balloon after five green hits (board 1.2).
     this.startBoardStep2();
+    if (this.playerBoard3() && !this.over) this.startPeek();
+  }
+
+  // 5.6 board 3: the blue appears farther than the screen shows, so the camera glides to it, holds, and comes back (play is paused
+  // meanwhile, so the blue's time limit has not started). The off-screen arrow keeps pointing at it afterwards.
+  startPeek() {
+    const b = this.balloons.find((x) => x.jumpBalloon);
+    if (!b) return;
+    const cam = this.cameras.main, t = this.time.now;
+    this.physics.pause();
+    this.steer.id = null; this.presses.clear();
+    cam.stopFollow();
+    cam.pan(b.body.center.x, HEIGHT / 2, PEEK_PAN_MS, 'Sine.easeInOut', true);
+    this.peekStage = 1;
+    this.peekAt = t + PEEK_PAN_MS + PEEK_HOLD_MS;
+    Rec.event(t, 'peekBlue', { blueX: Math.round(b.body.center.x), guyX: Math.round(this.guy.body.center.x) });
+  }
+  stepPeek(time) {
+    if (!this.peekStage || time < this.peekAt) return;
+    const cam = this.cameras.main;
+    if (this.peekStage === 1) {
+      cam.pan(this.guy.body.center.x, HEIGHT / 2, PEEK_PAN_MS, 'Sine.easeInOut', true);
+      this.peekStage = 2; this.peekAt = time + PEEK_PAN_MS + 40;
+    } else {
+      this.peekStage = 0;
+      cam.startFollow(this.guy, false, 0.18, 0);
+      if (!this.winOpen && !this.over && this.boardStep !== 'door') this.physics.resume();
+    }
   }
 
   placeFarHelper() {
@@ -1376,6 +1414,7 @@ class GameScene extends Phaser.Scene {
   update(time, delta = 16.7) {
     this.debugFrames = (this.debugFrames || 0) + 1;
     if (this.boardStep === 'hooray' && this.hoorayUntil && time >= this.hoorayUntil) this.endHooray();
+    if (this.peekStage) this.stepPeek(time);
     if (this.boardStep === 'door' && this.doorUntil && time >= this.doorUntil && !this.over) this.finishDoor();
     if (!this.over && !this.winOpen) {
       const s = getSettings();
@@ -2430,6 +2469,7 @@ class GameScene extends Phaser.Scene {
     if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
   }
 
+  doorX() { return this.playerBoard3() ? (this.board3DoorX ?? null) : BOARD1_DOOR.x; }
   doorHitsNeeded(s = getSettings()) { return clamp(Math.round(Number(s.doorHits) || 3), 1, 8); }
 
   // The last blue hit: freeze play like the HOORAY beat, run the door-opening animation, then show the card.
@@ -2454,7 +2494,9 @@ class GameScene extends Phaser.Scene {
     const g = this.doorGfx;
     g.clear();
     if (!this.board1Clean()) return;
-    const { x, w, h } = BOARD1_DOOR;
+    const { w, h } = BOARD1_DOOR;
+    const x = this.doorX();
+    if (x === null) return; // 5.6: board 3's door appears with the blue (its spot depends on where the guy stood)
     const left = x - w / 2, top = FLOOR_Y - h;
     const d = this.door || { state: 'locked' };
     const f = d.state === 'open' ? 1 : (d.state === 'opening' ? clamp((this.time.now - d.at) / DOOR_OPEN_MS, 0, 1) : 0);
@@ -2658,7 +2700,7 @@ class GameScene extends Phaser.Scene {
       bounds: { zone: this.boundsZone(s), guyLimits: this.guyLimits(), speed: this.boundsSpeed(s) },
       run: { unlocked: hasRun(), walkOnly: this.walkOnly(s), sprintLocked: this.sprintLocked(), hopCap: Number.isFinite(this.hopSpeedCap(s)) ? this.hopSpeedCap(s) : null, speed: this.guySpeed(s), greenHitsNeeded: this.greenHitsNeeded(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'RUN!'), energy: this.energy },
       jump: { unlocked: hasJump(), hopLocked: this.hopLocked(s), flash: !!(this.hoorayText && this.hoorayText.visible && this.hoorayText.text === 'JUMP!'), flashAlpha: this.jumpFlashRect ? this.jumpFlashRect.alpha : 0, sub: !!(this.jumpSubText && this.jumpSubText.visible) },
-      door: { on: this.board1Clean(), state: (this.door || {}).state, x: BOARD1_DOOR.x, w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
+      door: { on: this.board1Clean(), state: (this.door || {}).state, x: this.doorX(), w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
       boardStep: this.boardStep || null,
       stepHits: this.stepHits || 0,
       board1: (() => {
