@@ -2,12 +2,12 @@
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   REHIT_MIN_VY, REHIT_COOLDOWN_MS, OBSTACLES, STORAGE_BEST, debugEnabled,
-} from './config.js?v=2026113020b';
+} from './config.js?v=2026113020c';
 import {
   DEFAULTS, SLIDERS, TOGGLES, COLOR_CHOICES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=2026113020b';
-import { unlockAudio, playPop, popCount } from './sound.js?v=2026113020b';
-import * as Sound from './sound.js?v=2026113020b';
+} from './settings.js?v=2026113020c';
+import { unlockAudio, playPop, popCount } from './sound.js?v=2026113020c';
+import * as Sound from './sound.js?v=2026113020c';
 
 const JOY = { restX: 96, restY: FLOOR_Y + 80, radius: 46, knob: 22, dead: 0.15 };
 const HIT_HINT = { x: WIDTH * 0.75, y: FLOOR_Y + 80 };
@@ -64,6 +64,10 @@ class GameScene extends Phaser.Scene {
     this.bestText = this.add.text(WIDTH - 16, 18, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20);
     this.hintText = this.add.text(HIT_HINT.x, HIT_HINT.y, 'TAP TO HIT', { ...font, fontSize: '17px', color: '#9a9890' })
       .setOrigin(0.5).setDepth(9);
+    // Time-to-ground timer (display only): follows the balloon, dark outline for contrast.
+    this.timerText = this.add.text(0, 0, '', { ...font, fontSize: '18px', color: '#eceae4', stroke: '#0f1210', strokeThickness: 5 })
+      .setOrigin(0.5, 1).setDepth(19).setVisible(false);
+    this.timerValue = null;
 
     this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false);
     const bg = this.add.rectangle(0, 0, 300, 210, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
@@ -239,6 +243,57 @@ class GameScene extends Phaser.Scene {
     this.applyUi();
   }
 
+  // Seconds until the balloon's bottom reaches the floor line used by
+  // checkFloor (FLOOR_Y - 0.5), from its current y / vy and effective gravity
+  // (body gravityY + world gravity), assuming no hit. Accounts for the
+  // ceiling stop (bounce 0: a rising balloon that would pass y=0 stops there
+  // and falls from rest) and maxVelocity.y. Vertical drag is 0 (only dragX
+  // is set), so it is not modelled. Display only; never changes physics.
+  timeToGround() {
+    const bb = this.balloon.body;
+    const floor = FLOOR_Y - 0.5;
+    const g = bb.allowGravity ? bb.gravity.y + this.physics.world.gravity.y : 0;
+    const vmax = bb.maxVelocity.y;
+    let vy = clamp(bb.velocity.y, -vmax, vmax);
+    let bottom = bb.bottom;
+    let t = 0;
+    if (bottom >= floor) return 0;
+    if (vy < 0 && g > 1e-6 && bb.y - (vy * vy) / (2 * g) < 0) {
+      t = (-vy - Math.sqrt(Math.max(0, vy * vy - 2 * g * bb.y))) / g; // time to reach the ceiling
+      bottom = bb.height; vy = 0;
+    }
+    const d = floor - bottom;
+    if (g <= 1e-6) return vy > 1e-6 ? t + d / vy : Infinity;
+    let tf = (-vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * d))) / g;
+    if (vy + g * tf > vmax) {
+      const ta = (vmax - vy) / g;
+      tf = ta + (d - (vy * ta + 0.5 * g * ta * ta)) / vmax;
+    }
+    return t + tf;
+  }
+
+  drawTimer(s) {
+    const tt = this.timerText;
+    if (this.over || !s.showTimer) { tt.setVisible(false); this.timerValue = null; return; } // hidden on the game-over freeze
+    const v = this.timeToGround();
+    this.timerValue = v;
+    tt.setText(Number.isFinite(v) ? `${v.toFixed(1)}s` : '--');
+    tt.setColor(v < 0.5 ? '#ff6b6b' : (v < 1 ? '#f2c94c' : '#eceae4'));
+    const bb = this.balloon.body;
+    const r = this.balloonR;
+    const halfW = tt.width / 2;
+    const x = clamp(bb.center.x, halfW + 6, WIDTH - halfW - 6);
+    let y = bb.center.y - r - 6; // bottom of the text, just above the balloon
+    if (y - tt.height < 6) {
+      // No room above (balloon near the ceiling): put it under the string.
+      tt.setOrigin(0.5, 0);
+      y = clamp(bb.center.y + r + 34, 6, FLOOR_Y - tt.height - 4);
+    } else {
+      tt.setOrigin(0.5, 1);
+    }
+    tt.setPosition(x, y).setVisible(true);
+  }
+
   checkFloor() {
     const bb = this.balloon.body;
     if (bb.blocked.down || bb.bottom >= FLOOR_Y - 0.5) this.gameOver();
@@ -303,6 +358,7 @@ class GameScene extends Phaser.Scene {
     g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);
     g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
+    this.drawTimer(s);
 
     // Stick figure, always two arms; both raised on a jump.
     const gg = this.guyGfx;
@@ -365,6 +421,10 @@ class GameScene extends Phaser.Scene {
       ui: {
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
         gameOver: this.overPanel.visible, joystick: s.showJoystick,
+        timer: this.timerText.visible,
+        timerText: this.timerText.text,
+        timerValue: this.timerValue,
+        timerBox: this.timerText.getBounds(),
         version: !document.getElementById('version-label').classList.contains('off'),
       },
       obstacles: OBSTACLES.length,

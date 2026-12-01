@@ -1,4 +1,4 @@
-import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=20261130v3b';
+import { BALLOON_TYPES, STORAGE_SETTINGS } from './config.js?v=20261130v3c';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -17,6 +17,7 @@ export const DEFAULTS = {
   sound: true,
   showHits: true,
   showBest: true,
+  showTimer: true,
   showJoystick: true,
   showHitHint: true,
   showGameOver: true,
@@ -37,6 +38,7 @@ export const TOGGLES = [
   { key: 'sound', label: 'Pop sound on hit', group: 'Play' },
   { key: 'showHits', label: 'Hit count', group: 'Show on screen' },
   { key: 'showBest', label: 'High score', group: 'Show on screen' },
+  { key: 'showTimer', label: 'Time-to-ground timer', group: 'Show on screen' },
   { key: 'showJoystick', label: 'Joystick graphic', group: 'Show on screen' },
   { key: 'showHitHint', label: 'Hit-zone hint', group: 'Show on screen' },
   { key: 'showGameOver', label: 'Game-over panel text', group: 'Show on screen' },
