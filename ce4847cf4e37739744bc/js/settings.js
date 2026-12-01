@@ -33,9 +33,9 @@ export const DEFAULTS = {
   showBest: true,
   showGems: true,
   showTimer: true,
-  // One helper per balloon color (Dec 1 10:16 AM ET): on/off (default off), visible (default on),
+  // One helper per balloon color (Dec 1 10:16 AM ET): on/off (default off), visible (default off, Don 10:37 AM ET),
   // ability 0-100 where the main character sits at 50 (multiplier = ability / 50). Shared speed / miss % removed.
-  ...Object.fromEntries(BALLOON_KINDS.flatMap((k) => [[`helperOn_${k.id}`, false], [`helperVis_${k.id}`, true], [`helperAbility_${k.id}`, 25]])),
+  ...Object.fromEntries(BALLOON_KINDS.flatMap((k) => [[`helperOn_${k.id}`, false], [`helperVis_${k.id}`, false], [`helperAbility_${k.id}`, 25]])),
   showArrow: true,
   showHitHint: true,
   showGameOver: true,
