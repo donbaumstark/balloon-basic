@@ -54,7 +54,7 @@ export const POWERUPS = {
   burst: { label: 'GEM BURST', name: 'Gem burst', letter: 'G', color: 0xe93d82, css: '#f07aa8', gems: 5, instant: true },
   flash: { label: 'FLASH', name: 'Lightning flash', letter: 'F', color: 0xffe066, css: '#ffe066', instant: true, flash: true },
 };
-export const REVEAL_BLINK_MS = 5000; // hidden gems / power-ups blink this long before they can be collected
+export const REVEAL_BLINK_MS = 5000; // hidden gems / power-ups blink this long after reveal (visual only; collectible from the first blink)
 export const POWERUP = { radius: 13, lift: 18, groundSecs: 15, near: 200, far: 600 };
 export const HELPER = { width: 20, height: 56, color: 0xc9a227 };
 // Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),

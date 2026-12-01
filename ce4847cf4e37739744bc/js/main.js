@@ -957,6 +957,7 @@ class GameScene extends Phaser.Scene {
     this.puFlash = null;
     this.flashAt = 0;
     this.flashUntil = 0;
+    this.puOverlap = new Set();
     this.placeStartPowerups();
   }
 
@@ -1018,12 +1019,18 @@ class GameScene extends Phaser.Scene {
       return true;
     });
     const gb = this.guy.body;
+    const reach = GUY.width / 2 + POWERUP.radius;
+    const overlapping = new Set();
     if (gb.bottom >= FLOOR_Y - 40) {
-      const reach = GUY.width / 2 + POWERUP.radius;
       for (const pu of [...this.powerups]) {
-        if (Math.abs(pu.x - gb.center.x) <= reach) this.touchPowerup(time, s, pu);
+        if (Math.abs(pu.x - gb.center.x) <= reach) {
+          overlapping.add(pu.id);
+          // A new touch, not staying on it: the reveal contact must not also collect.
+          if (!(this.puOverlap || new Set()).has(pu.id)) this.touchPowerup(time, s, pu);
+        }
       }
     }
+    this.puOverlap = overlapping;
     const hasTimer = this.powerups.some((p) => !p.placed);
     if (!hasTimer) {
       if (s.powerupEvery > 0 && time >= this.nextPowerupAt) this.spawnPowerup(time, s);
@@ -1036,9 +1043,9 @@ class GameScene extends Phaser.Scene {
       pu.state = 'blink';
       pu.revealedAt = time;
       Rec.event(time, 'powerupReveal', { id: pu.id, kind: pu.kind, x: Math.round(pu.x) }); // recorder hook
-      return;
+      return; // revealing touch starts the blink; it does not collect
     }
-    if (pu.state === 'blink') return;
+    // Blink is visual only: collectible from the first blink, and once solid.
     this.collectPowerup(time, s, pu);
   }
 
@@ -1146,8 +1153,8 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     if (!s.wallGems) { this.wallGems = []; return; }
     this.wallGems = [
-      { id: 'left', side: 'left', x: WALL + GEM.radius + 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[4], state: 'hidden', revealedAt: 0, collected: false },
-      { id: 'right', side: 'right', x: WORLD_W - WALL - GEM.radius - 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[3], state: 'hidden', revealedAt: 0, collected: false },
+      { id: 'left', side: 'left', x: WALL + GEM.radius + 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[4], state: 'hidden', revealedAt: 0, collected: false, needLeave: false },
+      { id: 'right', side: 'right', x: WORLD_W - WALL - GEM.radius - 1, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[3], state: 'hidden', revealedAt: 0, collected: false, needLeave: false },
     ];
   }
 
@@ -1169,6 +1176,7 @@ class GameScene extends Phaser.Scene {
     if (g && g.state === 'hidden' && this.wallHits[side] >= s.wallGemTouches) {
       g.state = 'blink';
       g.revealedAt = time;
+      g.needLeave = true; // 5th wall touch only starts the blink; collect by running or hopping into the gem
       Rec.event(time, 'wallGemReveal', { side, hits: this.wallHits[side], x: Math.round(g.x) }); // recorder hook
     }
   }
@@ -1183,11 +1191,15 @@ class GameScene extends Phaser.Scene {
     if (b.blocked.left || b.x <= WALL + 0.6) side = 'left';
     else if (b.blocked.right || b.right >= WORLD_W - WALL - 0.6) side = 'right';
     if (side) this.registerWallHit(time, s, side, false);
-    if (b.bottom < FLOOR_Y - 40) return;
     const reach = GUY.width / 2 + GEM.radius;
     const gx = b.center.x;
+    const onFloor = b.bottom >= FLOOR_Y - 40;
     for (const g of this.wallGems || []) {
-      if (g.collected || g.state !== 'solid') continue;
+      if (g.needLeave && (!onFloor || Math.abs(g.x - gx) > reach)) g.needLeave = false;
+    }
+    if (!onFloor) return;
+    for (const g of this.wallGems || []) {
+      if (g.collected || (g.state !== 'solid' && g.state !== 'blink') || g.needLeave) continue;
       if (Math.abs(g.x - gx) > reach) continue;
       g.collected = true;
       this.gemsGot += 1;
