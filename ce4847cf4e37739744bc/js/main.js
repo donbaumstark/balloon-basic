@@ -818,7 +818,12 @@ class GameScene extends Phaser.Scene {
         const tx = this.steerTargetX();
         if (tx !== null) {
           const dx = tx - this.guy.body.center.x;
-          if (Math.abs(dx) > STEER_DEAD) vx = Math.sign(dx) * Math.min(speed, Math.abs(dx) * 8);
+          const adx = Math.abs(dx);
+          if (adx > STEER_DEAD) {
+            // Speed rises steadily from the 6 px deadzone to full speed at fullSpeedPx (default 150).
+            const span = Math.max(1, (s.fullSpeedPx ?? 150) - STEER_DEAD);
+            vx = Math.sign(dx) * speed * Math.min(1, (adx - STEER_DEAD) / span);
+          }
         }
         if (this.keys) {
           const k = this.keys;

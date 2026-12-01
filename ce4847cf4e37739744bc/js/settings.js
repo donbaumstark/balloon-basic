@@ -18,6 +18,7 @@ export const DEFAULTS = {
   ...Object.fromEntries(BALLOON_KINDS.flatMap((k) => [[`fall_${k.id}`, k.fallTime], [`rise_${k.id}`, k.rise]])),
   balloonRadius: BALLOON_TYPES[0].radius,
   runSpeed: 280,
+  fullSpeedPx: 150,  // finger distance (px) from the guy to reach full run speed
   gemCount: 6,        // gems on the ground at once
   gemSpacing: 140,    // min px between gems
   powerupEvery: 12,   // s between power-ups on the ground (0 = off)
@@ -79,6 +80,7 @@ export const SLIDERS = [
   ]),
   { key: 'balloonRadius', label: 'Balloon size (hitbox radius)', min: 20, max: 60, step: 1, group: 'Balloon and guy' },
   { key: 'runSpeed', label: 'Guy run speed', min: 100, max: 600, step: 10 },
+  { key: 'fullSpeedPx', label: 'Full-speed finger distance', min: 40, max: 300, step: 10 },
   { key: 'gemCount', label: 'Gems on the ground', min: 1, max: 20, step: 1, group: 'Gems (admin)' },
   { key: 'gemSpacing', label: 'Min gap between gems (px)', min: 40, max: 400, step: 10 },
   { key: 'powerupEvery', label: 'Power-up every (s, 0 = off)', min: 0, max: 60, step: 1, group: 'Power-ups (admin)' },
