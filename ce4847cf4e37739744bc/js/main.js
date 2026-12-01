@@ -8,14 +8,14 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-} from './config.js?v=20261201v4b';
+} from './config.js?v=20261201v4c';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v4b';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v4b';
-import * as Sound from './sound.js?v=20261201v4b';
-import * as Rec from './recorder.js?v=20261201v4b'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4b';
+} from './settings.js?v=20261201v4c';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v4c';
+import * as Sound from './sound.js?v=20261201v4c';
+import * as Rec from './recorder.js?v=20261201v4c'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v4c';
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -521,6 +521,8 @@ class GameScene extends Phaser.Scene {
     this.hopping = true;
     this.airSeg = null;
     this.hopAt = this.time.now;
+    // One-time jump cost at takeoff (ground or crate top). Never blocks the hop; clamp at 0.
+    if (s.energyOn) this.energy = Math.max(0, this.energy - Math.max(0, s.jumpCost ?? 8));
     Rec.event(this.time.now, 'hop', { side, dir, why: info.why || 'debug', guyX: Math.round(gb.center.x), guyFeet: Math.round(gb.bottom), cameraX: Math.round(this.cameras.main.scrollX), vx: Math.round(this.hopVx), vy: Math.round(-vy), height: h, distance: s.hopDistance }); // recorder hook
     return true;
   }
