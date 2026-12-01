@@ -617,6 +617,7 @@ class GameScene extends Phaser.Scene {
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
     if (this.board1Clean()) { b.board1 = true; b.doorHits = 0; } // 5.5: capped board-1 flight; counts hits toward the door
+    if (this.playerBoard4()) { b.board4 = 'blue'; b.dir = 1; b.offMs = 0; b.body.setDragX(0); } // 5.7: the chase blue
     b.body.setGravityY(0);
     b.body.setVelocity(0, this.driftSpeed(b));
     this.balloons.push(b);
@@ -624,7 +625,11 @@ class GameScene extends Phaser.Scene {
   }
 
   startBoardStep2() {
-    const b = this.spawnJumpBalloon();
+    if (this.playerBoard4()) { // 5.7: the green is gone, the moving blue is released at its spawn
+      for (const g of this.balloons.filter((x) => x.board4 === 'green')) this.removeBalloonSprite(g);
+      this.balloons = this.balloons.filter((x) => x.board4 !== 'green');
+    }
+    const b = this.spawnJumpBalloon(this.playerBoard4() ? BOARD4_BLUE_SPAWN_X : null);
     this.boardStep = 2;
     this.syncAlias();
     this.applyUi();
@@ -899,14 +904,14 @@ class GameScene extends Phaser.Scene {
     n = clamp(Math.round(n), 1, MAX_BALLOONS);
     // Board 1 start is green-only; a start-count slider must not add others.
     if (this.boardStep === 1) n = Math.min(n, Math.max(1, this.balloons.length));
-    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned, inert: b.inert, spawnX: b.spawnX, spawnY: b.spawnY, hits: b.hits, jumpBalloon: b.jumpBalloon, breakColor: b.breakColor, board1: b.board1, drifting: b.drifting }));
+    const keep = this.balloons.slice(0, n).map((b) => ({ id: b.id, kind: b.kind, x: b.body.center.x, y: b.body.center.y, vx: b.body.velocity.x, vy: b.body.velocity.y, phys: b.phys, peakY: b.peakY, pinned: b.pinned, inert: b.inert, spawnX: b.spawnX, spawnY: b.spawnY, hits: b.hits, jumpBalloon: b.jumpBalloon, breakColor: b.breakColor, board1: b.board1, drifting: b.drifting, board4: b.board4, dir: b.dir, doorHits: b.doorHits }));
     if (rebuild || keep.length !== this.balloons.length) {
       this.destroyBalloons();
       for (const k of keep) {
         const nb = this.makeOneBalloon(k.kind, k.x, Math.min(k.y, FLOOR_Y - s.balloonRadius - 2), k.vx, k.vy, k.id, k.phys);
         nb.peakY = k.peakY; nb.pinned = k.pinned; nb.inert = k.inert;
         nb.spawnX = k.spawnX; nb.spawnY = k.spawnY; nb.hits = k.hits;
-        nb.jumpBalloon = k.jumpBalloon; nb.breakColor = k.breakColor; nb.board1 = k.board1; nb.drifting = k.drifting;
+        nb.jumpBalloon = k.jumpBalloon; nb.breakColor = k.breakColor; nb.board1 = k.board1; nb.drifting = k.drifting; nb.board4 = k.board4; nb.dir = k.dir; nb.doorHits = k.doorHits; if (nb.board4) nb.body.setDragX(0);
         if (nb.pinned || nb.inert) { nb.body.setGravityY(0); nb.body.setVelocity(0, 0); }
         else if (nb.drifting) { nb.body.setGravityY(0); nb.body.setVelocity(0, this.driftSpeed(nb)); }
         this.balloons.push(nb);
@@ -1569,6 +1574,19 @@ class GameScene extends Phaser.Scene {
       if (x <= BOARD4_GREEN.lo) b.dir = 1; else if (x >= BOARD4_GREEN.hi) b.dir = -1;
       b.body.setVelocityX(b.dir * c.greenSpeed);
     }
+    for (const b of [...this.balloons]) {
+      if (b.board4 !== 'blue') continue;
+      // Sweeps between its spawn and spawn + range at about 1.15 x run speed, reversing at both ends (and after every hit).
+      const x = b.body.center.x, lo = BOARD4_BLUE_SPAWN_X, hi = BOARD4_BLUE_SPAWN_X + c.blueRange;
+      if (x <= lo) b.dir = 1; else if (x >= hi) b.dir = -1;
+      b.body.setVelocityX(b.dir * c.blueSpeed);
+      // Escape: too far from the guy, or fully off screen too long.
+      const cam = this.cameras.main, gx = this.guy.body.center.x;
+      const off = x + b.r < cam.scrollX || x - b.r > cam.scrollX + WIDTH;
+      b.offMs = off ? (b.offMs || 0) + Math.min(delta, 100) : 0;
+      if (Math.abs(x - gx) > BOARD4_ESCAPE_DIST) this.board4Fail(b, 'far');
+      else if (b.offMs > BOARD4_ESCAPE_OFFSCREEN_MS) this.board4Fail(b, 'offscreen');
+    }
     if (this.b4TextUntil && time >= this.b4TextUntil) { this.b4TextUntil = 0; if (this.b4Text) this.b4Text.setVisible(false); }
   }
 
@@ -1586,6 +1604,15 @@ class GameScene extends Phaser.Scene {
       this.balloons = this.balloons.filter((x) => x !== b);
       this.balloons.push(this.spawnBoard1Green());
       this.showBoard4Text('MISSED');
+    } else {
+      // The blue got away (too far, off screen too long, or its time ran out): it floats back to its spawn and the hits reset.
+      st.blueEscapes += 1;
+      b.doorHits = 0; b.dir = 1; b.offMs = 0; b.timedOut = false;
+      b.drifting = true; b.pinned = false; b.inert = false; b.peakY = null; b.reDrift = false;
+      b.body.reset(b.spawnX, b.spawnY);
+      b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b));
+      this.refillLimit(b);
+      this.showBoard4Text('IT GOT AWAY');
     }
     this.board4Retry();
     this.syncAlias();
@@ -1921,6 +1948,7 @@ class GameScene extends Phaser.Scene {
       this.hits += 1;
       b.hits = (b.hits || 0) + 1;
       if (this.limitSecs(s) > 0) this.refillLimit(b, s); // 5.4: every touch refills the time limit
+      if (b.board4 === 'blue') b.dir = -b.dir; // 5.7: the blue changes direction after each hit
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
       if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2 && !this.board1Clean(s)) this.boardStep = 'free'; }
@@ -2557,7 +2585,7 @@ class GameScene extends Phaser.Scene {
     if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
   }
 
-  doorX() { return this.playerBoard3() ? (this.board3DoorX ?? null) : BOARD1_DOOR.x; }
+  doorX() { return this.playerBoard3() ? (this.board3DoorX ?? null) : (this.playerBoard4() ? BOARD4_DOOR_X : BOARD1_DOOR.x); }
   doorHitsNeeded(s = getSettings()) { return clamp(Math.round(Number(s.doorHits) || 3), 1, 8); }
 
   // The last blue hit: freeze play like the HOORAY beat, run the door-opening animation, then show the card.
