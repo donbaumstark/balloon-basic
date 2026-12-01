@@ -116,6 +116,11 @@ export const DEFAULTS = {
   board5GreenHits: 5,     // green hits on board 5 that unlock Push
   board5BlueY: 438,       // blue hover height (balloon center y): above a floor hop (460), within a hop from the block top (416)
   board5PushSpeed: 90,    // px/s the block slides while pushed (below walk speed 126)
+  // 5.9 board 6 (Spikes + Steer), admin-only.
+  board6GreenHits: 5,     // clean green hits in a row (no pop, no landing) that unlock Steer
+  board6PopLimit: 3,      // spike pops that fail the board
+  board6SteerVx: 110,     // sideways speed of a full-edge steered hit (px/s, capped at walk speed 126)
+  board6SpikeW: 120,      // spike strip width (px)
 };
 
 export const SLIDERS = [
@@ -178,6 +183,10 @@ export const SLIDERS = [
   { key: 'board5GreenHits', label: 'Board 5 green hits to unlock Push', min: 1, max: 10, step: 1, group: 'Boards 5-8 (admin)' },
   { key: 'board5BlueY', label: 'Board 5 blue hover height (center y, px)', min: 400, max: 470, step: 2 },
   { key: 'board5PushSpeed', label: 'Board 5 block push speed (px/s)', min: 30, max: 126, step: 2 },
+  { key: 'board6GreenHits', label: 'Board 6 clean green hits to unlock Steer', min: 1, max: 10, step: 1 },
+  { key: 'board6PopLimit', label: 'Board 6 spike pops that fail the board', min: 1, max: 9, step: 1 },
+  { key: 'board6SteerVx', label: 'Steer strength (px/s sideways, max walk 126)', min: 20, max: 126, step: 2 },
+  { key: 'board6SpikeW', label: 'Board 6 spike strip width (px)', min: 60, max: 200, step: 10 },
 ];
 
 export const TOGGLES = [

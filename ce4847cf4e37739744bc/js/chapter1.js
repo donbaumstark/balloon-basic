@@ -7,7 +7,7 @@ import { FLOOR_Y, GUY, WIDTH, HEIGHT, BALLOON_START } from './config.js?v=202612
 import { getSettings, isAdminView } from './settings.js?v=20261201v5cha';
 import { playPop, playChime } from './sound.js?v=20261201v5cha';
 import * as Rec from './recorder.js?v=20261201v5cha';
-import { hasPush, markPush } from './progress.js?v=20261201v5cha';
+import { hasPush, markPush, hasSteer, markSteer } from './progress.js?v=20261201v5cha';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Horizontal hand reach from the guy's center to a balloon center he can still touch:
@@ -22,6 +22,17 @@ export const BOARDS = {
     zone: [540, 1040],
     block: { x: 640, w: 56, h: 44, track: [610, 1000] },
     blue: { x: 980, pinned: true },
+  },
+  // 5.9 board 6: one fixed spike strip in the middle of the floor (pops balloons only, never hurts him).
+  // The block carries in; its track ends partway over the strip, so it can cover only the strip's left part.
+  // A gentle pull (wind) draws balloons toward the strip center; Steer (an aimed hit) is the answer.
+  6: {
+    word: 'STEER!', sub: 'HIT THE SIDE TO AIM',
+    zone: [540, 1040],
+    block: { x: 640, w: 56, h: 44, track: [610, 788] },
+    spikes: { x: 820 },
+    wind: 25, windHoldMs: 1500,
+    blue: { x: 860, y: 560, pinned: true, safeOnly: true },
   },
 };
 
@@ -73,6 +84,7 @@ export const ch1Methods = {
     const n = this.levelNum();
     if (!this.ch1Late()) return null;
     if (n === 5 && !hasPush()) { markPush(); Rec.event(this.time.now, 'pushUnlocked', {}); return BOARDS[5]; }
+    if (n === 6 && !hasSteer()) { markSteer(); Rec.event(this.time.now, 'steerUnlocked', {}); return BOARDS[6]; }
     return null;
   },
   ch1SpeedCap(s = getSettings()) {
@@ -97,7 +109,8 @@ export const ch1Methods = {
   ch1BlueY(s = getSettings()) {
     const n = this.levelNum();
     if (n === 5) return clamp(Number(s.board5BlueY) || 438, 380, 520);
-    return 592;
+    const c = BOARDS[n];
+    return c && c.blue && c.blue.y ? c.blue.y : 592;
   },
   // Rise after a guy hit: hovering blues go back up a little and come back to their hover height.
   ch1HitRise(b, by, rise, time) {
@@ -105,8 +118,51 @@ export const ch1Methods = {
     b.reDrift = true; b.hitLockUntil = time + 600;
     return Math.max(30, Math.min(rise, by - b.hoverY + 30));
   },
-  ch1HitVx(b, zone, vx) { return vx; },
-  ch1DoorHitCounts(b) { return true; },
+  // 5.9 Steer: on boards 6-8 once earned, where the hand meets the balloon sets its sideways drift
+  // (direction only; the push is capped at walk speed and never adds height). Before Steer on board 6 hits go straight up.
+  ch1HitVx(b, zone, vx, s = getSettings()) {
+    const n = this.levelNum();
+    if (!this.ch1Late() || n < 6) return vx;
+    if (!hasSteer()) return 0;
+    const cap = s.runSpeed * (s.walkMul || 0.45);
+    const sv = clamp(Number(s.board6SteerVx) || 110, 0, cap);
+    const off = clamp((b.body.center.x - zone.x) / (b.r + zone.r), -1, 1);
+    b.windAfter = this.time.now + ((this.ch1Cfg() || {}).windHoldMs || 1500);
+    return off * sv;
+  },
+  ch1SpikeRange(s = getSettings()) {
+    const c = this.ch1Cfg(); if (!c || !c.spikes) return null;
+    const w = clamp(Number(s.board6SpikeW) || 120, 40, 240);
+    return [c.spikes.x - w / 2, c.spikes.x + w / 2];
+  },
+  // Board 6: a blue hit counts toward the door only when the blue is off the spike strip.
+  ch1DoorHitCounts(b) {
+    const c = this.ch1Cfg(); if (!c || !c.blue || !c.blue.safeOnly) return true;
+    const sr = this.ch1SpikeRange(); const x = b.body.center.x;
+    const counts = !(sr && x > sr[0] && x < sr[1]);
+    if (!counts) Rec.event(this.time.now, 'doorHitOverSpikes', { x: Math.round(x) });
+    return counts;
+  },
+  ch1PopLimit(s = getSettings()) { return clamp(Math.round(Number(s.board6PopLimit)) || 3, 1, 9); },
+  // A spike pop: the balloon is gone. Green: the count resets and it comes back in 1 s. Blue: back in 1 s.
+  // The pop limit fails the board (same Game Over card as the timer).
+  ch1Pop(b, time) {
+    const counts = b.jumpBalloon ? this.boardStep === 2 : this.boardStep === 1; // a leftover green after the gate just goes
+    if (counts) this.ch1.pops += 1;
+    const s = getSettings();
+    Rec.event(time, 'spikePop', { color: b.kind.id, x: Math.round(b.body.center.x), pops: this.ch1.pops, of: this.ch1PopLimit(s) });
+    if (s.sound) playPop();
+    this.ch1.popFx = { x: b.body.center.x, y: FLOOR_Y - 20, at: time, color: b.kind.color };
+    if (counts && this.ch1.pops >= this.ch1PopLimit(s)) { this.gameOver(b); }
+    this.removeBalloonSprite(b);
+    this.balloons = this.balloons.filter((x) => x !== b);
+    if (this.over) { this.syncAlias(); this.applyUi(); return; }
+    if (b.jumpBalloon) this.ch1.respawnBlueAt = time + 1000;
+    else {
+      if (this.boardStep === 1) { this.stepHits = 0; this.ch1.respawnGreenAt = time + 1000; }
+    }
+    this.syncAlias(); this.applyUi();
+  },
   // A balloon flagged hoverY drifts back down to it and then holds there (timer still runs).
   ch1DriftSpeed(b, v) {
     if (b.hoverY == null) return v;
@@ -155,6 +211,21 @@ export const ch1Methods = {
       const x = bl.obj.x;
       if (x < bl.track[0] || x > bl.track[1]) { bl.obj.x = clamp(x, bl.track[0], bl.track[1]); bb.setVelocity(0, 0); bb.updateFromGameObject(); }
     }
+    // 5.9 spikes: pull toward the strip, pops on landing, respawns
+    const sr = this.ch1SpikeRange(s);
+    if (sr) {
+      const cx = (sr[0] + sr[1]) / 2;
+      for (const b of [...this.balloons]) {
+        const bb = b.body; if (!bb || b.pinned) continue;
+        if (c.wind && time >= (b.windAfter || 0)) { const dx = cx - bb.center.x; bb.velocity.x = Math.abs(dx) < 4 ? 0 : Math.sign(dx) * c.wind; }
+        const covered = this.ch1Block && Math.abs(bb.center.x - this.ch1Block.body.center.x) < this.ch1Block.w / 2;
+        if (!b.timedOut && bb.bottom >= FLOOR_Y - 2 && bb.velocity.y >= 0 && bb.center.x > sr[0] && bb.center.x < sr[1] && !covered) this.ch1Pop(b, time);
+        if (this.over) return 0;
+      }
+      if (this.ch1.respawnGreenAt && time >= this.ch1.respawnGreenAt && this.boardStep === 1) {
+        this.ch1.respawnGreenAt = 0; this.balloons.push(this.spawnBoard1Green()); this.syncAlias(); this.applyUi(); Rec.event(time, 'greenRespawn', {});
+      }
+    }
     // The balloon safe zone is held by main.js clampBalloonsToZone (boundsZone -> ch1BoundsZone); balloons also rest on the block.
     if (this.ch1Block) for (const b of this.balloons) if (b.body) this.physics.collide(b.obj, this.ch1Block.obj);
     // Blue respawn: if the blue timed out while the green is still up, it comes back at its spot (hits reset).
@@ -173,6 +244,18 @@ export const ch1Methods = {
     const g = this.ch1Gfx;
     if (!g) return;
     g.clear();
+    const sr = this.ch1SpikeRange();
+    if (sr) {
+      g.fillStyle(0x9aa3a8, 1);
+      for (let x = sr[0]; x < sr[1] - 1; x += 12) g.fillTriangle(x, FLOOR_Y, x + 6, FLOOR_Y - 12, Math.min(sr[1], x + 12), FLOOR_Y);
+      g.lineStyle(2, 0x5c6468, 1).lineBetween(sr[0], FLOOR_Y - 1, sr[1], FLOOR_Y - 1);
+    }
+    const fx = this.ch1 && this.ch1.popFx;
+    if (fx) {
+      const k = (this.time.now - fx.at) / 400;
+      if (k >= 1) this.ch1.popFx = null;
+      else { g.lineStyle(3, 0xffffff, 1 - k); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.lineBetween(fx.x + Math.cos(a) * 10 * (1 + k * 2), fx.y + Math.sin(a) * 10 * (1 + k * 2), fx.x + Math.cos(a) * 18 * (1 + k * 2), fx.y + Math.sin(a) * 18 * (1 + k * 2)); } }
+    }
     const bl = this.ch1Block;
     if (bl) {
       const x = bl.body.x, y = bl.body.y, w = bl.w, h = bl.h;
@@ -188,6 +271,7 @@ export const ch1Methods = {
     const c = this.ch1Cfg(); if (!c) return [];
     const out = [];
     if (this.ch1Block) out.push({ kind: 'block', top: this.ch1Block.body.top, bottom: this.ch1Block.body.bottom });
+    const sr = this.ch1SpikeRange(); if (sr) out.push({ kind: 'spikes', top: FLOOR_Y - 12, bottom: FLOOR_Y });
     if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
     return out;
   },
@@ -198,7 +282,7 @@ export const ch1Methods = {
     return {
       on: true, board: this.levelNum(), zone: c.zone, stops: this.ch1Stops(c),
       camera: { lo: this.cameras.main._bounds ? this.cameras.main._bounds.x : null, w: this.cameras.main._bounds ? this.cameras.main._bounds.width : null, scrollX: this.cameras.main.scrollX },
-      push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
+      steer: hasSteer(), spikes: this.ch1SpikeRange(), popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
       block: bl ? { x: bl.body.center.x, top: bl.body.top, left: bl.body.left, right: bl.body.right, track: bl.track } : null,
       pops: this.ch1 ? this.ch1.pops : 0, minGuyX: this.ch1 ? this.ch1.minGuyX : null, maxGuyX: this.ch1 ? this.ch1.maxGuyX : null,
     };
