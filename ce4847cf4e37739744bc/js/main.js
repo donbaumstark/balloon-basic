@@ -202,10 +202,14 @@ class GameScene extends Phaser.Scene {
     const font = { fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontStyle: 'bold', resolution: TEXT_RES };
     this.font = font;
     this.hitsText = this.add.text(16, 12, '', { ...font, fontSize: '28px', color: '#eceae4' }).setDepth(20).setScrollFactor(0);
-    this.bestText = this.add.text(WIDTH - 16, 18, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
+    this.bestText = this.add.text(WIDTH - 16, 42, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
+    // 5.3 board counter (Mario-style world number): plain number in a badge, top right.
+    this.boardText = this.add.text(WIDTH - 16 - 20, 22, '1', { ...font, fontSize: '20px', color: '#f6edc0', stroke: '#14110a', strokeThickness: 3 })
+      .setOrigin(0.5).setDepth(20).setScrollFactor(0);
+    this.boardBadge = { x: WIDTH - 16 - 40, y: 6, w: 40, h: 32 };
     // Gem counter (fixed HUD): icon drawn in uiGfx, count next to it; best gems under the high score.
     this.gemsText = this.add.text(42, 50, '', { ...font, fontSize: '22px', color: '#eceae4' }).setOrigin(0, 0).setDepth(20).setScrollFactor(0);
-    this.bestGemsText = this.add.text(WIDTH - 16, 42, '', { ...font, fontSize: '15px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
+    this.bestGemsText = this.add.text(WIDTH - 16, 64, '', { ...font, fontSize: '15px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
     this.hintText = this.add.text(HINT.x, HINT.y, 'HOLD A FINGER TO RUN, TAP TO HOP', { ...font, fontSize: '16px', color: '#9a9890' })
       .setOrigin(0.5).setDepth(9).setScrollFactor(0);
     // Balloon type chips (top center of the HUD): one dot + label per balloon.
@@ -273,6 +277,26 @@ class GameScene extends Phaser.Scene {
     this.resetWallGems();
     this.resetPowerups();
     if (!this.over && !this.winOpen && this.boardStep === 1) this.makeBalloons();
+  }
+
+  // 5.3 board number shown to the player: just the number. Admin view shows chapter.board (10 boards a chapter): 1.1, 1.2 ... 2.1.
+  boardLabel(n = this.levelNum()) {
+    n = clampLevel(n);
+    return isAdminView() ? `${Math.ceil(n / 10)}.${((n - 1) % 10) + 1}` : `${n}`;
+  }
+
+  drawBoardBadge(u) {
+    const t = this.boardText;
+    t.setText(this.boardLabel());
+    const w = Math.max(40, Math.round(t.width + 24)), h = 32, x = WIDTH - 16 - w, y = 6;
+    this.boardBadge = { x, y, w, h };
+    t.setPosition(x + w / 2, y + h / 2 + 1);
+    u.fillStyle(0x000000, 0.4).fillRoundedRect(x + 1, y + 3, w, h, 9);
+    u.fillStyle(0x1b1810, 1).fillRoundedRect(x, y, w, h, 9);
+    u.fillStyle(0x2c2713, 1).fillRoundedRect(x + 2, y + 2, w - 4, h / 2 - 1, { tl: 7, tr: 7, bl: 2, br: 2 });
+    u.lineStyle(2, 0xc9a227, 1).strokeRoundedRect(x + 1, y + 1, w - 2, h - 2, 8);
+    u.lineStyle(1, 0xf2dc7a, 0.45).strokeRoundedRect(x + 3.5, y + 3.5, w - 7, h - 7, 6);
+    u.fillStyle(0xf2dc7a, 0.9).fillCircle(x + 6, y + h / 2, 1.5).fillCircle(x + w - 6, y + h / 2, 1.5);
   }
 
   // Level design toggles for the level being played (admin only).
@@ -1764,12 +1788,14 @@ class GameScene extends Phaser.Scene {
     const card = document.getElementById('level-up');
     const congrats = document.getElementById('level-up-congrats');
     const lesson = document.getElementById('level-up-lesson');
-    if (congrats) congrats.textContent = s.levelUpCongrats || 'Congratulations!';
-    if (lesson) lesson.textContent = s.levelUpLesson || 'Rule one';
+    // 5.3: name the finished board and the next one (was a bare 'Congratulations!').
+    const done = this.levelNum();
+    if (congrats) congrats.textContent = `Board ${this.boardLabel(done)} complete!`;
+    if (lesson) lesson.textContent = `Next: Board ${this.boardLabel(done + 1)}`;
     if (card) card.hidden = false;
     this.winOpen = true;
     this.physics.pause();
-    Rec.event(this.time.now, 'levelUp', { from: this.levelNum(), congrats: s.levelUpCongrats, lesson: s.levelUpLesson }); // recorder hook
+    Rec.event(this.time.now, 'levelUp', { from: this.levelNum(), congrats: `Board ${this.boardLabel(done)} complete!`, lesson: `Next: Board ${this.boardLabel(done + 1)}` }); // recorder hook
   }
 
   continueLevel() {
@@ -2213,6 +2239,7 @@ class GameScene extends Phaser.Scene {
     }
     const since = this.time.now - this.addedAt;
     this.addText.setVisible(!this.over && since < 1500).setAlpha(since < 1000 ? 1 : 1 - (since - 1000) / 500);
+    this.drawBoardBadge(u);
     this.drawHudExtras(u, s);
     this.drawArrows(u, s);
     if (this.isFlashing(now)) {
@@ -2393,6 +2420,8 @@ class GameScene extends Phaser.Scene {
         overTypes: this.overTypes.visible ? this.overTypes.text : '',
         chips: this.chipTexts.filter((t) => t.visible).map((t) => t.text),
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
+        board: { text: this.boardText.text, badge: { ...this.boardBadge }, textBounds: (({ x, y, width, height }) => ({ x, y, width, height }))(this.boardText.getBounds()) },
+        hud: Object.fromEntries([['hits', this.hitsText], ['best', this.bestText], ['gems', this.gemsText], ['bestGems', this.bestGemsText], ['hint', this.hintText], ['board', this.boardText]].map(([k, t]) => [k, t.visible ? (({ x, y, width, height }) => ({ x, y, width, height }))(t.getBounds()) : null])),
         hintText: this.hintText.text,
         energyBar: !!(s.energyOn && s.showEnergy && !this.over),
         gameOver: this.overPanel.visible,
@@ -2562,15 +2591,6 @@ function buildSettingsPanel(getScene) {
       const gname = t.group === 'Play' ? 'Play (admin)' : t.group;
       if (gname !== lastGroup) { group(gname); lastGroup = gname; }
       addToggle(t, s);
-    }
-    for (const f of [{ key: 'levelUpCongrats', label: 'Level-up congratulations' }, { key: 'levelUpLesson', label: 'Level-up lesson' }]) {
-      const row = document.createElement('label');
-      row.className = 'settings-row';
-      const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = f.label;
-      const input = document.createElement('input');
-      input.type = 'text'; input.id = `set-${f.key}`; input.value = s[f.key] || '';
-      input.addEventListener('change', () => setSetting(f.key, input.value));
-      row.append(name, input); body.appendChild(row);
     }
   };
 

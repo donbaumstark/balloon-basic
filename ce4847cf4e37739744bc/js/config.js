@@ -79,7 +79,7 @@ export const GUY = {
 // speed until touched. Height is picked so the default 10 % drift lands in about
 // 3.6 s: a walk-only player reaches it with about 2.5 s to spare, and the
 // walls never come on screen in that time (see board1WallProof in main.js).
-export const BOARD1_SPAWN_DX = 160;
+export const BOARD1_SPAWN_DX = 130;
 export const BOARD1_SPAWN_Y = 581;
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
