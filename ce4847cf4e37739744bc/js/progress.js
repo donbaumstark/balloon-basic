@@ -45,6 +45,8 @@ export function loadProgress() {
     // 5.4: boards passed through the level-up card (1-100).
     // 5.5: Jump, unlocked by the fifth green hit on board 2. Saved for good.
     jump: p.jump === true,
+    // 5.6: Run, unlocked by the fifth green hit on board 3. Saved for good.
+    run: p.run === true,
     cleared: Array.isArray(p.cleared) ? p.cleared.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 100) : [],
   };
 }
@@ -57,6 +59,9 @@ export function saveProgress(patch) {
 // 5.5: abilities. Jump is unlocked on board 2; anyone who reached board 3 had hop there already.
 export const hasJump = (p = loadProgress()) => p.jump === true || p.reached >= 3;
 export function markJump() { if (loadProgress().jump !== true) saveProgress({ jump: true }); }
+// 5.6: Run is unlocked on board 3 (plain run only: sprint and the sprint dive stay locked there); older saves that already reached board 4 had it.
+export const hasRun = (p = loadProgress()) => p.run === true || p.reached >= 4;
+export function markRun() { if (loadProgress().run !== true) saveProgress({ run: true }); }
 
 // 5.4: record a board as cleared (the level-up card / board pass).
 export function markCleared(n) {

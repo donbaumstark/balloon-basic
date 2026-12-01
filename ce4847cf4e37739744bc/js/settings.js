@@ -89,6 +89,7 @@ export const DEFAULTS = {
   // always get this on board 1; in admin view this toggle can switch it off for testing.
   board1WalkOnly: true,
   doorHits: 3,            // 5.5: hits the blue jump balloon needs to open the door on the clean boards
+  board3GreenHits: 5,     // 5.6: green hits on board 3 that unlock Run (each hit refills its time limit)
   board1LimitSecs: 2.5,   // 5.4: board 1 balloon time limit in seconds (0 = off). Refills on every touch. See board1WallProof.
   spawnDriftPct: 10,      // 5.3: initial green / blue-step spawn drifts down at this % of its normal fall speed (0 = hover)
   board1LaunchH: 90,
@@ -155,6 +156,7 @@ export const SLIDERS = [
   { key: 'diveHeight', label: 'Dive height (px)', min: 80, max: 280, step: 10 },
   { key: 'diveDistance', label: 'Dive distance (px)', min: 80, max: 400, step: 10 },
   { key: 'doorHits', label: 'Blue balloon hits to open the door', min: 1, max: 8, step: 1, group: 'Board 1 (admin)' },
+  { key: 'board3GreenHits', label: 'Board 3 green hits to unlock Run', min: 1, max: 10, step: 1, group: 'Board 1 (admin)' },
   { key: 'board1LimitSecs', label: 'Board 1 balloon time limit (s, 0 = off)', min: 0, max: 8, step: 0.1, group: 'Board 1 (admin)' },
   { key: 'spawnDriftPct', label: 'Spawn drift (% of fall speed)', min: 0, max: 100, step: 1, group: 'Board 1 (admin)' },
   { key: 'board1LaunchH', label: 'Board 1 launch cap (px)', min: 40, max: 200, step: 5, group: 'Board 1 (admin)' },
