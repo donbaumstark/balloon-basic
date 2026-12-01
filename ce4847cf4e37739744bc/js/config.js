@@ -77,13 +77,13 @@ export const GUY = {
 // 5.3: the green no longer hovers. It spawns this far to the side and this high
 // (center y), then drifts down at spawnDriftPct % of the normal board-1 fall
 // speed until touched. Height is picked so the default 10 % drift lands in about
-// 3.6 s: a walk-only player reaches it with about 2.5 s to spare, and the
-// walls never come on screen in that time (see board1WallProof in main.js).
+// 3.0 s: a walk-only player reaches it with about 2 s to spare, and the walls
+// never come on screen in that time (see board1WallProof in main.js).
 export const BOARD1_SPAWN_DX = 130;
-export const BOARD1_SPAWN_Y = 581;
+export const BOARD1_SPAWN_Y = 592;
 // Board 1 step two: the blue balloon drifts in at about head height (so a walk-only
-// guy can reach it) and, at the default 10 % drift, also lands in about 3.6 s.
-export const BOARD1_BLUE_Y = 603;
+// guy can reach it) and, at the default 10 % drift, also lands in about 3.0 s.
+export const BOARD1_BLUE_Y = 611;
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
 // screen. At the default walk speed and drift he cannot get there in the time one

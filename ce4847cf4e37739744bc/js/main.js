@@ -644,7 +644,10 @@ class GameScene extends Phaser.Scene {
     const walk = s.runSpeed * (s.walkMul || 0.45);
     const startX = BALLOON_START.x;
     const toWallContact = (startX - WALL - GUY.width / 2) / walk;
-    const toWallOnScreen = (startX - (WALL + WIDTH / 2)) / walk;
+    // Worst case on screen: walking left from the start spot, or right from the far side of the green's reach (where he is for the blue step).
+    const leftVis = startX - (WALL + WIDTH / 2);
+    const rightVis = (WORLD_W - WALL - WIDTH / 2) - (startX + BOARD1_SPAWN_DX + GUY.width / 2 + 32);
+    const toWallOnScreen = Math.min(leftVis, rightVis) / walk;
     const kind = KIND_BY_ID.green;
     const ph = physicsFor(s, kind);
     const r = s.balloonRadius;
@@ -674,8 +677,8 @@ class GameScene extends Phaser.Scene {
     return {
       walkSpeed: walk, startX, toWallContact, toWallOnScreen,
       driftSecs: drift, blueDriftSecs: blueDrift, afterHitSecs: afterHit, stayUpSecs: stayUp,
-      farthestWalkPx: stayUp * walk, nearestWallVisibleAtPx: startX - (WALL + WIDTH / 2),
-      marginPx: (startX - (WALL + WIDTH / 2)) - stayUp * walk, ok: stayUp < toWallOnScreen,
+      farthestWalkPx: stayUp * walk, nearestWallVisibleAtPx: Math.min(leftVis, rightVis),
+      marginPx: Math.min(leftVis, rightVis) - stayUp * walk, ok: stayUp < toWallOnScreen,
     };
   }
 
@@ -2440,7 +2443,7 @@ class GameScene extends Phaser.Scene {
         chips: this.chipTexts.filter((t) => t.visible).map((t) => t.text),
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
         board: { text: this.boardText.text, badge: { ...this.boardBadge }, textBounds: (({ x, y, width, height }) => ({ x, y, width, height }))(this.boardText.getBounds()) },
-        hud: Object.fromEntries([['hits', this.hitsText], ['best', this.bestText], ['gems', this.gemsText], ['bestGems', this.bestGemsText], ['hint', this.hintText], ['board', this.boardText]].map(([k, t]) => [k, t.visible ? (({ x, y, width, height }) => ({ x, y, width, height }))(t.getBounds()) : null])),
+        hud: Object.fromEntries([['hits', this.hitsText], ['best', this.bestText], ['gems', this.gemsText], ['bestGems', this.bestGemsText], ['hint', this.hintText], ['board', this.boardText], ...this.chipTexts.map((t, i) => [`chip${i}`, t]), ...this.puHud.map((t, i) => [`pu${i}`, t]), ['puBanner', this.puBanner], ['addText', this.addText]].map(([k, t]) => [k, t.visible ? (({ x, y, width, height }) => ({ x, y, width, height }))(t.getBounds()) : null])),
         hintText: this.hintText.text,
         energyBar: !!(s.energyOn && s.showEnergy && !this.over),
         gameOver: this.overPanel.visible,
