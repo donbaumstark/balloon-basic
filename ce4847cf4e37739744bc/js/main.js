@@ -1352,8 +1352,11 @@ class GameScene extends Phaser.Scene {
   helperCfg(h, s) {
     const id = h.kind.id;
     const ability = clamp(Number(s[`helperAbility_${id}`]) || 0, 0, 100);
-    const found = !!(s.boardOn && (this.foundHelpers || []).includes(id));
-    return { on: !!s[`helperOn_${id}`] || found, visible: !!s[`helperVis_${id}`] || found, ability, mul: ability / 50, found };
+    // 5.4: in player view a helper (found, or switched on by an old admin save) acts only
+    // from board 2 on, where placeFarHelper introduces it. Board 1 has no helpers. Admin view unchanged.
+    const boardOne = !isAdminView() && this.levelNum() === 1;
+    const found = !boardOne && !!(s.boardOn && (this.foundHelpers || []).includes(id));
+    return { on: !boardOne && (!!s[`helperOn_${id}`] || found), visible: !boardOne && (!!s[`helperVis_${id}`] || found), ability, mul: ability / 50, found };
   }
   helperAny(s) { return BALLOON_KINDS.some((k) => s[`helperOn_${k.id}`]); }
 
