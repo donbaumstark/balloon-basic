@@ -4,25 +4,48 @@
 // The balloon floats down slowly (capped fall speed); touching the ground ends the game.
 import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
-  OBSTACLES, STORAGE_BEST, WORLD_W, WALL, FLOAT_GRAVITY, debugEnabled,
-} from './config.js?v=20261201v3e';
+  OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS, debugEnabled,
+} from './config.js?v=20261201v3f';
 import {
   DEFAULTS, SLIDERS, TOGGLES, COLOR_CHOICES, getSettings, setSetting, restoreDefaults, onSettingsChange,
-} from './settings.js?v=20261201v3e';
-import { unlockAudio, playPop, popCount } from './sound.js?v=20261201v3e';
-import * as Sound from './sound.js?v=20261201v3e';
-import * as Rec from './recorder.js?v=20261201v3e'; // 3.0 session recorder (read-only)
+} from './settings.js?v=20261201v3f';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v3f';
+import * as Sound from './sound.js?v=20261201v3f';
+import * as Rec from './recorder.js?v=20261201v3f'; // 3.0 session recorder (read-only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
 const SWING_MS = 260;      // cosmetic arm swing after a touch
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
 
-function loadBest() {
-  try { return Math.max(0, parseInt(localStorage.getItem(STORAGE_BEST) || '0', 10) || 0); } catch (e) { return 0; }
+function loadBest(key = STORAGE_BEST) {
+  try { return Math.max(0, parseInt(localStorage.getItem(key) || '0', 10) || 0); } catch (e) { return 0; }
 }
-function saveBest(n) {
-  try { localStorage.setItem(STORAGE_BEST, String(n)); } catch (e) { /* private mode */ }
+function saveBest(n, key = STORAGE_BEST) {
+  try { localStorage.setItem(key, String(n)); } catch (e) { /* private mode */ }
+}
+
+// Faceted gem (hexagon with light/dark facets), same look as admin 1.6/1.7 drawGem.
+function drawGem(g, x, y, r, color) {
+  const pts = [];
+  for (let i = 0; i < 6; i += 1) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 3;
+    pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 1.15 });
+  }
+  g.fillStyle(0x000000, 0.35);
+  g.fillCircle(x + 1.5, y + 2, r * 1.05);
+  g.fillStyle(color, 1);
+  g.fillPoints(pts, true);
+  g.fillStyle(0xffffff, 0.28);
+  g.fillTriangle(pts[0].x, pts[0].y, pts[1].x, pts[1].y, x, y);
+  g.fillTriangle(pts[5].x, pts[5].y, pts[0].x, pts[0].y, x, y);
+  g.fillStyle(0x000000, 0.22);
+  g.fillTriangle(pts[2].x, pts[2].y, pts[3].x, pts[3].y, x, y);
+  g.fillTriangle(pts[3].x, pts[3].y, pts[4].x, pts[4].y, x, y);
+  g.lineStyle(1.5, 0xffffff, 0.6);
+  g.strokePoints(pts, true);
+  g.fillStyle(0xffffff, 0.9);
+  g.fillCircle(x - r * 0.35, y - r * 0.45, Math.max(1.5, r * 0.18));
 }
 const hex = (c) => parseInt(String(c).replace('#', ''), 16);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -55,6 +78,10 @@ class GameScene extends Phaser.Scene {
 
     this.hits = 0;
     this.best = loadBest();
+    this.gemsGot = 0;
+    this.bestGems = loadBest(STORAGE_BEST_GEMS);
+    this.gems = [];
+    this.gemSeq = 0;
     this.over = false;
     this.overAt = 0;
     this.lastHitAt = -1e9;
@@ -71,6 +98,7 @@ class GameScene extends Phaser.Scene {
     this.guy.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
     if (this.obstacles) this.physics.add.collider(this.guy, this.obstacles);
 
+    this.gemGfx = this.add.graphics().setDepth(4);
     this.balloonGfx = this.add.graphics().setDepth(5);
     this.guyGfx = this.add.graphics().setDepth(6);
     this.uiGfx = this.add.graphics().setDepth(18).setScrollFactor(0);
@@ -85,6 +113,9 @@ class GameScene extends Phaser.Scene {
     const font = { fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontStyle: 'bold', resolution: TEXT_RES };
     this.hitsText = this.add.text(16, 12, '', { ...font, fontSize: '28px', color: '#eceae4' }).setDepth(20).setScrollFactor(0);
     this.bestText = this.add.text(WIDTH - 16, 18, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
+    // Gem counter (fixed HUD): icon drawn in uiGfx, count next to it; best gems under the high score.
+    this.gemsText = this.add.text(42, 50, '', { ...font, fontSize: '22px', color: '#eceae4' }).setOrigin(0, 0).setDepth(20).setScrollFactor(0);
+    this.bestGemsText = this.add.text(WIDTH - 16, 42, '', { ...font, fontSize: '15px', color: '#c9a227' }).setOrigin(1, 0).setDepth(20).setScrollFactor(0);
     this.hintText = this.add.text(HINT.x, HINT.y, 'HOLD A FINGER TO RUN THERE', { ...font, fontSize: '16px', color: '#9a9890' })
       .setOrigin(0.5).setDepth(9).setScrollFactor(0);
     // Time-to-ground timer (display only): follows the balloon, dark outline for contrast.
@@ -97,13 +128,15 @@ class GameScene extends Phaser.Scene {
     this.arrowSide = 0;
 
     this.overPanel = this.add.container(WIDTH / 2, FLOOR_Y / 2).setDepth(30).setVisible(false).setScrollFactor(0);
-    const bg = this.add.rectangle(0, 0, 300, 210, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
-    this.overTitle = this.add.text(0, -70, 'Game over', { ...font, fontSize: '32px', color: '#eceae4' }).setOrigin(0.5);
-    this.overHits = this.add.text(0, -22, '', { ...font, fontSize: '22px', color: '#eceae4' }).setOrigin(0.5);
-    this.overBest = this.add.text(0, 12, '', { ...font, fontSize: '18px', color: '#c9a227' }).setOrigin(0.5);
-    this.overTap = this.add.text(0, 66, 'Tap to play again', { ...font, fontSize: '20px', color: '#c9a227' }).setOrigin(0.5);
-    this.overPanel.add([bg, this.overTitle, this.overHits, this.overBest, this.overTap]);
+    const bg = this.add.rectangle(0, 0, 300, 260, 0x0f1210, 0.92).setStrokeStyle(2, 0xc9a227);
+    this.overTitle = this.add.text(0, -92, 'Game over', { ...font, fontSize: '32px', color: '#eceae4' }).setOrigin(0.5);
+    this.overGems = this.add.text(0, -44, '', { ...font, fontSize: '24px', color: '#eceae4' }).setOrigin(0.5);
+    this.overHits = this.add.text(0, -10, '', { ...font, fontSize: '18px', color: '#eceae4' }).setOrigin(0.5);
+    this.overBest = this.add.text(0, 22, '', { ...font, fontSize: '16px', color: '#c9a227' }).setOrigin(0.5);
+    this.overTap = this.add.text(0, 86, 'Tap to play again', { ...font, fontSize: '20px', color: '#c9a227' }).setOrigin(0.5);
+    this.overPanel.add([bg, this.overTitle, this.overGems, this.overHits, this.overBest, this.overTap]);
 
+    this.resetGems();
     this.bindInput();
     this.applyUi();
     this.recDir = 0; // recorder hook
@@ -241,6 +274,7 @@ class GameScene extends Phaser.Scene {
       if (dir !== this.recDir) { this.recDir = dir; Rec.input(time, 'direction', { source, dir }); }
       this.runPhase += (Math.abs(vx) / Math.max(1, s.runSpeed)) * 0.25;
       this.checkHit(time, s);
+      this.checkGems(time, s);
       Rec.frame(time, this.game.loop.frame, bb, this.guy.body, this.cameras.main.scrollX); // recorder hook
       this.checkFloor();
     }
@@ -279,6 +313,81 @@ class GameScene extends Phaser.Scene {
     Rec.setHits(this.hits); // recorder hook
     Rec.event(time, 'hit', { hits: this.hits, zone: best.zone, balloonX: Math.round(bx), balloonY: Math.round(by), newVx: 0, newVy: Math.round(bb.velocity.y), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
     this.applyUi();
+  }
+
+  // ---- Gems on the ground ----
+  // Is x a free spot: inside the walls, at least gemSpacing from other gems,
+  // and (if given) at least `away` px from the guy.
+  gemSpotOk(x, s, away) {
+    const lo = WALL + GEM.radius + 6, hi = WORLD_W - WALL - GEM.radius - 6;
+    if (x < lo || x > hi) return false;
+    if (away && Math.abs(x - this.guy.body.center.x) < away) return false;
+    return this.gems.every((g) => Math.abs(g.x - x) >= s.gemSpacing);
+  }
+
+  pickGemX(s, range) {
+    const lo = WALL + GEM.radius + 6, hi = WORLD_W - WALL - GEM.radius - 6;
+    for (let tries = 0; tries < 60; tries += 1) {
+      let x;
+      if (range) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        x = range.center + side * (range.min + Math.random() * (range.max - range.min));
+      } else {
+        x = lo + Math.random() * (hi - lo);
+      }
+      if (this.gemSpotOk(x, s, GEM.keepAwayFromGuy)) return x;
+    }
+    // Crowded (high count / big gap): relax the gap, keep it off the guy.
+    for (let tries = 0; tries < 60; tries += 1) {
+      const x = lo + Math.random() * (hi - lo);
+      if (Math.abs(x - this.guy.body.center.x) >= GEM.keepAwayFromGuy) return x;
+    }
+    return lo + Math.random() * (hi - lo);
+  }
+
+  addGem(time, s, range) {
+    const x = this.pickGemX(s, range);
+    this.gemSeq += 1;
+    this.gems.push({ id: this.gemSeq, x, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[this.gemSeq % GEM_COLORS.length], bornAt: time });
+  }
+
+  // Start of a round: one gem near the balloon, one far, the rest anywhere.
+  resetGems() {
+    const s = getSettings();
+    const now = this.time.now;
+    this.gems = [];
+    const bx = this.balloon ? this.balloon.body.center.x : BALLOON_START.x;
+    for (let i = 0; i < s.gemCount; i += 1) {
+      if (i === 0) this.addGem(now, s, { center: bx, min: GEM.keepAwayFromGuy, max: GEM.near });
+      else if (i === 1) this.addGem(now, s, { center: bx, min: GEM.far, max: WORLD_W });
+      else this.addGem(now, s);
+    }
+  }
+
+  // Keep the ground at gemCount gems (admin slider changes take effect live).
+  syncGemCount(time, s) {
+    while (this.gems.length < s.gemCount) this.addGem(time, s);
+    while (this.gems.length > s.gemCount) this.gems.pop();
+  }
+
+  // Pick up by running over it: the guy's box overlaps the gem sideways.
+  checkGems(time, s) {
+    const gx = this.guy.body.center.x;
+    const reach = GUY.width / 2 + GEM.radius;
+    for (let i = this.gems.length - 1; i >= 0; i -= 1) {
+      const gem = this.gems[i];
+      if (Math.abs(gem.x - gx) > reach) continue;
+      this.gems.splice(i, 1);
+      this.gemsGot += 1;
+      if (this.gemsGot > this.bestGems) { this.bestGems = this.gemsGot; saveBest(this.bestGems, STORAGE_BEST_GEMS); }
+      this.sparkle = { x: gem.x, y: gem.y, color: gem.color, at: time };
+      if (s.sound) playChime();
+      Rec.setGems(this.gemsGot); // recorder hook
+      Rec.event(time, 'gem', { gems: this.gemsGot, gemId: gem.id, gemX: Math.round(gem.x), guyX: Math.round(gx), guyVx: Math.round(this.guy.body.velocity.x), cameraX: Math.round(this.cameras.main.scrollX), balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), timeToGround: Math.round(this.timeToGround() * 10) / 10 }); // recorder hook
+      this.addGem(time, s); // a new one appears elsewhere, so there's always something to run for
+      this.applyUi();
+    }
+    this.syncGemCount(time, s);
   }
 
   // Seconds until the balloon's bottom reaches the floor line used by
@@ -341,21 +450,25 @@ class GameScene extends Phaser.Scene {
     this.overAt = this.time.now;
     this.physics.pause(); // freeze on contact
     this.steer.id = null;
+    this.overGems.setText(`Gems: ${this.gemsGot}`);
     this.overHits.setText(`Hits: ${this.hits}`);
-    this.overBest.setText(`Best: ${this.best}`);
+    this.overBest.setText(`Best: ${this.bestGems} ${this.bestGems === 1 ? 'gem' : 'gems'}, ${this.best} ${this.best === 1 ? 'hit' : 'hits'}`);
     this.applyUi();
-    Rec.endSession(this.time.now, 'gameover', { hits: this.hits, best: this.best, balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), playerX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
+    Rec.endSession(this.time.now, 'gameover', { hits: this.hits, best: this.best, gems: this.gemsGot, bestGems: this.bestGems, balloonX: Math.round(this.balloon.body.center.x), balloonY: Math.round(this.balloon.body.center.y), playerX: Math.round(this.guy.body.center.x), cameraX: Math.round(this.cameras.main.scrollX) }); // recorder hook
   }
 
   restart() {
     this.over = false;
     this.hits = 0;
+    this.gemsGot = 0;
+    this.sparkle = null;
     this.lastHitAt = -1e9;
     this.swingAt = -1e9;
     this.steer.id = null;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
     this.makeBalloon(BALLOON_START.x, BALLOON_START.y, 0, 0);
     this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
+    this.resetGems();
     this.physics.resume();
     this.applyUi();
     this.recDir = 0; // recorder hook
@@ -378,6 +491,8 @@ class GameScene extends Phaser.Scene {
     const s = getSettings();
     this.hitsText.setText(`${this.hits}`).setVisible(s.showHits);
     this.bestText.setText(`Best ${this.best}`).setVisible(s.showBest);
+    this.gemsText.setText(`${this.gemsGot}`).setVisible(s.showGems);
+    this.bestGemsText.setText(`Best gems ${this.bestGems}`).setVisible(s.showBest && s.showGems);
     this.hintText.setVisible(s.showHitHint);
     this.overPanel.setVisible(this.over && s.showGameOver);
     const v = document.getElementById('version-label');
@@ -400,6 +515,21 @@ class GameScene extends Phaser.Scene {
     g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
     this.drawTimer(s);
+
+    // Gems: gentle bob, pop-in scale when new; sparkle ring on pickup.
+    const gm = this.gemGfx;
+    gm.clear();
+    const now = this.time.now;
+    for (const gem of this.gems) {
+      const age = Math.min(1, (now - gem.bornAt) / 250);
+      const bob = Math.sin(now / 320 + gem.id) * 2;
+      drawGem(gm, gem.x, gem.y + bob, GEM.radius * (0.4 + 0.6 * age), gem.color);
+    }
+    if (this.sparkle) {
+      const k = (now - this.sparkle.at) / 350;
+      if (k >= 1) this.sparkle = null;
+      else gm.lineStyle(3, this.sparkle.color, 1 - k).strokeCircle(this.sparkle.x, this.sparkle.y, GEM.radius + 24 * k);
+    }
 
     // Stick figure, always two arms. After a touch both arms swing up in a V
     // for a moment (eye candy only; the launch already happened).
@@ -428,6 +558,7 @@ class GameScene extends Phaser.Scene {
     // Fixed HUD: finger marker + off-screen balloon arrow.
     const u = this.uiGfx;
     u.clear();
+    if (s.showGems) drawGem(u, 26, 63, 9, GEM_COLORS[2]);
     if (this.steer.id !== null && !this.over) {
       u.lineStyle(2, 0xc9a227, 0.7).strokeCircle(this.steer.sx, FLOOR_Y + 22, 10);
     }
@@ -468,10 +599,15 @@ class GameScene extends Phaser.Scene {
       camera: { scrollX: cam.scrollX, width: cam.width },
       world: { width: WORLD_W, wall: WALL },
       steering: this.steer.id !== null,
+      gems: this.gems.map((g) => ({ id: g.id, x: g.x, y: g.y })),
+      gemsGot: this.gemsGot,
+      bestGems: this.bestGems,
       arrowSide: this.arrowSide,
       floorY: FLOOR_Y,
       popCount: Sound.popCount,
       ui: {
+        gemsText: this.gemsText.visible ? this.gemsText.text : null,
+        overGems: this.overGems.text,
         hits: this.hitsText.visible, best: this.bestText.visible, hitHint: this.hintText.visible,
         gameOver: this.overPanel.visible,
         timer: this.timerText.visible,
@@ -517,6 +653,7 @@ function buildSettingsPanel(getScene) {
     for (const sl of SLIDERS) {
       if (sl.key === 'fallTime') group('Speed dynamic (admin)');
       if (sl.key === 'balloonRadius') group('Balloon and guy');
+      if (sl.key === 'gemCount') group('Gems (admin)');
       const row = document.createElement('label');
       row.className = 'settings-row';
       const name = document.createElement('span'); name.className = 'settings-name'; name.textContent = sl.label;
@@ -551,8 +688,9 @@ function buildSettingsPanel(getScene) {
   document.getElementById('settings-reset').addEventListener('click', () => { restoreDefaults(); render(); });
   document.getElementById('reset-best').addEventListener('click', () => {
     saveBest(0);
+    saveBest(0, STORAGE_BEST_GEMS);
     const sc = getScene();
-    if (sc) { sc.best = 0; sc.applyUi(); }
+    if (sc) { sc.best = 0; sc.bestGems = 0; sc.applyUi(); }
   });
 }
 
@@ -596,6 +734,7 @@ if (debugEnabled()) {
     place: (x, y, vx = 0, vy = 0) => { const sc = sceneRef(); sc.balloon.body.reset(x, y); sc.balloon.body.setVelocity(vx, vy); },
     guyX: (x) => { const b = sceneRef().guy.body; b.reset(x, b.center.y); },
     camera: () => ({ scrollX: sceneRef().cameras.main.scrollX }),
+    placeGem: (i, x) => { const g = sceneRef().gems[i]; if (g) g.x = x; },
     restart: () => sceneRef().restart(),
     settings: () => ({ ...getSettings() }),
     set: (k, v) => setSetting(k, v),

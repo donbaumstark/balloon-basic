@@ -21,6 +21,10 @@ export const WORLD_W = WIDTH * 4;
 export const WALL = 10;              // wall thickness at each map end (game px)
 export const FLOAT_GRAVITY = 40;     // gentle balloon gravity (px/s^2); fall speed is capped (terminal velocity)
 export const BALLOON_START = { x: WORLD_W / 2, y: 170 };
+// Gems on the ground (3.0). Faceted hexagon look from admin 1.6/1.7 (drawGem),
+// colors from the open-palm stone design.
+export const GEM = { radius: 11, lift: 16, keepAwayFromGuy: 150, near: 260, far: 520 };
+export const GEM_COLORS = [0xff3b3b, 0x2fd16a, 0x2f7bff, 0xffd21a, 0x9b4dff, 0xff8c1a];
 
 // Guy (stick figure). Body box 28x84; feet at the bottom of the box.
 export const GUY = {
@@ -46,6 +50,7 @@ export const OBSTACLES = [];
 
 export const STORAGE_SETTINGS = 'balloon3.settings.v1';
 export const STORAGE_BEST = 'balloon3.best.v1';
+export const STORAGE_BEST_GEMS = 'balloon3.bestGems.v1';
 export const STORAGE_LOG = 'balloon3.log.v1';
 
 export const debugEnabled = () =>

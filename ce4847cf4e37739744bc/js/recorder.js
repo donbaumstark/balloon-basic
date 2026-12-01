@@ -9,7 +9,7 @@
 // Only the last MAX_SESSIONS sessions are kept. Ended sessions are also
 // saved best-effort to localStorage (balloon3.log.v1) so they survive a
 // reload; if storage is full, older sessions are left out of the saved copy.
-import { VERSION, STORAGE_LOG } from './config.js?v=20261201v3e';
+import { VERSION, STORAGE_LOG } from './config.js?v=20261201v3f';
 
 const MAX_SESSIONS = 5;
 const MAX_FRAMES = 36000;      // ~10 min at 60 fps
@@ -76,7 +76,7 @@ export function startSession(now, settings, reason) {
     note: 'Times (t) are ms since session start (game clock). Frames: newest ~10 min kept; oldest dropped if longer.',
     t0: now,
     endedAt: null, endReason: null, durationMs: 0,
-    hits: 0, truncated: false, dropped: { frames: 0, inputs: 0, events: 0 },
+    hits: 0, gems: 0, truncated: false, dropped: { frames: 0, inputs: 0, events: 0 },
     inputs: [], events: [], frames: [],
   };
   sessions.push(cur);
@@ -112,17 +112,19 @@ export function endSession(now, reason, data) {
   cur.endReason = reason;
   cur.durationMs = Math.round(now - cur.t0);
   if (data && typeof data.hits === 'number') cur.hits = data.hits;
+  if (data && typeof data.gems === 'number') cur.gems = data.gems;
   persist();
 }
 
 export function setHits(n) { if (cur) cur.hits = n; }
+export function setGems(n) { if (cur) cur.gems = n; }
 
 export function getSessions() { return sessions; }
 
 export function summary(s) {
   const secs = ((s.endedAt ? s.durationMs : (s.frames.length ? s.frames[s.frames.length - 1][0] : 0)) / 1000).toFixed(1);
   const state = s.endedAt ? (s.endReason === 'gameover' ? 'game over' : s.endReason) : 'in progress';
-  return `#${s.id} ${s.startedLocal}: ${secs}s, ${s.hits} hits, ${s.inputs.length} inputs, ${s.frames.length} frames, ${state}${s.truncated ? ' (oldest dropped)' : ''}${s.restored ? ' (saved)' : ''}`;
+  return `#${s.id} ${s.startedLocal}: ${secs}s, ${s.hits} hits, ${s.gems || 0} gems, ${s.inputs.length} inputs, ${s.frames.length} frames, ${state}${s.truncated ? ' (oldest dropped)' : ''}${s.restored ? ' (saved)' : ''}`;
 }
 
 export function exportObject() {
