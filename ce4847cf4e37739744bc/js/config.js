@@ -96,6 +96,12 @@ export const DOOR_OPEN_MS = 800;
 // 480 after every hit; it drifts down 46 px in the 2.5 s limit, so it never gets below 526 (walk reach 540).
 export const BOARD2_BLUE_Y = 480;
 export const BOARD1_BLUE_X = 785;
+// 5.6 bounds rule (Don, 3:14 PM): the timer must fail the guy before he can reach a wall or hidden content.
+// Reach per touch = fastest speed x time limit + hand reach. Balloon x is clamped to a safe zone so that the
+// farthest balloon plus that reach (plus BOUNDS_MARGIN) stays short of the guy's hidden limit (BOARD1_VIEW_MARGIN
+// from each end of the play area). Boards 1-2: walk / capped hop speed 126 px/s; board 3 with Run: 280 px/s.
+export const BOUNDS_HAND_REACH = 70;
+export const BOUNDS_MARGIN = 20;
 // 5.6 board 3 (player view): balloons fall this much faster than on board 2 (gravity, drift and terminal speed).
 export const BOARD3_FALL_BOOST = 1.1;
 // 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
@@ -105,6 +111,9 @@ export const BOARD3_FALL_BOOST = 1.1;
 export const BOARD3_BLUE_DIST = 500;
 // 5.6 board 3: the door stands this far past the blue, on the side away from the guy (board 1: 85).
 export const BOARD3_DOOR_GAP = 85;
+// 5.6 board 3: Run reaches 700 px per touch, more than the 4-screen world has room for, so in player view the play area
+// is this much wider on each side (hidden walls move out). World x runs from -this to WORLD_W + this.
+export const BOARD3_WORLD_EXT = 730;
 export const BOARD1_DOOR = { x: 700, w: 44, h: 100 };
 // 5.3 infinite board 1: in player view the guy never gets closer than this to a
 // side wall (guy center, px). WALL + half a screen + 12 keeps both walls off
