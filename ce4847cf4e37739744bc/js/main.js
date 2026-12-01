@@ -599,6 +599,7 @@ class GameScene extends Phaser.Scene {
     const b = this.makeOneBalloon(second, x, y);
     b.drifting = true; // 5.3: the blue jump step drifts the same way (no longer pinned)
     b.jumpBalloon = true;
+    if (this.board1Clean()) { b.board1 = true; b.doorHits = 0; } // 5.5: capped board-1 flight; counts hits toward the door
     b.body.setGravityY(0);
     b.body.setVelocity(0, this.driftSpeed(b));
     this.balloons.push(b);
@@ -1291,6 +1292,7 @@ class GameScene extends Phaser.Scene {
   update(time, delta = 16.7) {
     this.debugFrames = (this.debugFrames || 0) + 1;
     if (this.boardStep === 'hooray' && this.hoorayUntil && time >= this.hoorayUntil) this.endHooray();
+    if (this.boardStep === 'door' && this.doorUntil && time >= this.doorUntil && !this.over) this.finishDoor();
     if (!this.over && !this.winOpen) {
       const s = getSettings();
       // Terminal velocity per balloon: fall speed is capped; rising is not.
@@ -1703,14 +1705,19 @@ class GameScene extends Phaser.Scene {
       if (this.limitSecs(s) > 0) this.refillLimit(b, s); // 5.4: every touch refills the time limit
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
-      if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2) this.boardStep = 'free'; }
+      if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2 && !this.board1Clean(s)) this.boardStep = 'free'; }
       if (this.boardStep === 1 && this.isBoard1Starter(b)) {
         this.stepHits = (this.stepHits || 0) + 1;
         if (this.stepHits >= 5) this.showHooray();
       }
       // 5.3: with no wall gems on board 1, hitting the blue step-two balloon passes the board
       // (5.2 passed it by collecting both wall gems). Admin extras on keeps the 5.2 pass.
-      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen) { this.directPass = true; this.openWinCard(); }
+      // 5.5: the blue needs doorHits hits (each refills its time limit); the last one opens the door.
+      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen && this.boardStep !== 'door') {
+        b.doorHits = (b.doorHits || 0) + 1;
+        Rec.event(time, 'doorHit', { n: b.doorHits, of: this.doorHitsNeeded(s) });
+        if (b.doorHits >= this.doorHitsNeeded(s)) this.startDoorOpen(time);
+      }
       if (featureOn('fiveHitRespawn', s) && b.hits > 0 && b.hits % 5 === 0) this.tryFiveHitRespawn(b, time);
       if (featureOn('levelBreaksOn', s) && !this.playerScripted()) {
         if (b.jumpBalloon) this.breakHitJump = true;
@@ -2250,6 +2257,15 @@ class GameScene extends Phaser.Scene {
     g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);
     g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
+    // 5.5: door hits. Dots above the blue balloon that fill gold as it is hit (clean boards).
+    if (b.jumpBalloon && this.board1Clean() && !this.over) {
+      const n = this.doorHitsNeeded(), hit = b.doorHits || 0;
+      const y0 = y - r - 18, step = 15, x0 = x - ((n - 1) * step) / 2;
+      for (let i = 0; i < n; i += 1) {
+        if (i < hit) g.fillStyle(0xc9a227, 1).fillCircle(x0 + i * step, y0, 5);
+        else { g.fillStyle(0x14110a, 0.7).fillCircle(x0 + i * step, y0, 5); g.lineStyle(2, 0xeceae4, 0.85).strokeCircle(x0 + i * step, y0, 5); }
+      }
+    }
     // 5.4: time-limit ring. A full ring that shrinks clockwise-to-nothing as the limit runs out;
     // white, then amber under half, red under a quarter.
     if (b.limitMax > 0 && b.limitLeft != null && !this.over) {
@@ -2320,6 +2336,24 @@ class GameScene extends Phaser.Scene {
       }
     }
     if (opts.ghost) dashRect(gg, gx - 18 * k, top - 8 * k, 36 * k, feet - top + 10 * k, 0xffffff, 0.95);
+  }
+
+  doorHitsNeeded(s = getSettings()) { return clamp(Math.round(Number(s.doorHits) || 3), 1, 8); }
+
+  // The last blue hit: freeze play like the HOORAY beat, run the door-opening animation, then show the card.
+  startDoorOpen(time) {
+    this.boardStep = 'door';
+    this.door = { state: 'opening', at: time };
+    this.doorUntil = time + DOOR_OPEN_MS;
+    this.directPass = true;
+    this.steer.id = null; this.presses.clear();
+    this.physics.pause();
+    Rec.event(time, 'doorOpen', { level: this.levelNum() });
+  }
+  finishDoor() {
+    this.doorUntil = 0;
+    this.door = { state: 'open', at: this.time.now };
+    if (!this.winOpen) this.openWinCard();
   }
 
   // 5.5: the door of a clean board. Locked (dim, padlock) until the blue's last hit, then a short
@@ -2542,7 +2576,7 @@ class GameScene extends Phaser.Scene {
           spawnX: b ? b.spawnX : null, spawnY: b ? b.spawnY : null,
           headY: board1HeadY(), dx: BOARD1_SPAWN_DX, spawnYConst: BOARD1_SPAWN_Y,
           proof: this.board1WallProof(st), wallsHidden: this.wallsHidden(st),
-          limitSecs: this.limitSecs(st), limitLeft: (this.balloons || []).map((x) => (x.limitLeft == null ? null : Math.round(x.limitLeft * 100) / 100)),
+          doorHits: (this.balloons || []).map((x) => (x.jumpBalloon ? (x.doorHits || 0) : null)), limitSecs: this.limitSecs(st), limitLeft: (this.balloons || []).map((x) => (x.limitLeft == null ? null : Math.round(x.limitLeft * 100) / 100)),
           driftPct: st.spawnDriftPct, driftSpeed: b ? this.driftSpeed(b, st) : null, drifting: b ? !!b.drifting : false,
         };
       })(),
