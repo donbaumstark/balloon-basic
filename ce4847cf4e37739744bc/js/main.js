@@ -166,11 +166,11 @@ class GameScene extends Phaser.Scene {
     this.guy.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
     if (this.obstacles) this.physics.add.collider(this.guy, this.obstacles);
     // Ground obstacles (crates, low walls: solid for the guy only; puddles slow him).
-    this.obsGroup = this.physics.add.staticGroup();
-    this.obsGfx = this.add.graphics().setDepth(3);
+    // 5.4: the group, its collider and its graphics exist only while there are obstacles
+    // (never on player board 1). See ensureObstacles / clearObstacles.
+    this.obsGroup = null; this.obsCollider = null; this.obsGfx = null;
     this.obsList = [];
     this.obsSeq = 0;
-    this.physics.add.collider(this.guy, this.obsGroup, (guy, rect) => this.onObstacleTouch(rect));
     this.inPuddle = null;
     this.hopping = false;
     this.hopVx = 0;
@@ -181,12 +181,9 @@ class GameScene extends Phaser.Scene {
 
     // Auto helpers (admin): one smaller stick person per balloon color, drawn in that color.
     // No collider with the guy, each other, or obstacles (they pass through).
-    this.helpers = BALLOON_KINDS.map((kind, i) => {
-      const obj = this.add.rectangle(BALLOON_START.x + HELPER_START[i % HELPER_START.length], FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
-      this.physics.add.existing(obj);
-      obj.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
-      return { kind, index: i, obj, body: obj.body, phase: 0, swingAt: -1e9, target: null, active: false, drawX: obj.body.center.x, last: '' };
-    });
+    // 5.4: they are only created when allowed (never on player board 1). See syncHelpers.
+    this.helpers = [];
+    this.syncHelpers();
 
     this.gemGfx = this.add.graphics().setDepth(4);
     this.balloonGfx = this.add.graphics().setDepth(5);
@@ -690,7 +687,7 @@ class GameScene extends Phaser.Scene {
     };
   }
 
-  wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s); }
+  wallGemsOn(s = getSettings()) { return !!s.wallGems && !this.board1Clean(s) && !this.playerBoard1(); }
 
   doorsAllowed(s = getSettings()) {
     if (!s.wallBreakOn) return false;
@@ -723,6 +720,7 @@ class GameScene extends Phaser.Scene {
   }
 
   placeFarHelper() {
+    this.syncHelpers();
     const h = (this.helpers || []).find((x) => x.kind.id === 'red');
     if (!h) return;
     const found = (this.foundHelpers || []).includes('red');
@@ -1158,13 +1156,45 @@ class GameScene extends Phaser.Scene {
 
   // ---- Obstacles ----
   // Random layout per round: spread out, off the start spot, inside the walls.
+  // 5.4: player view on board 1 has no obstacles, gems, wall gems or helpers: they are never created at all.
+  playerBoard1() { return this.levelNum() === 1 && !isAdminView(); }
+
+  clearObstacles() {
+    if (this.obsCollider) { this.obsCollider.destroy(); this.obsCollider = null; }
+    if (this.obsGroup) { this.obsGroup.clear(true, true); this.obsGroup.destroy(); this.obsGroup = null; }
+    if (this.obsGfx) { this.obsGfx.destroy(); this.obsGfx = null; }
+  }
+  ensureObstacles() {
+    if (this.obsGroup) return;
+    this.obsGroup = this.physics.add.staticGroup();
+    this.obsGfx = this.add.graphics().setDepth(3);
+    this.obsCollider = this.physics.add.collider(this.guy, this.obsGroup, (guy, rect) => this.onObstacleTouch(rect));
+  }
+
+  // Helpers (admin tool, plus the board-2 red helper). Created on demand, destroyed on player board 1.
+  syncHelpers() {
+    const want = !this.playerBoard1();
+    if (!want) {
+      if (this.helpers && this.helpers.length) { for (const h of this.helpers) h.obj.destroy(); this.helpers = []; }
+      return;
+    }
+    if (this.helpers && this.helpers.length) return;
+    this.helpers = BALLOON_KINDS.map((kind, i) => {
+      const obj = this.add.rectangle(BALLOON_START.x + HELPER_START[i % HELPER_START.length], FLOOR_Y - HELPER.height / 2, HELPER.width, HELPER.height, 0x000000, 0);
+      this.physics.add.existing(obj);
+      obj.body.setCollideWorldBounds(true).setBounce(0, 0).setGravityY(GUY.gravity);
+      return { kind, index: i, obj, body: obj.body, phase: 0, swingAt: -1e9, target: null, active: false, drawX: obj.body.center.x, last: '' };
+    });
+  }
+
   layoutObstacles(avoidX = BALLOON_START.x) {
     const s = getSettings();
-    this.obsGroup.clear(true, true);
+    this.clearObstacles();
     this.obsList = [];
     this.inPuddle = null;
     const kinds = ['crate', 'wall', 'puddle'];
-    const n = this.lv().obstacles ? clamp(Math.round(s.obstacleCount), 0, 10) : 0; // level toggle: obstacles off = none (hop still works)
+    const n = (this.lv().obstacles && !this.playerBoard1()) ? clamp(Math.round(s.obstacleCount), 0, 10) : 0; // level toggle: obstacles off = none (hop still works)
+    if (n > 0) this.ensureObstacles();
     const gap = clamp((WORLD_W - 2 * WALL - 180 - 260) / Math.max(1, n) - 75, 30, 150); // tighter when there are many
     for (let i = 0; i < n; i += 1) {
       const kind = kinds[i % kinds.length];
@@ -1187,7 +1217,7 @@ class GameScene extends Phaser.Scene {
       }
       this.obsList.push(o);
     }
-    this.obsGroup.refresh();
+    if (this.obsGroup) this.obsGroup.refresh();
     this.drawObstacles();
     // Gems that now sit on an obstacle move elsewhere.
     for (const g of this.gems) if (this.blockedSpot(g.x)) g.x = this.pickGemX(s);
@@ -1199,6 +1229,7 @@ class GameScene extends Phaser.Scene {
 
   drawObstacles() {
     const g = this.obsGfx;
+    if (!g) return;
     g.clear();
     for (const o of this.obsList) {
       const k = OBSTACLE_KINDS[o.kind];
@@ -1371,6 +1402,7 @@ class GameScene extends Phaser.Scene {
   // the rise of its touch (mul x the normal rise). No target: idles near the guy
   // at a per-color offset.
   stepHelper(time, s) {
+    this.syncHelpers();
     const gx = this.guy.body.center.x;
     for (const h of this.helpers) {
       const hb = h.body;
@@ -1897,6 +1929,7 @@ class GameScene extends Phaser.Scene {
   }
 
   addGem(time, s, range, bonus = false) {
+    if (this.playerBoard1()) return; // 5.4: no gems at all on player board 1
     const x = this.pickGemX(s, range);
     this.gemSeq += 1;
     this.gems.push({ id: this.gemSeq, x, y: FLOOR_Y - GEM.lift, color: GEM_COLORS[this.gemSeq % GEM_COLORS.length], bornAt: time, bonus });
@@ -2081,6 +2114,7 @@ class GameScene extends Phaser.Scene {
     this.breakHitColor = false;
     this.breakHitDoor = false;
     this.guy.body.reset(BALLOON_START.x, FLOOR_Y - GUY.height / 2);
+    this.syncHelpers();
     this.helpers.forEach((h, i) => { h.body.reset(BALLOON_START.x + HELPER_START[i % HELPER_START.length], FLOOR_Y - HELPER.height / 2); h.target = null; h.swingAt = -1e9; h.last = ''; });
     this.makeBalloons();
     this.cameras.main.centerOn(BALLOON_START.x, HEIGHT / 2);
