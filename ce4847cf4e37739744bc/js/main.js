@@ -24,7 +24,7 @@ import { installChapter1 } from './chapter1.js?v=20261201v5chi'; // 5.8+: player
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
-const SWING_MS = 260;      // cosmetic arm swing after a touch
+const SWING_MS = 400;      // cosmetic arm swing after a touch (5.7.5: was 260, softer)
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
 const NO_DOOR_BOARDS = [1, 3, 4, 5, 6, 7, 8, 9, 11]; // 5.7.4: player boards that finish on the win card with no exit door (see noDoor())
 // Mid-air hop steering (Dec 1 10:27 AM ET). Scaled by the 'Air steering' slider

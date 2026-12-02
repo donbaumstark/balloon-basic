@@ -394,9 +394,9 @@ export const ch1Methods = {
     }
     const fx = this.ch1 && this.ch1.popFx;
     if (fx) {
-      const k = (this.time.now - fx.at) / 400;
+      const k = (this.time.now - fx.at) / 750; // 5.7.5: the pop ring fades over 750 ms (was 400)
       if (k >= 1) this.ch1.popFx = null;
-      else { g.lineStyle(3, 0xffffff, 1 - k); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.lineBetween(fx.x + Math.cos(a) * 10 * (1 + k * 2), fx.y + Math.sin(a) * 10 * (1 + k * 2), fx.x + Math.cos(a) * 18 * (1 + k * 2), fx.y + Math.sin(a) * 18 * (1 + k * 2)); } }
+      else { g.lineStyle(3, 0xffffff, 0.85 * (1 - k)); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.lineBetween(fx.x + Math.cos(a) * 10 * (1 + k * 2), fx.y + Math.sin(a) * 10 * (1 + k * 2), fx.x + Math.cos(a) * 18 * (1 + k * 2), fx.y + Math.sin(a) * 18 * (1 + k * 2)); } }
     }
     for (const o of this.ch1Solids || []) {
       g.fillStyle(o.kind === 'ledge' ? 0x6b5640 : 0x3b4450, 1).fillRect(o.x1, o.top, o.x2 - o.x1, o.bottom - o.top);

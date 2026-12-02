@@ -41,13 +41,13 @@ export function playPop() {
   const t = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(620, t);
-  osc.frequency.exponentialRampToValueAtTime(240, t + 0.09);
+  osc.type = 'sine'; // 5.7.5: softer and longer (was 620 -> 240 Hz over 0.09 s, peak 0.18, gone in 0.12 s)
+  osc.frequency.setValueAtTime(500, t);
+  osc.frequency.exponentialRampToValueAtTime(260, t + 0.16);
   gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(0.18, t + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  gain.gain.exponentialRampToValueAtTime(0.10, t + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
   osc.connect(gain).connect(ctx.destination);
   osc.start(t);
-  osc.stop(t + 0.14);
+  osc.stop(t + 0.26);
 }
