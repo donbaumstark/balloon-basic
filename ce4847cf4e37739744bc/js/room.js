@@ -5,7 +5,7 @@
 // Each section keeps its hard gate: the green's hits settle it before the section's blue unlocks, and the blue's 3 hits
 // open the next section (the hard stop on the right moves out). The board number (level 1-4) still picks each board's
 // rules (walk only, Jump on board 2's green, Run on board 3's green, board 4's higher blue).
-import { GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chk';
+import { CEILING_VISIBLE, GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chk';
 import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5chk';
 import { playPop, playClink } from './sound.js?v=20261201v5chk';
 import * as Rec from './recorder.js?v=20261201v5chk';
@@ -167,8 +167,8 @@ const roomMethods = {
   // 5.7.6 B4: the bump is a soft bounce: a quiet clink and a short wobble, never a pop.
   roomBump(b, time, o = null, vin = 0) {
     b.bumpAt = time; this.roomBumps = (this.roomBumps || 0) + 1;
-    if (o && o.swing) this.roomLampKick(o, b, vin);
-    if (getSettings().sound) playClink();
+    if (CEILING_VISIBLE && o && o.swing) this.roomLampKick(o, b, vin); // 5.7.7: no sway while invisible
+    if (CEILING_VISIBLE && getSettings().sound) playClink(); // 5.7.7: no clink while the objects are invisible
     Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), on: o ? o.id : 'ceiling' });
   },
   // 5.7.6 B5: the lamp on a chain sways a little when a balloon bumps it (a hint for later: it looks loose). Cosmetic only:
@@ -192,14 +192,14 @@ const roomMethods = {
   },
   // Draw-only wobble after a bump: a squash that rings out over ROOM.wobbleMs.
   roomWobble(b, now = this.time.now) {
-    if (!b.bumpAt) return 0;
+    if (!CEILING_VISIBLE || !b.bumpAt) return 0; // 5.7.7: no wobble while invisible
     const t = (now - b.bumpAt) / ROOM.wobbleMs;
     if (t < 0 || t >= 1) return 0;
     return ROOM.wobble * (1 - t) * Math.sin(t * Math.PI * 5);
   },
 
   roomDraw() {
-    if (!this.roomOn()) { if (this.roomGfx) this.roomGfx.clear(); return; }
+    if (!this.roomOn() || !CEILING_VISIBLE) { if (this.roomGfx) this.roomGfx.clear(); return; } // 5.7.7: invisible for now
     this.roomLampStep(this.time.now);
     if (!this.roomGfx) this.roomGfx = this.add.graphics().setDepth(2.4);
     const g = this.roomGfx; g.clear();
@@ -246,7 +246,7 @@ const roomMethods = {
     if (!this.roomOn()) return { on: false };
     const gl = this.roomGuyLimits(), wb = this.roomBounds();
     return {
-      on: true, section: this.roomSection(), left: ROOM.left, wallFace: ROOM.left + WALL, stop: gl.hi, guyLimits: gl, bounds: wb,
+      on: true, visible: CEILING_VISIBLE, section: this.roomSection(), left: ROOM.left, wallFace: ROOM.left + WALL, stop: gl.hi, guyLimits: gl, bounds: wb,
       misses: this.roomMisses || 0, bumps: this.roomBumps || 0, lamp: this.roomLamp ? { ang: +this.roomLamp.ang.toFixed(4), vel: +this.roomLamp.vel.toFixed(4), kicks: this.roomLamp.kicks, maxAng: +this.roomLamp.maxAng.toFixed(4) } : { ang: 0, vel: 0, kicks: 0, maxAng: 0 },
       objects: ROOM_OBJECTS.map((o) => ({ id: o.id, kind: o.kind, x1: o.x1, x2: o.x2, bottom: o.bottom })), ceilY: ROOM.ceilY,
       covered: this.balloons.every((b) => { const o = this.roomObjectOver(b, b.body.center.x, b.body.y); return !!o && o.bottom === BALLOON_STOP_Y[b.kind.id]; }),
