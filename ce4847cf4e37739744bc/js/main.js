@@ -2048,6 +2048,7 @@ class GameScene extends Phaser.Scene {
     let rise = b.phys.H;
     const board1 = this.board1Flight(b);
     if (board1) rise = Math.min(rise, Math.max(1, Math.min(s.board1LaunchH ?? 90, BALLOON_FEEL.launchCap)));
+    if (board1 && this.roomOn()) rise = this.roomRise(b, by); // 5.7.6: in the room a hit balloon floats up until something stops it
     if (who === 'guy') rise = this.ch1HitRise(b, by, rise, time); // 5.8: hovering blues on boards 5-8
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.

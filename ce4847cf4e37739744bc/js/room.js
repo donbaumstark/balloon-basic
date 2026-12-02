@@ -17,6 +17,12 @@ export const ROOM = {
   green: { x: BALLOON_START.x + BOARD1_SPAWN_DX, y: BOARD1_SPAWN_Y },
   blueX: { 1: 1080, 2: 1330, 3: 1700, 4: 1980 }, // each section's blue, left to right (its height is the board's own)
   stop: { 1: 1240, 2: 1500, 3: 1840, 4: 2120 },  // hard stop for Max's center per section (right side)
+  // Float (5.7.6 B1): a hit balloon floats up until something stops it. Nothing hangs in the room yet, so it rises to
+  // the ceiling line and rests against it softly, then drifts back down at the 5.7.5 fall speed.
+  ceilY: 300,        // room ceiling line (balloon top stops here when nothing lower is above it)
+  overshoot: 10,     // a hit aims this far past the stop, so the balloon arrives with a little speed left
+  minRise: 24,       // a touch right under the stop still lifts it this much (and so bumps it)
+  bounceVy: 18,      // px/s down after it meets the stop: a soft stop, never a pop
   greenRestY: 575,  // a settled green waits no higher than this (balloon center y; standing hands reach 540)
   settleMs: 600,
 };
@@ -108,11 +114,28 @@ const roomMethods = {
   // Every frame: a settled balloon holds its exact spot (the early size ease must not creep it).
   roomStep(time, s) {
     if (!this.roomOn()) return;
+    this.roomCeiling(time, s);
     for (const b of this.balloons) {
       if (!b.parked || b.settling || b.parkX == null) continue;
       if (Math.abs(b.body.center.x - b.parkX) > 0.01 || Math.abs(b.body.center.y - b.parkY) > 0.01) b.body.reset(b.parkX, b.parkY);
     }
   },
+
+  // The line a room balloon's top can not pass (5.7.6: the ceiling).
+  roomStopTop(b) { return ROOM.ceilY; },
+  roomRise(b, by) { return Math.max(ROOM.minRise, (by - b.r) - this.roomStopTop(b) + ROOM.overshoot); },
+  // Hard limit: a rising balloon meets its stop, rests against it for an instant and drifts back down.
+  roomCeiling(time, s) {
+    for (const b of this.balloons) {
+      if (!b.body || b.pinned || b.parked) continue;
+      const top = this.roomStopTop(b);
+      if (b.body.y < top) {
+        b.body.y = top;
+        if (b.body.velocity.y < 0) { b.body.setVelocityY(ROOM.bounceVy); b.peakY = null; this.roomBump(b, time); }
+      }
+    }
+  },
+  roomBump(b, time) { b.bumpAt = time; Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x) }); },
 
   roomState() {
     if (!this.roomOn()) return { on: false };
