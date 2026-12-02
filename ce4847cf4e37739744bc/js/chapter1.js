@@ -27,16 +27,16 @@ export const BOARDS = {
     block: { x: 548, w: 56, h: 44, track: [520, 1000] },
     blue: { x: 980, pinned: true },
   },
-  // 5.9 board 6: one fixed spike strip in the middle of the floor (pops balloons only, never hurts him).
-  // The block carries in; its track ends partway over the strip, so it can cover only the strip's left part.
-  // 5.7.3: nothing pulls the balloons. The blue waits locked over the strip until Max touches it; a straight hit lands it
-  // back on the strip (a pop), so only Steer (an aimed hit) walks it off the strip. Door hits count off the strip only.
+  // 5.9 board 6: Steer. 5.7.5: the floor spike strip is gone; a chandelier hangs from the ceiling over the blue's spot instead
+  // (it belongs to the room, and it pops a balloon that touches it). The blue waits locked just left of the chandelier (the green, at 910, stays clear of it) and Max
+  // walks up to it from the right. A straight hit, or a hit from its left side, sends it up into the chandelier (a pop, and the only
+  // balloon: game over); only Steer (an aimed hit from its right, which pushes it left as it rises) carries it out from under. Every blue hit counts toward the three.
   6: {
     word: 'STEER!', sub: 'HIT THE SIDE TO AIM',
     zone: [540, 1040],
     block: { x: 640, w: 56, h: 44, track: [610, 788] },
-    spikes: { x: 820 },
-    blue: { x: 860, y: 560, pinned: true, safeOnly: true },
+    chandelier: { x1: 760, x2: 870, top: 416, bottom: 468 },
+    blue: { x: 730, y: 560, pinned: true },
   },
   // 5.10 board 7: the ball. A low gap (a slab hanging to 46 px above the floor) closes a pocket on the right;
   // only the rolled-up ball (34 px tall) fits under it. The blue waits in the pocket. (5.7.5: no floor spikes; the floor pops.)
@@ -64,13 +64,14 @@ export const BOARDS = {
     greenMaxX: 960, blueMinX: 1150,
     blue: { x: 1200, y: 496, pinned: true },
   },
-  // 5.7.3 board 9 (no helper): Steer review over a wide spike strip. The blue waits locked at hop height over the middle of a
-  // 200 px strip (twice board 6's), a hop from the floor reaches it, and a straight hit lands it back on the strip. Only an
-  // aimed hit (Steer) walks it off, and door hits count off the strip only. No new ability, no word: the plain HOORAY!.
+  // 5.7.3 board 9 (no helper): Steer review. 5.7.5: no floor spikes; a wide chandelier (110 px) hangs on the left of the room
+  // and the blue waits locked just right of it, at hop height. A hit sends it up into the chandelier (a pop, the only balloon: game
+  // over) unless it is aimed: Steer (a hit from the chandelier's side) carries it out to the right as it rises (he walks under the blue to get to its left). Every blue hit
+  // counts toward the three (before 5.7.5 a hit over the strip did not count, so only the last three of many hits did).
   9: {
     zone: [540, 1100],
-    spikes: { x: 820, w: 200 },
-    blue: { x: 830, y: 500, pinned: true, safeOnly: true },
+    chandelier: { x1: 680, x2: 790, top: 396, bottom: 448 },
+    blue: { x: 820, y: 540, pinned: true },
   },
   // 5.13 board 10: the chapter 1 door. No new ability: board 8's chain mirrored to the left (push the block left
   // flush to the ledge, hop up, one roll under the gap). 3 hits on the blue in the pocket open the chapter 1 door. (5.7.5: no floor spikes.)
@@ -306,6 +307,17 @@ export const ch1Methods = {
     }
     this.syncAlias(); this.applyUi();
   },
+  // 5.7.5: a balloon that touches the chandelier is gone. With no balloon left it is a game over (floor-pop rule).
+  ch1HazardPop(b, time) {
+    Rec.event(time, 'hazardPop', { color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y) });
+    if (getSettings().sound) playPop();
+    this.ch1.popFx = { x: b.body.center.x, y: b.body.center.y, at: time, color: b.kind.color };
+    const staying = this.balloons.filter((x) => x !== b);
+    if (!staying.length) this.gameOver(b);
+    this.removeBalloonSprite(b);
+    this.balloons = staying;
+    this.syncAlias(); this.applyUi();
+  },
   ch1DriftSpeed(b, v) { return v; }, // 5.7.3: no hover (kept for main.js)
   // Landing surface under a balloon (floor or a solid top).
   ch1SurfaceY(b) { const L = this.ch1LedgeUnder(b); return L ? L.top : FLOOR_Y; },
@@ -365,6 +377,15 @@ export const ch1Methods = {
       const x = bl.obj.x;
       if (x < bl.track[0] || x > bl.track[1]) { bl.obj.x = clamp(x, bl.track[0], bl.track[1]); bb.setVelocity(0, 0); bb.updateFromGameObject(); }
     }
+    // 5.7.5 chandelier: a balloon that touches it pops (a ceiling hazard that belongs to the room)
+    if (c.chandelier) {
+      const h = c.chandelier;
+      for (const b of [...this.balloons]) {
+        const bb = b.body; if (!bb) continue;
+        const nx = clamp(bb.center.x, h.x1, h.x2), ny = clamp(bb.center.y, h.top, h.bottom);
+        if (Math.hypot(bb.center.x - nx, bb.center.y - ny) < b.r) { this.ch1HazardPop(b, time); if (this.over) return 0; }
+      }
+    }
     // 5.9 spikes: pull toward the strip, pops on landing, respawns
     const sr = this.ch1SpikeRange(s);
     if (sr) {
@@ -415,6 +436,15 @@ export const ch1Methods = {
       for (let x = sr[0]; x < sr[1] - 1; x += 12) g.fillTriangle(x, FLOOR_Y, x + 6, FLOOR_Y - 12, Math.min(sr[1], x + 12), FLOOR_Y);
       g.lineStyle(2, 0x5c6468, 1).lineBetween(sr[0], FLOOR_Y - 1, sr[1], FLOOR_Y - 1);
     }
+    const ch = (this.ch1Cfg() || {}).chandelier;
+    if (ch) { // 5.7.5: hangs from the ceiling on a chain; three little flames
+      const cx = (ch.x1 + ch.x2) / 2;
+      g.lineStyle(3, 0x4e3c2a, 1).lineBetween(cx, 300, cx, ch.top);
+      g.fillStyle(0x3b3226, 1).fillRect(ch.x1, ch.top + 14, ch.x2 - ch.x1, ch.bottom - ch.top - 14);
+      g.fillStyle(0xc9a227, 1).fillRect(ch.x1, ch.bottom - 8, ch.x2 - ch.x1, 8);
+      g.lineStyle(2, 0x252b33, 1).strokeRect(ch.x1 + 1, ch.top + 15, ch.x2 - ch.x1 - 2, ch.bottom - ch.top - 15);
+      for (let i = 0; i < 3; i++) { const fx0 = ch.x1 + (ch.x2 - ch.x1) * (i + 0.5) / 3; g.fillStyle(0xf2c94c, 1).fillTriangle(fx0 - 5, ch.top + 14, fx0 + 5, ch.top + 14, fx0, ch.top); }
+    }
     const fx = this.ch1 && this.ch1.popFx;
     if (fx) {
       const k = (this.time.now - fx.at) / 400;
@@ -455,6 +485,7 @@ export const ch1Methods = {
     if (this.ch1Block) out.push({ kind: 'block', top: this.ch1Block.body.top, bottom: this.ch1Block.body.bottom });
     if (c.room) out.push({ kind: 'room', top: FLOOR_Y - 108, bottom: FLOOR_Y });
     const sr = this.ch1SpikeRange(); if (sr) out.push({ kind: 'spikes', top: FLOOR_Y - 12, bottom: FLOOR_Y });
+    if (c.chandelier) out.push({ kind: 'chandelier', top: 300, bottom: c.chandelier.bottom });
     for (const o of this.ch1Solids || []) out.push({ kind: { ceil: 'low gap', wall: 'pocket wall', ledge: 'ledge' }[o.kind], top: o.top, bottom: o.bottom });
     if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
     return out;
@@ -466,7 +497,7 @@ export const ch1Methods = {
     return {
       on: true, board: this.levelNum(), zone: c.zone, stops: this.ch1Stops(c),
       camera: { lo: this.cameras.main._bounds ? this.cameras.main._bounds.x : null, w: this.cameras.main._bounds ? this.cameras.main._bounds.width : null, scrollX: this.cameras.main.scrollX },
-      steer: hasSteer(), spikes: this.ch1SpikeRange(), popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
+      steer: hasSteer(), spikes: this.ch1SpikeRange(), chandelier: c.chandelier || null, popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
       room: this.ch1 && this.ch1.room ? { open: this.ch1.room.open, door: this.ch1Door ? { x1: this.ch1Door.x1, x2: this.ch1Door.x2 } : null, x1: ((this.ch1Cfg() || {}).room || {}).x1, x2: ((this.ch1Cfg() || {}).room || {}).x2, pushMs: Math.round(this.ch1.room.pushMs) } : null,
       block: bl ? { x: bl.body.center.x, top: bl.body.top, left: bl.body.left, right: bl.body.right, track: bl.track } : null,
       helper: null, // 5.7.3: no red helper on boards 1-10
