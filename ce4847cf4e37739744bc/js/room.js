@@ -7,7 +7,7 @@
 // rules (walk only, Jump on board 2's green, Run on board 3's green, board 4's higher blue).
 import { GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chj';
 import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5chj';
-import { playPop } from './sound.js?v=20261201v5chj';
+import { playPop, playClink } from './sound.js?v=20261201v5chj';
 import * as Rec from './recorder.js?v=20261201v5chj';
 import { loadProgress, saveProgress, markCleared } from './progress.js?v=20261201v5chj';
 
@@ -21,7 +21,10 @@ export const ROOM = {
   ceilY: 300,        // room ceiling line, drawn (balloon top stops here when nothing lower is above it)
   overshoot: 10,     // a hit aims this far past the stop, so the balloon arrives with a little speed left
   minRise: 24,       // a touch right under the stop still lifts it this much (and so bumps it)
-  bounceVy: 18,      // px/s down after it meets the stop: a soft stop, never a pop
+  bounceVy: 18,      // px/s down after it meets the stop: a soft bounce, never a pop
+  bounceKeep: 0.35,  // ...or this share of its arrival speed, whichever is more
+  wobble: 0.08,      // bump wobble: squash share (draw only)
+  wobbleMs: 450,
   greenRestY: 575,  // a settled green waits no higher than this (balloon center y; standing hands reach 540)
   settleMs: 600,
 };
@@ -155,11 +158,23 @@ const roomMethods = {
       const top = this.roomStopTop(b);
       if (b.body.y < top) {
         b.body.y = top;
-        if (b.body.velocity.y < 0) { b.body.setVelocityY(ROOM.bounceVy); b.peakY = null; this.roomBump(b, time); }
+        if (b.body.velocity.y < 0) { const vin = -b.body.velocity.y; b.body.setVelocityY(Math.max(ROOM.bounceVy, vin * ROOM.bounceKeep)); b.peakY = null; this.roomBump(b, time); }
       }
     }
   },
-  roomBump(b, time) { b.bumpAt = time; Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x) }); },
+  // 5.7.6 B4: the bump is a soft bounce: a quiet clink and a short wobble, never a pop.
+  roomBump(b, time) {
+    b.bumpAt = time; this.roomBumps = (this.roomBumps || 0) + 1;
+    if (getSettings().sound) playClink();
+    Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), on: (this.roomObjectOver(b, b.body.center.x, b.body.y + 1) || {}).id || 'ceiling' });
+  },
+  // Draw-only wobble after a bump: a squash that rings out over ROOM.wobbleMs.
+  roomWobble(b, now = this.time.now) {
+    if (!b.bumpAt) return 0;
+    const t = (now - b.bumpAt) / ROOM.wobbleMs;
+    if (t < 0 || t >= 1) return 0;
+    return ROOM.wobble * (1 - t) * Math.sin(t * Math.PI * 5);
+  },
 
   roomDraw() {
     if (!this.roomOn()) { if (this.roomGfx) this.roomGfx.clear(); return; }
@@ -209,7 +224,7 @@ const roomMethods = {
     const gl = this.roomGuyLimits(), wb = this.roomBounds();
     return {
       on: true, section: this.roomSection(), left: ROOM.left, wallFace: ROOM.left + WALL, stop: gl.hi, guyLimits: gl, bounds: wb,
-      misses: this.roomMisses || 0,
+      misses: this.roomMisses || 0, bumps: this.roomBumps || 0,
       objects: ROOM_OBJECTS.map((o) => ({ id: o.id, kind: o.kind, x1: o.x1, x2: o.x2, bottom: o.bottom })), ceilY: ROOM.ceilY,
       covered: this.balloons.every((b) => { const o = this.roomObjectOver(b, b.body.center.x, b.body.y); return !!o && o.bottom === BALLOON_STOP_Y[b.kind.id]; }),
       balloons: this.balloons.map((b) => ({ id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), parked: !!b.parked, locked: !!b.locked, green: !!b.roomGreen, sec: b.roomSec ?? null, active: !!b.jumpBalloon, over: (this.roomObjectOver(b) || {}).id || null })),

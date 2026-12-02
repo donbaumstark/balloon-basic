@@ -51,3 +51,24 @@ export function playPop() {
   osc.start(t);
   osc.stop(t + 0.26);
 }
+
+// 5.7.6: a quiet clink when a balloon bumps something hanging in the boards 1-4 room (never a pop).
+export let clinkCount = 0;
+export function playClink() {
+  clinkCount += 1;
+  if (!ctx) unlockAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  [[1760, 0.035], [2640, 0.018]].forEach(([f, peak]) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.16);
+  });
+}

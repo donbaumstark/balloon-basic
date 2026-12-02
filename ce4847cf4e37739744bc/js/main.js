@@ -2616,7 +2616,8 @@ class GameScene extends Phaser.Scene {
     g.beginPath(); g.moveTo(x, y + r + 7);
     g.lineTo(x - 3, y + r + 18); g.lineTo(x + 2, y + r + 30); g.strokePath();
     g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);
-    g.fillCircle(x, y, r);
+    const wob = this.roomWobble ? this.roomWobble(b) : 0; // 5.7.6: a short squash after a bump in the room (draw only)
+    if (wob) g.fillEllipse(x, y, 2 * r * (1 + wob), 2 * r * (1 - wob)); else g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
     // 5.7.5: the three hit-counter dots above the blue are gone (the pop feedback is enough; the 3-hit rule stays).
     // 5.4: time-limit ring. A full ring that shrinks clockwise-to-nothing as the limit runs out;
