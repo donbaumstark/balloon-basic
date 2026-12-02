@@ -26,7 +26,7 @@ const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
 const SWING_MS = 260;      // cosmetic arm swing after a touch
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
-const NO_DOOR_BOARDS = [1, 3, 4, 5, 6, 7]; // 5.7.4: player boards that finish on the win card with no exit door (see noDoor())
+const NO_DOOR_BOARDS = [1, 3, 4, 5, 6, 7, 8]; // 5.7.4: player boards that finish on the win card with no exit door (see noDoor())
 // Mid-air hop steering (Dec 1 10:27 AM ET). Scaled by the 'Air steering' slider
 // (k = airSteer / 50, so 50 = these values; soft default 20 does not reverse a hop; 0 = off):
 // holding a finger / key eases air vx toward dir * runSpeed * max * k at accel * k px/s^2;
