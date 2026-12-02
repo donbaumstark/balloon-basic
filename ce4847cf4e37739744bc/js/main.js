@@ -667,7 +667,7 @@ class GameScene extends Phaser.Scene {
   startBoardStep2() {
     if (this.roomOn()) { // 5.7.6: the green stays where it was left (settled); nothing is removed
       const g = this.balloons.find((x) => x.roomGreen);
-      if (g && !g.parked && g.restY == null) this.roomPark(g, true);
+      if (g && !g.parked && g.restY == null) this.roomPark(g); // park in place; settle only after HOORAY (a real hit), never on an untouched green
     } else if (this.playerBoard4()) { // 5.7: the green is gone, the moving blue is released at its spawn
       for (const g of this.balloons.filter((x) => x.board4 === 'green')) this.removeBalloonSprite(g);
       this.balloons = this.balloons.filter((x) => x.board4 !== 'green');
