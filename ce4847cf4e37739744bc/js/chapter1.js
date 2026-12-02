@@ -116,7 +116,7 @@ export const ch1Methods = {
   ch1Build() {
     this.ch1Teardown();
     const c = this.ch1Cfg();
-    this.ch1 = { pops: 0, respawnGreenAt: 0, pushing: false, maxGuyX: -1e9, minGuyX: 1e9 };
+    this.ch1 = { pushing: false, maxGuyX: -1e9, minGuyX: 1e9 };
     if (!c) { const L = this.playLeft ?? 0, R = this.playRight ?? (BALLOON_START.x * 2); this.cameras.main.setBounds(L, 0, R - L, HEIGHT); return; }
     if (c.block) {
       const b = c.block;
@@ -273,40 +273,6 @@ export const ch1Methods = {
     const off = clamp((b.body.center.x - zone.x) / (b.r + zone.r), -1, 1);
     return off * sv;
   },
-  ch1SpikeRange(s = getSettings()) {
-    const c = this.ch1Cfg(); if (!c || !c.spikes) return null;
-    const w = c.spikes.w || clamp(Number(s.board6SpikeW) || 120, 40, 240);
-    return [c.spikes.x - w / 2, c.spikes.x + w / 2];
-  },
-  // Board 6: a blue hit counts toward the door only when the blue is off the spike strip.
-  ch1DoorHitCounts(b) {
-    const c = this.ch1Cfg(); if (!c || !c.blue || !c.blue.safeOnly) return true;
-    const sr = this.ch1SpikeRange(); const x = b.body.center.x;
-    const counts = !(sr && x > sr[0] && x < sr[1]);
-    if (!counts) Rec.event(this.time.now, 'doorHitOverSpikes', { x: Math.round(x) });
-    return counts;
-  },
-  ch1PopLimit(s = getSettings()) { return clamp(Math.round(Number(s[`board${this.levelNum()}PopLimit`] ?? s.board6PopLimit)) || 3, 1, 9); },
-  // A spike pop: the balloon is gone. Green: the count resets and it comes back in 1 s. Blue: back in 1 s.
-  // The pop limit fails the board (same Game Over card as the timer).
-  ch1Pop(b, time) {
-    const counts = b.jumpBalloon ? this.boardStep === 2 : this.boardStep === 1; // a leftover green after the gate just goes
-    if (counts) this.ch1.pops += 1;
-    const s = getSettings();
-    Rec.event(time, 'spikePop', { color: b.kind.id, x: Math.round(b.body.center.x), pops: this.ch1.pops, of: this.ch1PopLimit(s) });
-    if (s.sound) playPop();
-    this.ch1.popFx = { x: b.body.center.x, y: FLOOR_Y - 20, at: time, color: b.kind.color };
-    if (counts && this.ch1.pops >= this.ch1PopLimit(s)) { this.gameOver(b); }
-    this.removeBalloonSprite(b);
-    this.balloons = this.balloons.filter((x) => x !== b);
-    if (this.over) { this.syncAlias(); this.applyUi(); return; }
-    if (!b.jumpBalloon) {
-      if (this.boardStep === 1) { this.stepHits = 0; this.ch1.respawnGreenAt = time + 1000; } // the green comes back locked at its spawn
-    } else if (!this.balloons.length) { // zero balloons is a game over (Don 4:34 PM)
-      this.gameOver(b); this.syncAlias(); this.applyUi(); return;
-    }
-    this.syncAlias(); this.applyUi();
-  },
   // 5.7.5: a balloon that touches the chandelier is gone. With no balloon left it is a game over (floor-pop rule).
   ch1HazardPop(b, time) {
     Rec.event(time, 'hazardPop', { color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y) });
@@ -386,19 +352,6 @@ export const ch1Methods = {
         if (Math.hypot(bb.center.x - nx, bb.center.y - ny) < b.r) { this.ch1HazardPop(b, time); if (this.over) return 0; }
       }
     }
-    // 5.9 spikes: pull toward the strip, pops on landing, respawns
-    const sr = this.ch1SpikeRange(s);
-    if (sr) {
-      for (const b of [...this.balloons]) {
-        const bb = b.body; if (!bb || b.pinned) continue;
-        const covered = this.ch1Block && Math.abs(bb.center.x - this.ch1Block.body.center.x) < this.ch1Block.w / 2;
-        if (bb.bottom >= FLOOR_Y - 2 && bb.velocity.y >= 0 && bb.center.x > sr[0] && bb.center.x < sr[1] && !covered) this.ch1Pop(b, time);
-        if (this.over) return 0;
-      }
-      if (this.ch1.respawnGreenAt && time >= this.ch1.respawnGreenAt && this.boardStep === 1) {
-        this.ch1.respawnGreenAt = 0; this.balloons.push(this.spawnBoard1Green()); this.syncAlias(); this.applyUi(); Rec.event(time, 'greenRespawn', {});
-      }
-    }
     // 5.10 ball: ends at the cap (default 5 s) or at 10% energy, whichever is first; drains energy while rolling
     const ball = this.ch1.ball;
     if (ball) {
@@ -430,12 +383,6 @@ export const ch1Methods = {
     const g = this.ch1Gfx;
     if (!g) return;
     g.clear();
-    const sr = this.ch1SpikeRange();
-    if (sr) {
-      g.fillStyle(0x9aa3a8, 1);
-      for (let x = sr[0]; x < sr[1] - 1; x += 12) g.fillTriangle(x, FLOOR_Y, x + 6, FLOOR_Y - 12, Math.min(sr[1], x + 12), FLOOR_Y);
-      g.lineStyle(2, 0x5c6468, 1).lineBetween(sr[0], FLOOR_Y - 1, sr[1], FLOOR_Y - 1);
-    }
     const ch = (this.ch1Cfg() || {}).chandelier;
     if (ch) { // 5.7.5: hangs from the ceiling on a chain; three little flames
       const cx = (ch.x1 + ch.x2) / 2;
@@ -484,7 +431,6 @@ export const ch1Methods = {
     const out = [];
     if (this.ch1Block) out.push({ kind: 'block', top: this.ch1Block.body.top, bottom: this.ch1Block.body.bottom });
     if (c.room) out.push({ kind: 'room', top: FLOOR_Y - 108, bottom: FLOOR_Y });
-    const sr = this.ch1SpikeRange(); if (sr) out.push({ kind: 'spikes', top: FLOOR_Y - 12, bottom: FLOOR_Y });
     if (c.chandelier) out.push({ kind: 'chandelier', top: 300, bottom: c.chandelier.bottom });
     for (const o of this.ch1Solids || []) out.push({ kind: { ceil: 'low gap', wall: 'pocket wall', ledge: 'ledge' }[o.kind], top: o.top, bottom: o.bottom });
     if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
@@ -497,13 +443,13 @@ export const ch1Methods = {
     return {
       on: true, board: this.levelNum(), zone: c.zone, stops: this.ch1Stops(c),
       camera: { lo: this.cameras.main._bounds ? this.cameras.main._bounds.x : null, w: this.cameras.main._bounds ? this.cameras.main._bounds.width : null, scrollX: this.cameras.main.scrollX },
-      steer: hasSteer(), spikes: this.ch1SpikeRange(), chandelier: c.chandelier || null, popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
+      steer: hasSteer(), spikes: null, chandelier: c.chandelier || null, push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
       room: this.ch1 && this.ch1.room ? { open: this.ch1.room.open, door: this.ch1Door ? { x1: this.ch1Door.x1, x2: this.ch1Door.x2 } : null, x1: ((this.ch1Cfg() || {}).room || {}).x1, x2: ((this.ch1Cfg() || {}).room || {}).x2, pushMs: Math.round(this.ch1.room.pushMs) } : null,
       block: bl ? { x: bl.body.center.x, top: bl.body.top, left: bl.body.left, right: bl.body.right, track: bl.track } : null,
       helper: null, // 5.7.3: no red helper on boards 1-10
       ball: this.ch1Ball(), ballUnlocked: hasBall(), ballAllowed: this.ch1BallAllowed(), lastRoll: this.ch1 ? this.ch1.lastRoll || null : null, guyH: this.guy.body.height,
       ballCoolUntil: this.ch1 ? this.ch1.ballCoolUntil || 0 : 0, solids: (this.ch1Solids || []).map((o) => ({ kind: o.kind, x1: o.x1, x2: o.x2, top: o.top, bottom: o.bottom })),
-      pops: this.ch1 ? this.ch1.pops : 0, minGuyX: this.ch1 ? this.ch1.minGuyX : null, maxGuyX: this.ch1 ? this.ch1.maxGuyX : null,
+      minGuyX: this.ch1 ? this.ch1.minGuyX : null, maxGuyX: this.ch1 ? this.ch1.maxGuyX : null,
     };
   },
 };

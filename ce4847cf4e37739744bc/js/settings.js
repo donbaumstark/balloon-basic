@@ -116,22 +116,16 @@ export const DEFAULTS = {
   board5GreenHits: 5,     // green hits on board 5 that unlock Push
   board5BlueY: 438,       // blue hover height (balloon center y): above a floor hop (460), within a hop from the block top (416)
   board5PushSpeed: 90,    // px/s the block slides while pushed (below walk speed 126)
-  // 5.9 board 6 (Spikes + Steer), admin-only.
-  board6GreenHits: 5,     // clean green hits in a row (no pop, no landing) that unlock Steer
-  board6PopLimit: 3,      // spike pops that fail the board
+  // 5.9 board 6 (Steer), admin-only.
+  board6GreenHits: 5,     // clean green hits in a row that unlock Steer
   board6SteerVx: 110,     // sideways speed of a full-edge steered hit (px/s, capped at walk speed 126)
-  board6SpikeW: 120,      // spike strip width (px)
   board7GreenHits: 5,     // clean green hits in a row that unlock the ball
-  board7PopLimit: 3,      // spike pops that fail board 7
   ballMaxSecs: 5.0,       // one roll lasts at most this long, then he pops out (5.0 s x walk 126 px/s = about 630 px)
   ballCooldownSecs: 2.0,  // after any pop-out, no new roll for this long
   ballDrain: 15,          // energy %/s while rolled up; he pops out at 10%
   board8GreenHits: 5,     // clean green hits in a row that bring board 8's blue
-  board8PopLimit: 3,      // spike pops that fail board 8
   board9GreenHits: 5,     // clean green hits in a row that bring the blue (no helper since 5.7.3)
-  board9PopLimit: 3,      // spike pops that fail board 9
   board10GreenHits: 5,    // clean green hits in a row that bring board 10's blue
-  board10PopLimit: 3,     // spike pops that fail board 10
   board11GreenHits: 5,    // clean green hits in a row that bring board 11's blue and save Dive
 };
 
@@ -196,20 +190,14 @@ export const SLIDERS = [
   { key: 'board5BlueY', label: 'Board 5 blue hover height (center y, px)', min: 400, max: 470, step: 2 },
   { key: 'board5PushSpeed', label: 'Board 5 block push speed (px/s)', min: 30, max: 126, step: 2 },
   { key: 'board6GreenHits', label: 'Board 6 clean green hits to unlock Steer', min: 1, max: 10, step: 1 },
-  { key: 'board6PopLimit', label: 'Board 6 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board6SteerVx', label: 'Steer strength (px/s sideways, max walk 126)', min: 20, max: 126, step: 2 },
-  { key: 'board6SpikeW', label: 'Board 6 spike strip width (px)', min: 60, max: 200, step: 10 },
   { key: 'board7GreenHits', label: 'Board 7 clean green hits to unlock the ball', min: 1, max: 10, step: 1 },
-  { key: 'board7PopLimit', label: 'Board 7 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'ballMaxSecs', label: 'Ball: longest roll (s)', min: 1, max: 8, step: 0.5 },
   { key: 'ballCooldownSecs', label: 'Ball: cooldown after a pop-out (s)', min: 0, max: 5, step: 0.5 },
   { key: 'ballDrain', label: 'Ball: energy drain (%/s)', min: 0, max: 40, step: 1 },
   { key: 'board8GreenHits', label: 'Board 8 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
-  { key: 'board8PopLimit', label: 'Board 8 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board9GreenHits', label: 'Board 9 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
-  { key: 'board9PopLimit', label: 'Board 9 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board10GreenHits', label: 'Board 10 clean green hits to bring the blue', min: 1, max: 10, step: 1 },
-  { key: 'board10PopLimit', label: 'Board 10 spike pops that fail the board', min: 1, max: 9, step: 1 },
   { key: 'board11GreenHits', label: 'Board 11 clean green hits to bring the blue (saves Dive)', min: 1, max: 10, step: 1 },
 ];
 
