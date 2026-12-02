@@ -25,6 +25,7 @@ export const ROOM = {
   bounceKeep: 0.35,  // ...or this share of its arrival speed, whichever is more
   wobble: 0.08,      // bump wobble: squash share (draw only)
   wobbleMs: 450,
+  lampKick: 0.2, lampKickMax: 0.35, lampK: 16, lampDamp: 1.1, lampMaxAng: 0.12, // the lamp's sway (rad, rad/s): a few degrees, rings out in ~3 s
   greenRestY: 575,  // a settled green waits no higher than this (balloon center y; standing hands reach 540)
   settleMs: 600,
 };
@@ -39,7 +40,7 @@ const G = BALLOON_STOP_Y.green, B = BALLOON_STOP_Y.blue;
 export const ROOM_OBJECTS = [
   { id: 'shelf1', kind: 'shelf', x1: 734, x2: 812, bottom: G },  // a shelf by the left wall
   { id: 'beam1', kind: 'beam', x1: 850, x2: 975, bottom: G },    // over the green
-  { id: 'lamp1', kind: 'lamp', x1: 1040, x2: 1120, bottom: B },  // over board 1's blue, on a chain
+  { id: 'lamp1', kind: 'lamp', x1: 1040, x2: 1120, bottom: B, swing: true },  // over board 1's blue, on a chain: it sways a little when bumped
   { id: 'pipe1', kind: 'pipe', x1: 1190, x2: 1460, bottom: B },  // a pipe run over board 2's blue
   { id: 'beam2', kind: 'beam', x1: 1500, x2: 1600, bottom: G },
   { id: 'shelf2', kind: 'shelf', x1: 1640, x2: 1760, bottom: B }, // over board 3's blue
@@ -155,18 +156,39 @@ const roomMethods = {
   roomCeiling(time, s) {
     for (const b of this.balloons) {
       if (!b.body || b.pinned || b.parked) continue;
-      const top = this.roomStopTop(b);
+      const o = this.roomObjectOver(b);
+      const top = o ? o.bottom : ROOM.ceilY;
       if (b.body.y < top) {
         b.body.y = top;
-        if (b.body.velocity.y < 0) { const vin = -b.body.velocity.y; b.body.setVelocityY(Math.max(ROOM.bounceVy, vin * ROOM.bounceKeep)); b.peakY = null; this.roomBump(b, time); }
+        if (b.body.velocity.y < 0) { const vin = -b.body.velocity.y; b.body.setVelocityY(Math.max(ROOM.bounceVy, vin * ROOM.bounceKeep)); b.peakY = null; this.roomBump(b, time, o, vin); }
       }
     }
   },
   // 5.7.6 B4: the bump is a soft bounce: a quiet clink and a short wobble, never a pop.
-  roomBump(b, time) {
+  roomBump(b, time, o = null, vin = 0) {
     b.bumpAt = time; this.roomBumps = (this.roomBumps || 0) + 1;
+    if (o && o.swing) this.roomLampKick(o, b, vin);
     if (getSettings().sound) playClink();
-    Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), on: (this.roomObjectOver(b, b.body.center.x, b.body.y + 1) || {}).id || 'ceiling' });
+    Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), on: o ? o.id : 'ceiling' });
+  },
+  // 5.7.6 B5: the lamp on a chain sways a little when a balloon bumps it (a hint for later: it looks loose). Cosmetic only:
+  // its stop never moves, it can't be pushed, and at rest it hangs dead still.
+  roomLampKick(o, b, vin) {
+    const L = this.roomLamp || (this.roomLamp = { ang: 0, vel: 0, kicks: 0, maxAng: 0 });
+    const side = b.body.center.x < (o.x1 + o.x2) / 2 ? 1 : -1; // pushed away from where the balloon hit
+    L.vel += side * Math.min(ROOM.lampKickMax, ROOM.lampKick + vin * 0.004);
+    if (Math.abs(b.body.center.x - (o.x1 + o.x2) / 2) < 4) L.vel += (L.kicks % 2 ? -1 : 1) * ROOM.lampKick * 0.5; // a dead-centre bump still rocks it
+    L.kicks += 1;
+  },
+  roomLampStep(time) {
+    const L = this.roomLamp; const last = this.roomLampAt ?? time; this.roomLampAt = time;
+    if (!L || (L.ang === 0 && L.vel === 0)) return;
+    const dt = Math.min(0.05, Math.max(0, (time - last) / 1000));
+    const acc = -ROOM.lampK * L.ang - ROOM.lampDamp * L.vel;
+    L.vel += acc * dt; L.ang += L.vel * dt;
+    L.ang = Math.max(-ROOM.lampMaxAng, Math.min(ROOM.lampMaxAng, L.ang));
+    L.maxAng = Math.max(L.maxAng, Math.abs(L.ang));
+    if (Math.abs(L.ang) < 0.0005 && Math.abs(L.vel) < 0.002) { L.ang = 0; L.vel = 0; }
   },
   // Draw-only wobble after a bump: a squash that rings out over ROOM.wobbleMs.
   roomWobble(b, now = this.time.now) {
@@ -178,6 +200,7 @@ const roomMethods = {
 
   roomDraw() {
     if (!this.roomOn()) { if (this.roomGfx) this.roomGfx.clear(); return; }
+    this.roomLampStep(this.time.now);
     if (!this.roomGfx) this.roomGfx = this.add.graphics().setDepth(2.4);
     const g = this.roomGfx; g.clear();
     const L = this.playLeft ?? ROOM.left, R = this.playRight ?? (L + 2000), C = ROOM.ceilY;
@@ -205,7 +228,7 @@ const roomMethods = {
       for (let x = o.x1; x <= o.x2 - 8; x += 60) g.fillRect(x, o.bottom - 19, 8, 22);
       g.fillRect(o.x2 - 8, o.bottom - 19, 8, 22);
     } else if (o.kind === 'lamp') {      // a lamp shade on a chain
-      this.roomDrawLamp(g, o, 0);
+      this.roomDrawLamp(g, o, o.swing && this.roomLamp ? this.roomLamp.ang : 0);
     }
   },
   roomDrawLamp(g, o, ang) {
@@ -224,7 +247,7 @@ const roomMethods = {
     const gl = this.roomGuyLimits(), wb = this.roomBounds();
     return {
       on: true, section: this.roomSection(), left: ROOM.left, wallFace: ROOM.left + WALL, stop: gl.hi, guyLimits: gl, bounds: wb,
-      misses: this.roomMisses || 0, bumps: this.roomBumps || 0,
+      misses: this.roomMisses || 0, bumps: this.roomBumps || 0, lamp: this.roomLamp ? { ang: +this.roomLamp.ang.toFixed(4), vel: +this.roomLamp.vel.toFixed(4), kicks: this.roomLamp.kicks, maxAng: +this.roomLamp.maxAng.toFixed(4) } : { ang: 0, vel: 0, kicks: 0, maxAng: 0 },
       objects: ROOM_OBJECTS.map((o) => ({ id: o.id, kind: o.kind, x1: o.x1, x2: o.x2, bottom: o.bottom })), ceilY: ROOM.ceilY,
       covered: this.balloons.every((b) => { const o = this.roomObjectOver(b, b.body.center.x, b.body.y); return !!o && o.bottom === BALLOON_STOP_Y[b.kind.id]; }),
       balloons: this.balloons.map((b) => ({ id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), parked: !!b.parked, locked: !!b.locked, green: !!b.roomGreen, sec: b.roomSec ?? null, active: !!b.jumpBalloon, over: (this.roomObjectOver(b) || {}).id || null })),
