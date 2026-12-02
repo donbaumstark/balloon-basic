@@ -120,6 +120,10 @@ export const BOARD3_FALL_BOOST = 1.1;
 // object can't pin the old values. fall scales gravity and terminal fall speed on every player board (12 x 1.1 x 0.62 = about
 // 8.2, so the terminal fall speed goes from about 203 to 126 px/s); launchCap caps how far a hit sends a balloon up.
 export const BALLOON_FEEL = { fall: 0.62, launchCap: 80 };
+// 5.7.6: each balloon color floats up to its own stop height in the boards 1-4 room (world y of the line its TOP
+// stops at; smaller = higher). Green lowest, then blue, then red. Standing hands reach a balloon centre at y 540,
+// so every stop is out of standing reach and a hit balloon always comes back down to be hit again.
+export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };
 // 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
 // Walk = runSpeed x walkMul = 280 x 0.45 = 126 px/s, run = 280 px/s, balloon time limit 2.5 s: walking covers
 // 315 px, running 700 px. Hands/body reach about 55 px of that, so the blue needs a 445 px approach:

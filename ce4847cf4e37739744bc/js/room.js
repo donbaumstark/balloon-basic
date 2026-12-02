@@ -5,7 +5,7 @@
 // Each section keeps its hard gate: the green's hits settle it before the section's blue unlocks, and the blue's 3 hits
 // open the next section (the hard stop on the right moves out). The board number (level 1-4) still picks each board's
 // rules (walk only, Jump on board 2's green, Run on board 3's green, board 4's higher blue).
-import { GUY, WALL, BALLOON_START, BALLOON_KINDS, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chj';
+import { GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chj';
 import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5chj';
 import { playPop } from './sound.js?v=20261201v5chj';
 import * as Rec from './recorder.js?v=20261201v5chj';
@@ -121,8 +121,8 @@ const roomMethods = {
     }
   },
 
-  // The line a room balloon's top can not pass (5.7.6: the ceiling).
-  roomStopTop(b) { return ROOM.ceilY; },
+  // The line a room balloon's top can not pass: its color's stop height (config BALLOON_STOP_Y), else the ceiling.
+  roomStopTop(b) { return BALLOON_STOP_Y[b.kind.id] ?? ROOM.ceilY; },
   roomRise(b, by) { return Math.max(ROOM.minRise, (by - b.r) - this.roomStopTop(b) + ROOM.overshoot); },
   // Hard limit: a rising balloon meets its stop, rests against it for an instant and drifts back down.
   roomCeiling(time, s) {
