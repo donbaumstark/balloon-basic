@@ -2035,7 +2035,6 @@ class GameScene extends Phaser.Scene {
   checkHit(time, s, b, body, who, hc = null) {
     const bb = b.body;
     if (who === 'helper' && (!hc || hc.mul <= 0 || b.kind.id !== hc.h.kind.id)) return false; // own color only
-    if (b.parked) return false; // 5.7.6: a settled room balloon stays put
     if (bb.velocity.y < 0) return false;
     if (b.hitLockUntil && time < b.hitLockUntil) return false; // 5.5 board 2 blue: one hit per hop
     const bx = bb.center.x, by = bb.center.y, r = b.r;
@@ -2078,8 +2077,9 @@ class GameScene extends Phaser.Scene {
       if (this.hits > this.best) { this.best = this.hits; saveBest(this.best); }
       Rec.setHits(this.hits); // recorder hook
       if (who === 'guy') this.firstTouch(b);
+      if (b.parked) { b.parked = false; b.settling = false; } // 5.7.7: a settled room balloon wakes on touch, rises to its stop and falls back like any other
       if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2 && !this.board1Clean(s)) this.boardStep = 'free'; }
-      if (this.boardStep === 1 && this.isBoard1Starter(b)) {
+      if (this.boardStep === 1 && this.isBoard1Starter(b) && (!this.roomOn() || b.roomGreen)) { // 5.7.7: in the room only this section's green counts
         this.stepHits = (this.stepHits || 0) + 1;
         if (this.stepHits >= this.greenHitsNeeded(s)) this.showHooray();
       }

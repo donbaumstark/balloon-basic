@@ -66,11 +66,13 @@ const roomMethods = {
       const x = b.parkX, y0 = b.parkY, y1 = ROOM.greenRestY;
       b.settling = true; b.parkY = y1;
       this.tweens.addCounter({ from: 0, to: 1, duration: ROOM.settleMs, ease: 'Sine.easeInOut',
-        onUpdate: (tw) => { if (b.body) b.body.reset(x, y0 + (y1 - y0) * tw.getValue()); },
-        onComplete: () => { b.settling = false; if (b.body) b.body.reset(x, y1); } });
+        onUpdate: (tw) => { if (b.settling && b.body) b.body.reset(x, y0 + (y1 - y0) * tw.getValue()); },
+        onComplete: () => { if (b.settling && b.body) { b.settling = false; b.body.reset(x, y1); } } });
     }
+    b.cpX = b.parkX; b.cpY = b.parkY; // a settled balloon that reaches the floor pops back to this spot, locked
   },
-  roomUnpark(b) { if (!b) return; b.parked = false; this.lockBalloon(b); b.cpX = b.parkX ?? b.body.center.x; b.cpY = b.parkY ?? b.body.center.y; },
+  // The next section starts: the green is back at its spot, locked until Max touches it (even if it was hit in flight).
+  roomUnpark(b) { if (!b) return; b.parked = false; b.settling = false; const x = b.parkX ?? b.body.center.x, y = b.parkY ?? b.body.center.y; b.body.reset(x, y); this.lockBalloon(b); b.cpX = x; b.cpY = y; },
 
   // Board start (load, reload, retry or a board picked in the gear panel): the room as it stands at section k.
   // The green at its spot, the blues of the finished sections settled at theirs, Max at the left wall.
