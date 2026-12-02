@@ -2602,15 +2602,7 @@ class GameScene extends Phaser.Scene {
     g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);
     g.fillCircle(x, y, r);
     g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
-    // 5.5: door hits. Dots above the blue balloon that fill gold as it is hit (clean boards).
-    if (b.jumpBalloon && this.board1Clean() && !this.over) {
-      const n = this.doorHitsNeeded(), hit = b.doorHits || 0;
-      const y0 = y - r - 18, step = 15, x0 = x - ((n - 1) * step) / 2;
-      for (let i = 0; i < n; i += 1) {
-        if (i < hit) g.fillStyle(0xc9a227, 1).fillCircle(x0 + i * step, y0, 5);
-        else { g.fillStyle(0x14110a, 0.7).fillCircle(x0 + i * step, y0, 5); g.lineStyle(2, 0xeceae4, 0.85).strokeCircle(x0 + i * step, y0, 5); }
-      }
-    }
+    // 5.7.5: the three hit-counter dots above the blue are gone (the pop feedback is enough; the 3-hit rule stays).
     // 5.4: time-limit ring. A full ring that shrinks clockwise-to-nothing as the limit runs out;
     // white, then amber under half, red under a quarter.
     if (b.limitMax > 0 && b.limitLeft != null && !this.over) {

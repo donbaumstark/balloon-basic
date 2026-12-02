@@ -433,7 +433,7 @@ export const ch1Methods = {
     if (c.room) out.push({ kind: 'room', top: FLOOR_Y - 108, bottom: FLOOR_Y });
     if (c.chandelier) out.push({ kind: 'chandelier', top: 300, bottom: c.chandelier.bottom });
     for (const o of this.ch1Solids || []) out.push({ kind: { ceil: 'low gap', wall: 'pocket wall', ledge: 'ledge' }[o.kind], top: o.top, bottom: o.bottom });
-    if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
+    if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36, bottom: y + 36 }); } // 5.7.5: no hit dots above it any more
     return out;
   },
   ch1State() {
