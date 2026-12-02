@@ -20,7 +20,11 @@ export const BOARDS = {
   5: {
     word: 'PUSH!', sub: 'WALK INTO THE BLOCK',
     zone: [540, 1040],
-    block: { x: 640, w: 56, h: 44, track: [610, 1000] },
+    // 5.7.4: the box starts inside a hidden room at the left side of the board (inside the hard stops, x 475-600). A concealed
+    // doorway at x 600-610 is a wall until Max walks into it for a moment, then it opens. The box is jumpable (44 px): he hops
+    // over it, stands on its inner side and pushes it out and along the track to the blue.
+    room: { x1: 462, x2: 600, door: { x1: 600, x2: 610 }, openMs: 600 },
+    block: { x: 548, w: 56, h: 44, track: [520, 1000] },
     blue: { x: 980, pinned: true },
   },
   // 5.9 board 6: one fixed spike strip in the middle of the floor (pops balloons only, never hurts him).
@@ -131,12 +135,20 @@ export const ch1Methods = {
       this.physics.add.existing(r, true);
       this.ch1Solids.push({ ...o, obj: r, col: this.physics.add.collider(this.guy, r) });
     }
+    if (c.room) { // 5.7.4: the concealed doorway (a wall until opened)
+      const d = c.room.door;
+      const r = this.add.rectangle((d.x1 + d.x2) / 2, (300 + FLOOR_Y) / 2, d.x2 - d.x1, FLOOR_Y - 300, 0x000000, 0);
+      this.physics.add.existing(r, true);
+      this.ch1Door = { obj: r, col: this.physics.add.collider(this.guy, r), x1: d.x1, x2: d.x2 };
+      this.ch1.room = { open: false, pushMs: 0, openedAt: 0 };
+    }
     if (!this.ch1Gfx) this.ch1Gfx = this.add.graphics().setDepth(3);
     this.ch1Camera();
   },
   ch1Teardown() {
     if (this.ch1 && this.ch1.ball) { const gb = this.guy.body; gb.setSize(GUY.width, GUY.height, false); gb.setOffset(0, 0); this.ch1.ball = null; }
     if (this.ch1Swipes) this.ch1Swipes.clear();
+    if (this.ch1Door) { this.ch1Door.col.destroy(); this.ch1Door.obj.destroy(); this.ch1Door = null; }
     for (const o of this.ch1Solids || []) { o.col.destroy(); o.obj.destroy(); }
     this.ch1Solids = [];
     if (this.ch1BlockCol) { this.ch1BlockCol.destroy(); this.ch1BlockCol = null; }
@@ -306,12 +318,29 @@ export const ch1Methods = {
     return (this.ch1Solids || []).find((o) => o.kind === 'ledge' && x > o.x1 && x < o.x2 && bot <= o.top + 8) || null;
   },
 
+  // 5.7.4: the room's doorway opens when Max has walked into it for openMs (one finger, no other input).
+  ch1RoomOpen(why = 'walk') {
+    const rm = this.ch1 && this.ch1.room; if (!rm || rm.open || !this.ch1Door) return false;
+    rm.open = true; rm.openedAt = this.time.now;
+    this.ch1Door.col.destroy(); this.ch1Door.obj.destroy(); this.ch1Door = null;
+    Rec.event(this.time.now, 'roomOpen', { why });
+    return true;
+  },
+  ch1RoomStep(time, delta, vx, gb) {
+    const rm = this.ch1 && this.ch1.room, dr = this.ch1Door;
+    if (!rm || rm.open || !dr) return;
+    const pushing = vx < 0 && gb.bottom >= FLOOR_Y - 1.5 && Math.abs(gb.left - dr.x2) <= 4;
+    rm.pushMs = pushing ? rm.pushMs + Math.min(delta, 100) : 0;
+    if (rm.pushMs >= ((this.ch1Cfg() || {}).room || {}).openMs) this.ch1RoomOpen('walk');
+  },
+
   // ---- per frame (before the guy's velocity is set) ----
   ch1Step(time, s, delta, vx) {
     const c = this.ch1Cfg();
     if (!c) return vx;
     const gb = this.guy.body;
     const gx = gb.center.x;
+    this.ch1RoomStep(time, delta, vx, gb);
     // Push: walking into the block from the floor. Locked until Push is earned (he just stands against it).
     this.ch1.pushing = false;
     const bl = this.ch1Block;
@@ -401,8 +430,19 @@ export const ch1Methods = {
       g.lineStyle(2, 0x252b33, 1).strokeRect(o.x1 + 1, o.top + 1, o.x2 - o.x1 - 2, o.bottom - o.top - 2);
       if (o.kind === 'ceil') g.fillStyle(0xe0b04a, 1).fillRect(o.x1, o.bottom - 6, o.x2 - o.x1, 6); // the gap's edge
     }
+    const rc = (this.ch1Cfg() || {}).room, rm = this.ch1 && this.ch1.room;
+    if (rc && rm) {
+      const d = rc.door, top = FLOOR_Y - 108;
+      if (!rm.open) { // concealed: only a faint seam where the doorway is
+        g.lineStyle(2, 0xffffff, 0.09).strokeRect(d.x1, top, d.x2 - d.x1, FLOOR_Y - top);
+      } else {
+        const k = Math.min(1, (this.time.now - rm.openedAt) / 350);
+        g.fillStyle(0x0a0c0b, 0.55 * k).fillRect(rc.x1, top, d.x1 - rc.x1, FLOOR_Y - top);
+        g.lineStyle(3, 0x4e3c2a, k).lineBetween(d.x1, top, d.x1, FLOOR_Y).lineBetween(rc.x1, top, d.x1, top);
+      }
+    }
     const bl = this.ch1Block;
-    if (bl) {
+    if (bl && (!rc || (rm && rm.open))) {
       const x = bl.body.x, y = bl.body.y, w = bl.w, h = bl.h;
       const unlocked = hasPush();
       g.fillStyle(0x7a5a3a, 1).fillRect(x, y, w, h);
@@ -416,6 +456,7 @@ export const ch1Methods = {
     const c = this.ch1Cfg(); if (!c) return [];
     const out = [];
     if (this.ch1Block) out.push({ kind: 'block', top: this.ch1Block.body.top, bottom: this.ch1Block.body.bottom });
+    if (c.room) out.push({ kind: 'room', top: FLOOR_Y - 108, bottom: FLOOR_Y });
     const sr = this.ch1SpikeRange(); if (sr) out.push({ kind: 'spikes', top: FLOOR_Y - 12, bottom: FLOOR_Y });
     for (const o of this.ch1Solids || []) out.push({ kind: { ceil: 'low gap', wall: 'pocket wall', ledge: 'ledge' }[o.kind], top: o.top, bottom: o.bottom });
     if (c.blue) { const y = this.ch1BlueY(); out.push({ kind: 'blue spot', top: y - 36 - 22, bottom: y + 36 }); } // 22 px of hit dots above it
@@ -429,6 +470,7 @@ export const ch1Methods = {
       on: true, board: this.levelNum(), zone: c.zone, stops: this.ch1Stops(c),
       camera: { lo: this.cameras.main._bounds ? this.cameras.main._bounds.x : null, w: this.cameras.main._bounds ? this.cameras.main._bounds.width : null, scrollX: this.cameras.main.scrollX },
       steer: hasSteer(), spikes: this.ch1SpikeRange(), popLimit: this.ch1PopLimit(), push: hasPush(), pushing: !!(this.ch1 && this.ch1.pushing), greenHitsNeeded: this.ch1GreenHits(),
+      room: this.ch1 && this.ch1.room ? { open: this.ch1.room.open, door: this.ch1Door ? { x1: this.ch1Door.x1, x2: this.ch1Door.x2 } : null, x1: ((this.ch1Cfg() || {}).room || {}).x1, x2: ((this.ch1Cfg() || {}).room || {}).x2, pushMs: Math.round(this.ch1.room.pushMs) } : null,
       block: bl ? { x: bl.body.center.x, top: bl.body.top, left: bl.body.left, right: bl.body.right, track: bl.track } : null,
       helper: null, // 5.7.3: no red helper on boards 1-10
       ball: this.ch1Ball(), ballUnlocked: hasBall(), ballAllowed: this.ch1BallAllowed(), lastRoll: this.ch1 ? this.ch1.lastRoll || null : null, guyH: this.guy.body.height,
