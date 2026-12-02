@@ -39,11 +39,10 @@ export const BOARDS = {
     blue: { x: 860, y: 560, pinned: true, safeOnly: true },
   },
   // 5.10 board 7: the ball. A low gap (a slab hanging to 46 px above the floor) closes a pocket on the right;
-  // only the rolled-up ball (34 px tall) fits under it. The blue waits in the pocket. Spikes carry in (3 pops fail).
+  // only the rolled-up ball (34 px tall) fits under it. The blue waits in the pocket. (5.7.5: no floor spikes; the floor pops.)
   7: {
     word: 'BALL!', sub: 'SWIPE DOWN TO ROLL',
     zone: [540, 1180],
-    spikes: { x: 900 },
     solids: [
       { kind: 'ceil', x1: 1040, x2: 1080, top: 300, bottom: FLOOR_Y - 46 },
       { kind: 'wall', x1: 1240, x2: 1260, top: 300, bottom: FLOOR_Y },
@@ -53,11 +52,10 @@ export const BOARDS = {
   },
   // 5.11 board 8: the first chain, no new ability. Push the block flush to a ledge (top 100 px up: a floor hop
   // can't reach it, a hop from the block can), hop up, roll under a low gap over the ledge, and hit the blue
-  // in the far pocket. The chain is the only way there. Spikes carry in (3 pops fail).
+  // in the far pocket. The chain is the only way there. (5.7.5: no floor spikes; the floor pops.)
   8: {
     zone: [540, 1220],
     block: { x: 640, w: 56, h: 44, track: [600, 972] },
-    spikes: { x: 900 },
     solids: [
       { kind: 'ledge', x1: 1000, x2: 1270, top: FLOOR_Y - 100, bottom: FLOOR_Y },
       { kind: 'ceil', x1: 1080, x2: 1130, top: 300, bottom: FLOOR_Y - 100 - 46 },
@@ -75,11 +73,10 @@ export const BOARDS = {
     blue: { x: 830, y: 500, pinned: true, safeOnly: true },
   },
   // 5.13 board 10: the chapter 1 door. No new ability: board 8's chain mirrored to the left (push the block left
-  // flush to the ledge, hop up, one roll under the gap), with spikes in the green phase. 3 hits on the blue in the pocket open the chapter 1 door.
+  // flush to the ledge, hop up, one roll under the gap). 3 hits on the blue in the pocket open the chapter 1 door. (5.7.5: no floor spikes.)
   10: {
     zone: [340, 1020],
     block: { x: 700, w: 56, h: 44, track: [588, 960] },
-    spikes: { x: 880 },
     solids: [
       { kind: 'ledge', x1: 290, x2: 560, top: FLOOR_Y - 100, bottom: FLOOR_Y },
       { kind: 'ceil', x1: 430, x2: 480, top: 300, bottom: FLOOR_Y - 100 - 46 },
