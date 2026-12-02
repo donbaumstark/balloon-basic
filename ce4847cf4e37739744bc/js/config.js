@@ -116,6 +116,10 @@ export const BOUNDS_HAND_REACH = 70;
 export const BOUNDS_MARGIN = 20;
 // 5.6 board 3 (player view): balloons fall this much faster than on board 2 (gravity, drift and terminal speed).
 export const BOARD3_FALL_BOOST = 1.1;
+// 5.7.5: balloon feel (Don, Dec 2: 'it feels like a volleyball, not a balloon'). Constants, not settings, so a saved settings
+// object can't pin the old values. fall scales gravity and terminal fall speed on every player board (12 x 1.1 x 0.62 = about
+// 8.2, so the terminal fall speed goes from about 203 to 126 px/s); launchCap caps how far a hit sends a balloon up.
+export const BALLOON_FEEL = { fall: 0.62, launchCap: 80 };
 // 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
 // Walk = runSpeed x walkMul = 280 x 0.45 = 126 px/s, run = 280 px/s, balloon time limit 2.5 s: walking covers
 // 315 px, running 700 px. Hands/body reach about 55 px of that, so the blue needs a 445 px approach:

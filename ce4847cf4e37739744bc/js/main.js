@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, EARLY, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, EARLY, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BALLOON_FEEL, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5chi';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -622,7 +622,7 @@ class GameScene extends Phaser.Scene {
   board1GravityMul(s = getSettings()) {
     const mul = Number(s.board1FallMul);
     const base = Number.isFinite(mul) && mul > 0 ? mul : 12;
-    return (this.playerBoard3() || this.playerBoard4() || this.ch1Late()) ? base * BOARD3_FALL_BOOST : base; // 5.6: board 3 balloons fall about 10 % faster than board 2's
+    return BALLOON_FEEL.fall * ((this.playerBoard3() || this.playerBoard4() || this.ch1Late()) ? base * BOARD3_FALL_BOOST : base); // 5.7.5 slower; 5.6: board 3 balloons fall about 10 % faster than board 2's
   }
 
   highBalloonY() { return FLOOR_Y - 190; }
@@ -808,7 +808,7 @@ class GameScene extends Phaser.Scene {
     const drift = dv > 1e-6 ? (floorC - BOARD1_SPAWN_Y) / dv : Infinity;
     // After a hit: worst case = hit as high as his hands reach, then no second hit.
     const hitY = FLOOR_Y - GUY.height - 14 - GUY.handRadius - r;
-    const rise = Math.min(ph.H, Math.max(1, s.board1LaunchH ?? 90));
+    const rise = Math.min(ph.H, Math.max(1, Math.min(s.board1LaunchH ?? 90, BALLOON_FEEL.launchCap)));
     const g = ph.g * mul;
     let y = hitY, v = -Math.sqrt(2 * g * rise), t = 0;
     const peak = hitY - rise;
@@ -2033,7 +2033,7 @@ class GameScene extends Phaser.Scene {
     if (!best) return false;
     let rise = b.phys.H;
     const board1 = this.board1Flight(b);
-    if (board1) rise = Math.min(rise, Math.max(1, s.board1LaunchH ?? 90));
+    if (board1) rise = Math.min(rise, Math.max(1, Math.min(s.board1LaunchH ?? 90, BALLOON_FEEL.launchCap)));
     if (who === 'guy') rise = this.ch1HitRise(b, by, rise, time); // 5.8: hovering blues on boards 5-8
     if (who === 'helper') {
       // Ability scales the rise HEIGHT. Rise speed still uses this balloon's riseMul.
