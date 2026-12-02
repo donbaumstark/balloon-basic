@@ -69,10 +69,11 @@ const roomMethods = {
         onUpdate: (tw) => { if (b.settling && b.body) b.body.reset(x, y0 + (y1 - y0) * tw.getValue()); },
         onComplete: () => { if (b.settling && b.body) { b.settling = false; b.body.reset(x, y1); } } });
     }
+    b.restX = b.parkX; b.restY = b.parkY; // where it rests for good (never above hand reach)
     b.cpX = b.parkX; b.cpY = b.parkY; // a settled balloon that reaches the floor pops back to this spot, locked
   },
   // The next section starts: the green is back at its spot, locked until Max touches it (even if it was hit in flight).
-  roomUnpark(b) { if (!b) return; b.parked = false; b.settling = false; const x = b.parkX ?? b.body.center.x, y = b.parkY ?? b.body.center.y; b.body.reset(x, y); this.lockBalloon(b); b.cpX = x; b.cpY = y; },
+  roomUnpark(b) { if (!b) return; b.parked = false; b.settling = false; const x = b.restX ?? b.parkX ?? b.body.center.x, y = b.restY ?? b.parkY ?? b.body.center.y; b.body.reset(x, y); this.lockBalloon(b); b.cpX = x; b.cpY = y; },
 
   // Board start (load, reload, retry or a board picked in the gear panel): the room as it stands at section k.
   // The green at its spot, the blues of the finished sections settled at theirs, Max at the left wall.
