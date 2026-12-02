@@ -9,18 +9,18 @@ import {
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
   LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, EARLY, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BALLOON_FEEL, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
-} from './config.js?v=20261201v5chi';
+} from './config.js?v=20261201v5chj';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
   isAdminView, setAdminView, onAdminViewChange, bindAdminEntry, isPlayerToggle,
-} from './settings.js?v=20261201v5chi';
-import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5chi';
-import * as Sound from './sound.js?v=20261201v5chi';
-import * as Rec from './recorder.js?v=20261201v5chi'; // 3.0 session recorder (read-only)
-import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5chi';
-import { openBadges, badgeCountText } from './badges.js?v=20261201v5chi';
-import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chi';
-import { installChapter1 } from './chapter1.js?v=20261201v5chi'; // 5.8+: player boards 5-8
+} from './settings.js?v=20261201v5chj';
+import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5chj';
+import * as Sound from './sound.js?v=20261201v5chj';
+import * as Rec from './recorder.js?v=20261201v5chj'; // 3.0 session recorder (read-only)
+import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5chj';
+import { openBadges, badgeCountText } from './badges.js?v=20261201v5chj';
+import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chj';
+import { installChapter1 } from './chapter1.js?v=20261201v5chj'; // 5.8+: player boards 5-8
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
