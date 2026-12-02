@@ -17,9 +17,8 @@ export const ROOM = {
   green: { x: BALLOON_START.x + BOARD1_SPAWN_DX, y: BOARD1_SPAWN_Y },
   blueX: { 1: 1080, 2: 1330, 3: 1700, 4: 1980 }, // each section's blue, left to right (its height is the board's own)
   stop: { 1: 1240, 2: 1500, 3: 1840, 4: 2120 },  // hard stop for Max's center per section (right side)
-  // Float (5.7.6 B1): a hit balloon floats up until something stops it. Nothing hangs in the room yet, so it rises to
-  // the ceiling line and rests against it softly, then drifts back down at the 5.7.5 fall speed.
-  ceilY: 300,        // room ceiling line (balloon top stops here when nothing lower is above it)
+  // Float (5.7.6 B1): a hit balloon floats up until something stops it: the object hanging over it, else the ceiling.
+  ceilY: 300,        // room ceiling line, drawn (balloon top stops here when nothing lower is above it)
   overshoot: 10,     // a hit aims this far past the stop, so the balloon arrives with a little speed left
   minRise: 24,       // a touch right under the stop still lifts it this much (and so bumps it)
   bounceVy: 18,      // px/s down after it meets the stop: a soft stop, never a pop
@@ -29,6 +28,21 @@ export const ROOM = {
 
 const BLUE = BALLOON_KINDS.find((k) => k.id === 'blue');
 const BLUE_Y = { 1: BOARD1_BLUE_Y, 2: BOARD2_BLUE_MAX_Y, 3: BOARD1_BLUE_Y, 4: BOARD4_BLUE_Y }; // each board's own blue height (as in 5.7.5)
+
+// 5.7.6 B3: what hangs in the room, scattered Castlevania style. Each one's underside sits at a color's stop height
+// (config BALLOON_STOP_Y) and every balloon's spot has one above it, so the stop is always something Max can see.
+// All fixed: nothing here can be pushed, moved or passed on boards 1-4.
+const G = BALLOON_STOP_Y.green, B = BALLOON_STOP_Y.blue;
+export const ROOM_OBJECTS = [
+  { id: 'shelf1', kind: 'shelf', x1: 734, x2: 812, bottom: G },  // a shelf by the left wall
+  { id: 'beam1', kind: 'beam', x1: 850, x2: 975, bottom: G },    // over the green
+  { id: 'lamp1', kind: 'lamp', x1: 1040, x2: 1120, bottom: B },  // over board 1's blue, on a chain
+  { id: 'pipe1', kind: 'pipe', x1: 1190, x2: 1460, bottom: B },  // a pipe run over board 2's blue
+  { id: 'beam2', kind: 'beam', x1: 1500, x2: 1600, bottom: G },
+  { id: 'shelf2', kind: 'shelf', x1: 1640, x2: 1760, bottom: B }, // over board 3's blue
+  { id: 'beam3', kind: 'beam', x1: 1910, x2: 2050, bottom: B },  // over board 4's blue
+];
+const OVER = 0.7; // an object stops a balloon whose center is within 0.7 r of its span (the balloon's top is under it)
 
 const roomMethods = {
   roomOn() { const n = this.levelNum(); return !isAdminView() && n >= 1 && n <= 4; },
@@ -121,8 +135,18 @@ const roomMethods = {
     }
   },
 
-  // The line a room balloon's top can not pass: its color's stop height (config BALLOON_STOP_Y), else the ceiling.
-  roomStopTop(b) { return BALLOON_STOP_Y[b.kind.id] ?? ROOM.ceilY; },
+  // The line a room balloon's top can not pass: the underside of the object over it (set at its color's stop height), else the ceiling.
+  roomStopTop(b) { const o = this.roomObjectOver(b); return o ? o.bottom : ROOM.ceilY; },
+  // The lowest object over a balloon (its underside above the balloon's top), or null (then the ceiling stops it).
+  roomObjectOver(b, x = b.body.center.x, top = b.body.y) {
+    let best = null;
+    for (const o of ROOM_OBJECTS) {
+      if (x < o.x1 - b.r * OVER || x > o.x2 + b.r * OVER) continue;
+      if (o.bottom > top + 2) continue;
+      if (!best || o.bottom > best.bottom) best = o;
+    }
+    return best;
+  },
   roomRise(b, by) { return Math.max(ROOM.minRise, (by - b.r) - this.roomStopTop(b) + ROOM.overshoot); },
   // Hard limit: a rising balloon meets its stop, rests against it for an instant and drifts back down.
   roomCeiling(time, s) {
@@ -137,13 +161,58 @@ const roomMethods = {
   },
   roomBump(b, time) { b.bumpAt = time; Rec.event(time, 'roomBump', { id: b.id, color: b.kind.id, x: Math.round(b.body.center.x) }); },
 
+  roomDraw() {
+    if (!this.roomOn()) { if (this.roomGfx) this.roomGfx.clear(); return; }
+    if (!this.roomGfx) this.roomGfx = this.add.graphics().setDepth(2.4);
+    const g = this.roomGfx; g.clear();
+    const L = this.playLeft ?? ROOM.left, R = this.playRight ?? (L + 2000), C = ROOM.ceilY;
+    g.fillStyle(0x171a17, 1).fillRect(L + 10, 0, R - L - 10, C);       // the ceiling (solid above the line)
+    g.fillStyle(0x232723, 1).fillRect(L + 10, C - 22, R - L - 10, 22);
+    g.lineStyle(3, 0x6f6d66, 1).lineBetween(L, C, R, C);
+    for (const o of ROOM_OBJECTS) this.roomDrawObject(g, o);
+  },
+  roomDrawObject(g, o) {
+    const C = ROOM.ceilY, w = o.x2 - o.x1, cx = (o.x1 + o.x2) / 2;
+    if (o.kind === 'beam') {             // a wooden beam on two iron straps
+      g.fillStyle(0x6f6d66, 1).fillRect(o.x1 + 10, C, 4, o.bottom - 22 - C).fillRect(o.x2 - 14, C, 4, o.bottom - 22 - C);
+      g.fillStyle(0x8a5a2b, 1).fillRect(o.x1, o.bottom - 22, w, 22);
+      g.lineStyle(2, 0x5a3a1b, 1).strokeRect(o.x1, o.bottom - 22, w, 22).lineBetween(o.x1 + 6, o.bottom - 11, o.x2 - 6, o.bottom - 11);
+    } else if (o.kind === 'shelf') {     // a plank on brackets, hung from the ceiling
+      g.fillStyle(0x6f6d66, 1).fillRect(o.x1 + 8, C, 3, o.bottom - 10 - C).fillRect(o.x2 - 11, C, 3, o.bottom - 10 - C);
+      g.fillStyle(0xa0703a, 1).fillRect(o.x1, o.bottom - 10, w, 10);
+      g.fillStyle(0x6f6d66, 1).fillTriangle(o.x1 + 6, o.bottom - 10, o.x1 + 22, o.bottom - 10, o.x1 + 6, o.bottom - 26).fillTriangle(o.x2 - 6, o.bottom - 10, o.x2 - 22, o.bottom - 10, o.x2 - 6, o.bottom - 26);
+      g.fillStyle(0x3e8ed0, 0.9).fillRect(o.x1 + 28, o.bottom - 24, 10, 14); g.fillStyle(0xc9a227, 0.9).fillRect(o.x1 + 42, o.bottom - 20, 14, 10); // a jar and a box on it
+    } else if (o.kind === 'pipe') {      // a pipe run on hanger straps
+      for (let x = o.x1 + 30; x < o.x2 - 10; x += 90) g.fillStyle(0x6f6d66, 1).fillRect(x, C, 4, o.bottom - 16 - C);
+      g.fillStyle(0x7d8a96, 1).fillRect(o.x1, o.bottom - 16, w, 16);
+      g.fillStyle(0xaab4bd, 0.6).fillRect(o.x1, o.bottom - 14, w, 3);
+      g.fillStyle(0x5d6872, 1);
+      for (let x = o.x1; x <= o.x2 - 8; x += 60) g.fillRect(x, o.bottom - 19, 8, 22);
+      g.fillRect(o.x2 - 8, o.bottom - 19, 8, 22);
+    } else if (o.kind === 'lamp') {      // a lamp shade on a chain
+      this.roomDrawLamp(g, o, 0);
+    }
+  },
+  roomDrawLamp(g, o, ang) {
+    const C = ROOM.ceilY, cx = (o.x1 + o.x2) / 2, w = o.x2 - o.x1, len = o.bottom - C;
+    const rot = (dx, dy) => [cx + dx * Math.cos(ang) - dy * Math.sin(ang), C + dx * Math.sin(ang) + dy * Math.cos(ang)];
+    g.fillStyle(0x6f6d66, 1).fillRect(cx - 8, C, 16, 5);
+    for (let y = 6; y < len - 30; y += 10) { const [x1, y1] = rot(0, y), [x2, y2] = rot(0, y + 8); g.lineStyle(3, 0x9a9890, 1).lineBetween(x1, y1, x2, y2); }
+    const a = rot(-w / 2, len), b2 = rot(w / 2, len), c = rot(w / 4, len - 30), d = rot(-w / 4, len - 30);
+    g.fillStyle(0xc9a227, 1).fillTriangle(a[0], a[1], b2[0], b2[1], c[0], c[1]).fillTriangle(a[0], a[1], c[0], c[1], d[0], d[1]);
+    g.lineStyle(2, 0x8a6d12, 1).strokeTriangle(a[0], a[1], b2[0], b2[1], c[0], c[1]);
+    const bulb = rot(0, len + 2); g.fillStyle(0xfff2b0, 0.9).fillCircle(bulb[0], bulb[1], 6);
+  },
+
   roomState() {
     if (!this.roomOn()) return { on: false };
     const gl = this.roomGuyLimits(), wb = this.roomBounds();
     return {
       on: true, section: this.roomSection(), left: ROOM.left, wallFace: ROOM.left + WALL, stop: gl.hi, guyLimits: gl, bounds: wb,
       misses: this.roomMisses || 0,
-      balloons: this.balloons.map((b) => ({ id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), parked: !!b.parked, locked: !!b.locked, green: !!b.roomGreen, sec: b.roomSec ?? null, active: !!b.jumpBalloon })),
+      objects: ROOM_OBJECTS.map((o) => ({ id: o.id, kind: o.kind, x1: o.x1, x2: o.x2, bottom: o.bottom })), ceilY: ROOM.ceilY,
+      covered: this.balloons.every((b) => { const o = this.roomObjectOver(b, b.body.center.x, b.body.y); return !!o && o.bottom === BALLOON_STOP_Y[b.kind.id]; }),
+      balloons: this.balloons.map((b) => ({ id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), parked: !!b.parked, locked: !!b.locked, green: !!b.roomGreen, sec: b.roomSec ?? null, active: !!b.jumpBalloon, over: (this.roomObjectOver(b) || {}).id || null })),
     };
   },
 };

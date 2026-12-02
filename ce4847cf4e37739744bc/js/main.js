@@ -2758,6 +2758,7 @@ class GameScene extends Phaser.Scene {
     this.drawTimers(s);
     this.drawDoor();
     this.ch1Draw(); // 5.8: block / spikes / gaps / ledge
+    this.roomDraw(); // 5.7.6: the room's ceiling and what hangs from it
 
     // Gems: gentle bob, pop-in scale when new; sparkle ring on pickup.
     const gm = this.gemGfx;
