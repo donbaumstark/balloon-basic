@@ -26,6 +26,7 @@ const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
 const SWING_MS = 260;      // cosmetic arm swing after a touch
 const STEER_DEAD = 6;      // px: close enough, stop under the finger
+const NO_DOOR_BOARDS = [1]; // 5.7.4: player boards that finish on the win card with no exit door (see noDoor())
 // Mid-air hop steering (Dec 1 10:27 AM ET). Scaled by the 'Air steering' slider
 // (k = airSteer / 50, so 50 = these values; soft default 20 does not reverse a hop; 0 = off):
 // holding a finger / key eases air vx toward dir * runSpeed * max * k at accel * k px/s^2;
@@ -2683,8 +2684,11 @@ class GameScene extends Phaser.Scene {
   }
 
   // Don 4:43 PM: player board 2 has no door. Boards 1, 3 and 4 keep theirs.
-  doorX() { if (this.playerBoard2()) return null; return this.playerBoard3() ? (this.board3DoorX ?? null) : (this.playerBoard4() ? BOARD4_DOOR_X : BOARD1_DOOR.x); }
-  hasBoardDoor() { return this.board1Clean() && !this.playerBoard2(); }
+  // 5.7.4: no decorative exit doors on player boards. A door stays only where it IS a gate (board 10's chapter 1 door;
+  // board 5's hidden room is its own concealed doorway). NO_DOOR_BOARDS grows one board per commit.
+  noDoor() { return this.playerBoard2() || (!isAdminView() && NO_DOOR_BOARDS.includes(this.levelNum())); }
+  doorX() { if (this.noDoor()) return null; return this.playerBoard3() ? (this.board3DoorX ?? null) : (this.playerBoard4() ? BOARD4_DOOR_X : BOARD1_DOOR.x); }
+  hasBoardDoor() { return this.board1Clean() && !this.noDoor(); }
   doorHitsNeeded(s = getSettings()) { return clamp(Math.round(Number(s.doorHits) || 3), 1, 8); }
 
   // The last blue hit: freeze play like the HOORAY beat, run the door-opening animation, then show the card.
@@ -2692,10 +2696,10 @@ class GameScene extends Phaser.Scene {
     this.directPass = true;
     this.steer.id = null; this.presses.clear();
     this.physics.pause();
-    // Board 2: no door and no opening animation. Three blue hits still show the board-complete card.
-    if (this.playerBoard2()) {
+    // Boards without a door (2, and 5.7.4 the rest): no opening animation. The last blue hit still show the board-complete card.
+    if (this.noDoor()) {
       this.door = { state: 'open', at: time };
-      Rec.event(time, 'boardComplete', { level: 2, noDoor: true });
+      Rec.event(time, 'boardComplete', { level: this.levelNum(), noDoor: true });
       if (!this.winOpen) this.openWinCard();
       return;
     }
