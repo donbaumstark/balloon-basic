@@ -21,6 +21,7 @@ import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLe
 import { openBadges, badgeCountText } from './badges.js?v=20261201v5chj';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chj';
 import { installChapter1 } from './chapter1.js?v=20261201v5chj'; // 5.8+: player boards 5-8
+import { installRoom } from './room.js?v=20261201v5chj'; // 5.7.6: player boards 1-4 are one connected room
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -395,6 +396,7 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0x6f6d66, 1).fillRect(x, 0, WALL, FLOOR_Y);
       g.fillStyle(0xc9a227, 1).fillRect(x + (x < WORLD_W / 2 ? WALL - 2 : 0), 0, 2, FLOOR_Y);
     };
+    if (this.roomOn()) return; // 5.7.6: the room draws its own left wall (redrawWorld); no walls inside it
     if (this.worldExt() > 0) return; // 5.6: the hidden walls moved out (player boards 2-3); the outer ends are drawn by redrawWorld
     drawDoor(0, this.wallStage('left'));
     drawDoor(WORLD_W - WALL, this.wallStage('right'));
@@ -404,9 +406,10 @@ class GameScene extends Phaser.Scene {
     const leftOpen = this.wallStage('left') !== 'solid';
     const rightOpen = this.wallStage('right') !== 'solid';
     const ext = this.worldExt();
-    this.worldExtApplied = ext;
+    this.worldExtApplied = this.roomOn() ? `room${this.roomSection()}` : ext;
     this.playLeft = leftOpen ? -WIDTH : (ext ? -ext : 0);
     this.playRight = rightOpen ? WORLD_W + WIDTH : WORLD_W + ext;
+    if (this.roomOn()) { const rb = this.roomBounds(); this.playLeft = rb.left; this.playRight = rb.right; } // 5.7.6: the connected room (left wall in view, hard stop on the right)
     this.physics.world.setBounds(this.playLeft + WALL, 0, (this.playRight - this.playLeft) - 2 * WALL, FLOOR_Y);
     this.cameras.main.setBounds(this.playLeft, 0, this.playRight - this.playLeft, HEIGHT);
     if (this.ch1Late()) this.ch1Camera(); // 5.8: boards 5-8: the camera never shows past the hard stop
@@ -499,7 +502,7 @@ class GameScene extends Phaser.Scene {
     this.door = { state: 'locked', at: 0 }; // 5.5: every board start has a locked door
     this.ch1Build(); // 5.8: board 5-8 objects (block, spikes, gaps, ledge); clears them on other boards
     this.board3DoorX = null; this.peekStage = 0;
-    if (this.worldExtApplied !== this.worldExt()) this.applyWorldBounds(); // 5.6: hidden walls move out on player boards 2-3
+    if (this.worldExtApplied !== (this.roomOn() ? `room${this.roomSection()}` : this.worldExt())) this.applyWorldBounds(); // 5.6: hidden walls move out on player boards 2-3
     this.foundHelpers = loadProgress().foundHelpers || [];
     if (featureOn('levelBreaksOn', s) && !this.playerScripted()) {
       this.makeLevelBreakBalloons(s);
@@ -543,6 +546,7 @@ class GameScene extends Phaser.Scene {
       this.stepHits = 0;
       this.b4s = { attempts: 0, greenResets: 0, blueEscapes: 0, lastFail: null };
       this.balloons.push(this.spawnBoard1Green());
+      if (this.roomOn()) this.roomBuild(this.balloons[0]); // 5.7.6: the room as it stands at this board (earlier blues settled)
       if (this.board1ExtrasOn(s)) this.ensureSecondColor(); // admin test extra only
     }
     this.lastKind = this.balloons[0].kind.id;
@@ -631,6 +635,7 @@ class GameScene extends Phaser.Scene {
     const second = KIND_BY_ID.blue;
     const gx = this.guy?.body?.center?.x ?? BALLOON_START.x;
     let doorDir = 0;
+    if (x === null && this.roomOn()) x = this.roomBlueX(); // 5.7.6: each section's blue sits in its own space to the right
     if (x === null && this.playerBoard3()) { // 5.6: far from the guy, on the side with more room (toward the middle of the world), inside the safe zone
       const s3 = getSettings(), z = this.boundsZone(s3);
       const dist = clamp(Math.round(Number(s3.board3BlueDist)) || BOARD3_BLUE_DIST, 150, 900);
@@ -660,7 +665,10 @@ class GameScene extends Phaser.Scene {
   }
 
   startBoardStep2() {
-    if (this.playerBoard4()) { // 5.7: the green is gone, the moving blue is released at its spawn
+    if (this.roomOn()) { // 5.7.6: the green stays where it was left (settled); nothing is removed
+      const g = this.balloons.find((x) => x.roomGreen);
+      if (g && !g.parked) this.roomPark(g);
+    } else if (this.playerBoard4()) { // 5.7: the green is gone, the moving blue is released at its spawn
       for (const g of this.balloons.filter((x) => x.board4 === 'green')) this.removeBalloonSprite(g);
       this.balloons = this.balloons.filter((x) => x.board4 !== 'green');
     } else if (this.playerScripted()) {
@@ -669,7 +677,7 @@ class GameScene extends Phaser.Scene {
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
       this.balloons = [];
     }
-    const b = this.spawnJumpBalloon(this.playerBoard4() ? BOARD4_BLUE_SPAWN_X : null);
+    const b = this.spawnJumpBalloon(this.playerBoard4() && !this.roomOn() ? BOARD4_BLUE_SPAWN_X : null);
     this.boardStep = 2;
     this.syncAlias();
     this.applyUi();
@@ -731,6 +739,7 @@ class GameScene extends Phaser.Scene {
   // Guy's hidden limits (guy centre x): the invisible stop that keeps the walls off screen.
   guyLimits() {
     if (this.ch1Late()) return this.ch1GuyLimits(); // 5.8: boards 5-8: zone + hand reach
+    if (this.roomOn()) return this.roomGuyLimits(); // 5.7.6: left wall to the section's hard stop
     if (this.playerBoard4()) return { lo: BOARD4_BAND.lo, hi: BOARD4_BAND.hi }; // 5.7: board 4's reachable area = the balloon zone + hand reach
     return { lo: (this.playLeft ?? 0) + BOARD1_VIEW_MARGIN, hi: (this.playRight ?? WORLD_W) - BOARD1_VIEW_MARGIN };
   }
@@ -739,7 +748,7 @@ class GameScene extends Phaser.Scene {
   // not pop balloons (Don 4:34 PM). Null when the figure is off (admin) or in admin view. Board 4 uses a fixed chase zone.
   boundsZone(s = getSettings()) {
     if (this.ch1Late()) return this.ch1BoundsZone(s); // 5.8: boards 5-8 have their own zone
-    if (!this.playerScripted()) return null;
+    if (!this.playerScripted() || this.roomOn()) return null; // 5.7.6: room balloons only move up and down; the hard stop bounds Max
     if (this.playerBoard4()) return { lo: BOARD4_ZONE.lo, hi: BOARD4_ZONE.hi, reach: BOARD4_BAND.hi - BOARD4_ZONE.hi, speedMax: s.runSpeed, limit: this.limitSecs(s) }; // 5.7: fixed chase zone, balloons are the primary range gate
     const lim = this.limitSecs(s);
     if (!(lim > 0)) return null;
@@ -847,6 +856,7 @@ class GameScene extends Phaser.Scene {
     if (this.boardStep !== 1) return;
     this.boardStep = 'hooray';
     this.hoorayUntil = this.time.now + 1800;
+    if (this.roomOn()) this.roomPark(this.balloons.find((x) => x.roomGreen), true); // 5.7.6: the green settles where it was hit
     // 5.5: on player board 2 the fifth green hit unlocks Jump for good, with a short item flash.
     const jump = this.playerBoard2() && !hasJump();
     if (jump) { markJump(); this.jumpGotAt = this.time.now; }
@@ -1549,6 +1559,7 @@ class GameScene extends Phaser.Scene {
     if (!this.over && !this.winOpen) {
       const s = getSettings();
       this.applyEarlyBalloonSize(s);
+      this.roomStep(time, s); // 5.7.6: settled room balloons hold their spot
       // Terminal velocity per balloon: fall speed is capped; rising is not.
       for (const b of this.balloons) {
         if (b.pinned) { b.body.setGravityY(0); b.body.setVelocity(0, 0); }
@@ -1668,8 +1679,9 @@ class GameScene extends Phaser.Scene {
     const t = this.xTrack || (this.xTrack = { frames: 0, minX: 1e9, maxX: -1e9, leftGap: 1e9, rightGap: 1e9 });
     t.frames += 1;
     t.minX = Math.min(t.minX, gb.center.x); t.maxX = Math.max(t.maxX, gb.center.x);
-    t.leftGap = Math.min(t.leftGap, gb.left - WALL);
-    t.rightGap = Math.min(t.rightGap, (WORLD_W - WALL) - gb.right);
+    const wl = this.roomOn() ? (this.playLeft + WALL) : WALL, wr = this.roomOn() ? (this.playRight - WALL) : (WORLD_W - WALL); // 5.7.6: the room's own walls
+    t.leftGap = Math.min(t.leftGap, gb.left - wl);
+    t.rightGap = Math.min(t.rightGap, wr - gb.right);
   }
 
   // ---- 5.7 board 4: the chase ----
@@ -1689,7 +1701,8 @@ class GameScene extends Phaser.Scene {
   // Max first touches them, then they fall and move from his hits only. This keeps the escape rule (too far or off screen
   // too long returns the balloon to its locked spawn, never despawns it) and the zone clamp.
   stepBoard4(time, delta, s) {
-    if (!this.playerBoard4() || this.over || this.winOpen) return;
+    if (this.b4TextUntil && time >= this.b4TextUntil) { this.b4TextUntil = 0; if (this.b4Text) this.b4Text.setVisible(false); }
+    if (!this.playerBoard4() || this.roomOn() || this.over || this.winOpen) return; // 5.7.6: no escape or zone rule in the room
     const gx = this.guy.body.center.x;
     for (const b of [...this.balloons]) {
       if (b.board4 !== 'blue' || b.pinned) continue;
@@ -2022,6 +2035,7 @@ class GameScene extends Phaser.Scene {
   checkHit(time, s, b, body, who, hc = null) {
     const bb = b.body;
     if (who === 'helper' && (!hc || hc.mul <= 0 || b.kind.id !== hc.h.kind.id)) return false; // own color only
+    if (b.parked) return false; // 5.7.6: a settled room balloon stays put
     if (bb.velocity.y < 0) return false;
     if (b.hitLockUntil && time < b.hitLockUntil) return false; // 5.5 board 2 blue: one hit per hop
     const bx = bb.center.x, by = bb.center.y, r = b.r;
@@ -2461,6 +2475,7 @@ class GameScene extends Phaser.Scene {
     // 5.7.3: only the real ground pops a balloon. blocked.down also turns true for a balloon resting on an obstacle, a block,
     // a ledge or any other collider, which popped it as a 'floor' landing high in the air. Those rest and stay in play.
     const onFloor = (b) => b.body && b.body.bottom >= FLOOR_Y - 0.5;
+    if (this.roomOn()) { for (const b of this.balloons) if (onFloor(b)) this.roomMiss(b); return; } // 5.7.6: a miss, never a loss
     if (this.playerBoard4()) {
       for (const b of [...this.balloons]) if (onFloor(b) && b.board4) this.board4Fail(b, 'landed');
     }
@@ -2685,6 +2700,8 @@ class GameScene extends Phaser.Scene {
 
   // The last blue hit: freeze play like the HOORAY beat, run the door-opening animation, then show the card.
   startDoorOpen(time) {
+    if (this.roomOn() && this.roomSection() < 4) { this.roomNext(time); return; } // 5.7.6: no card inside the room
+    if (this.roomOn()) { const bl = this.balloons.find((x) => x.jumpBalloon); if (bl) { bl.roomSec = 4; this.roomPark(bl); } }
     this.directPass = true;
     this.steer.id = null; this.presses.clear();
     this.physics.pause();
@@ -2924,6 +2941,7 @@ class GameScene extends Phaser.Scene {
       door: { on: this.hasBoardDoor(), state: (this.door || {}).state, x: this.doorX(), w: BOARD1_DOOR.w, blueX: BOARD1_BLUE_X },
       boardStep: this.boardStep || null,
       ch1: this.ch1State(), // 5.8: boards 5-8
+      room: this.roomState(), // 5.7.6: boards 1-4 connected room
       stepHits: this.stepHits || 0,
       board1: (() => {
         const st = getSettings();
@@ -3234,6 +3252,7 @@ preventPageGestures();
 // No custom pause code: Phaser's built-in visibility handling pauses the
 // game loop when the page is hidden and resumes it when shown.
 installChapter1(GameScene); // 5.8: boards 5-8 methods
+installRoom(GameScene); // 5.7.6: boards 1-4 room methods
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
