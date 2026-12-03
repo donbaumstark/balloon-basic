@@ -130,6 +130,10 @@ export const CEILING_VISIBLE = false;
 // 5.7.8: in the boards 1-4 room a balloon falls this much slower again than on later boards (gravity and terminal speed x this;
 // the rise keeps its 5.7.7 speed). A hit sends it all the way up to its stop; it then drifts back down gently.
 export const ROOM_FALL = 0.6;
+// 5.7.9: in the room the green's rise and fall are this much of their 5.7.8 speeds (height unchanged; it still goes all the way to the stop).
+// Tuned so hit -> stop -> back at head height is about 4-5 s (was 2.05-2.7 s). The blue keeps ROOM_FALL / its own rise.
+export const ROOM_GREEN_RISE = 0.55;
+export const ROOM_GREEN_FALL = 0.33;
 // 5.7.8: in the room Max's head and hands count this much bigger when they touch a balloon (a forgiving touch area; hands also sit a little wider).
 export const ROOM_TOUCH = 1.3;
 export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };

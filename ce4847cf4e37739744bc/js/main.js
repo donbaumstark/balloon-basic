@@ -8,7 +8,7 @@ import {
   VERSION, WIDTH, HEIGHT, BACKGROUND, FLOOR_Y, BALLOON_TYPES, BALLOON_START, GUY,
   OBSTACLES, STORAGE_BEST, STORAGE_BEST_GEMS, WORLD_W, WALL, FLOAT_GRAVITY, GEM, GEM_COLORS,
   BALLOON_KINDS, NEUTRAL_BALLOON, MAX_BALLOONS, HELPER, OBSTACLE_KINDS, HOP, POWERUPS, POWERUP, REVEAL_BLINK_MS, debugEnabled,
-  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, EARLY, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BALLOON_FEEL, ROOM_FALL, ROOM_TOUCH, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
+  LEVELS, accumulatedAdds, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, EARLY, BOARD1_BLUE_Y, BOARD1_BLUE_X, BOARD1_DOOR, DOOR_OPEN_MS, BOARD2_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD3_FALL_BOOST, BALLOON_FEEL, ROOM_FALL, ROOM_GREEN_RISE, ROOM_GREEN_FALL, ROOM_TOUCH, BOARD3_BLUE_DIST, BOARD3_DOOR_GAP, BOARD3_WORLD_EXT, BOARD2_WORLD_EXT, PEEK_PAN_MS, PEEK_HOLD_MS, BOUNDS_HAND_REACH, BOUNDS_MARGIN, BOARD4_ZONE, BOARD4_BAND, BOARD4_GREEN, BOARD4_BLUE_SPAWN_X, BOARD4_BLUE_Y, BOARD4_DOOR_X, BOARD4_BLUE_RANGE_MAX, BOARD4_BLUE_RISE, BOARD4_BURST, BOARD4_CAMP_PX, BOARD4_CAMP_MS, BOARD4_CAMP_STANDOFF, BOARD4_ESCAPE_DIST, BOARD4_ESCAPE_OFFSCREEN_MS, BOARD1_VIEW_MARGIN, board1HeadY,
 } from './config.js?v=20261201v5chm';
 import {
   DEFAULTS, SLIDERS, TOGGLES, HELPER_CONTROLS, NEXT_BUILD_CONTROLS, getSettings, setSetting, restoreDefaults, onSettingsChange, featureOn,
@@ -1575,7 +1575,7 @@ class GameScene extends Phaser.Scene {
         } // 5.3: slow drift until touched
         else {
           const board1 = this.board1Flight(b);
-          const fallMul = (board1 ? this.board1GravityMul(s) : 1) * this.earlySpeedMul() * (this.roomOn() ? ROOM_FALL : 1); // 5.7.8: the room's slow fall
+          const fallMul = (board1 ? this.board1GravityMul(s) : 1) * this.earlySpeedMul() * (this.roomOn() ? (b.kind.id === 'green' ? ROOM_GREEN_FALL : ROOM_FALL) : 1); // 5.7.9: green is slower again in the room
           if (b.body.velocity.y < 0) {
             b.body.setGravityY(b.phys.riseG || b.phys.g * fallMul);
             if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g * fallMul); b.peakY = null; if (b.reDrift) { b.reDrift = false; b.drifting = true; b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } }
@@ -2061,7 +2061,7 @@ class GameScene extends Phaser.Scene {
       if (hc.mul > 1) rise = Math.min(rise, Math.max(b.phys.H, by - r - HELPER_TOP_MARGIN));
     }
     const gHit = b.phys.g * (board1 ? this.board1GravityMul(s) : 1);
-    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * gHit * rise);
+    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * gHit * rise) * (this.roomOn() && b.kind.id === 'green' ? ROOM_GREEN_RISE : 1); // 5.7.9: slower green rise, same height
     const riseG = launch * launch / (2 * Math.max(1, rise));
     let newVx = 0;
     if (featureOn('lateralNudge', s)) {
