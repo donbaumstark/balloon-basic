@@ -127,6 +127,9 @@ export const BALLOON_FEEL = { fall: 0.62, launchCap: 80 };
 // they still stop balloons at the color heights above, but nothing is drawn, there is no clink, no wobble and no lamp sway.
 // Set true to show them (and the clink, wobble and lamp sway) later in the game.
 export const CEILING_VISIBLE = false;
+// 5.7.8: in the boards 1-4 room a balloon falls this much slower again than on later boards (gravity and terminal speed x this;
+// the rise keeps its 5.7.7 speed). A hit sends it all the way up to its stop; it then drifts back down gently.
+export const ROOM_FALL = 0.6;
 export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };
 // 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
 // Walk = runSpeed x walkMul = 280 x 0.45 = 126 px/s, run = 280 px/s, balloon time limit 2.5 s: walking covers
