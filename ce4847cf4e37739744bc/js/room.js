@@ -117,12 +117,19 @@ const roomMethods = {
     return false;
   },
 
-  // The section's last blue hit: no card, no reset. The blue settles where it is, the next board's rules start,
-  // the green is live again (locked until touched) and the hard stop on the right moves out to the next space.
+  // The section's last blue hit: no card, no scene restart. The hard stop on the right moves out to the next space.
+  // Board 1->2 still parks nothing (no blue yet) and leaves the green locked at its rest spot, then gives the blue.
+  // 5.7.11: board 2->3 must not park or unpark. The green and the blue keep their current flight (no snap, no lock,
+  // no drop to the floor). The board-2 blue is only retagged so board 3 can later give its own new balloon.
+  // Other handoffs still settle the section's blue and put the green back at its rest spot, locked until touched.
   roomNext(time) {
     const k = this.roomSection();
     const blue = this.balloons.find((b) => b.jumpBalloon);
-    if (blue) { blue.roomSec = k; this.roomPark(blue); }
+    if (blue) {
+      blue.roomSec = k;
+      if (k === 2) { blue.jumpBalloon = false; blue.roomBlue = true; } // keep it in play
+      else this.roomPark(blue);
+    }
     markCleared(k);
     this.continuing = true;
     setSetting('level', k + 1);
@@ -134,7 +141,7 @@ const roomMethods = {
     this.door = { state: 'locked', at: 0 };
     this.board3Origin = null; this.board3DoorX = null;
     let g = this.balloons.find((b) => b.roomGreen);
-    if (g) this.roomUnpark(g);
+    if (g) { if (k !== 2) this.roomUnpark(g); }
     else { // 5.7.8: the green was popped while it was no longer needed: the new section starts with a fresh one at its rest spot (head height)
       g = this.spawnBoard1Green(); g.roomGreen = true;
       const sp = this.roomGreenSpot || { x: g.body.center.x, y: ROOM.greenRestY };
