@@ -91,6 +91,12 @@ const roomMethods = {
       this.roomPark(b);
       this.balloons.push(b);
     }
+    if (k === 2) this.roomGiveCurrentBlue(); // 5.7.9: board 2 gives the blue at its start
+  },
+  // 5.7.9: one new item per board, given at the beginning. Board 2's item is the blue.
+  roomGiveCurrentBlue() {
+    if (!this.roomOn() || this.balloons.some((b) => b.jumpBalloon)) return;
+    this.spawnJumpBalloon();
   },
 
   // The section's last blue hit: no card, no reset. The blue settles where it is, the next board's rules start,
@@ -122,6 +128,7 @@ const roomMethods = {
     this.showBoard4Text(`BOARD ${k + 1}`);
     this.syncAlias();
     this.applyUi();
+    if (k + 1 === 2) this.roomGiveCurrentBlue(); // 5.7.9: arriving on board 2, the blue is given at the start
     Rec.event(time, 'roomSection', { from: k, to: k + 1 });
   },
 

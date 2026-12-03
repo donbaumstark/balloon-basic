@@ -668,6 +668,9 @@ class GameScene extends Phaser.Scene {
     if (this.roomOn()) { // 5.7.6: the green stays where it was left (settled); nothing is removed
       const g = this.balloons.find((x) => x.roomGreen);
       if (g && !g.parked && g.restY == null) this.roomPark(g); // park in place; settle only after HOORAY (a real hit), never on an untouched green
+      if (this.balloons.some((x) => x.jumpBalloon)) { // 5.7.9: board 2 already gave the blue at its start
+        this.boardStep = 2; this.syncAlias(); this.applyUi(); return;
+      }
     } else if (this.playerBoard4()) { // 5.7: the green is gone, the moving blue is released at its spawn
       for (const g of this.balloons.filter((x) => x.board4 === 'green')) this.removeBalloonSprite(g);
       this.balloons = this.balloons.filter((x) => x.board4 !== 'green');
@@ -2082,8 +2085,11 @@ class GameScene extends Phaser.Scene {
       if (b.parked) { b.parked = false; b.settling = false; } // 5.7.7: a settled room balloon wakes on touch, rises to its stop and falls back like any other
       if (b.pinned || b.inert || b.drifting) { b.pinned = false; b.inert = false; b.drifting = false; b.body.setGravityY(riseG); if (this.boardStep === 2 && !this.board1Clean(s)) this.boardStep = 'free'; }
       if (this.boardStep === 1 && this.isBoard1Starter(b) && (!this.roomOn() || b.roomGreen)) { // 5.7.7: in the room only this section's green counts
-        this.stepHits = (this.stepHits || 0) + 1;
-        if (this.stepHits >= this.greenHitsNeeded(s)) this.showHooray();
+        // 5.7.9: on board 2 the blue is already given at the start, so further green hits are keep-up, not a second gate
+        if (!(this.roomOn() && this.roomSection() === 2 && this.balloons.some((x) => x.jumpBalloon))) {
+          this.stepHits = (this.stepHits || 0) + 1;
+          if (this.stepHits >= this.greenHitsNeeded(s)) this.showHooray();
+        }
       }
       // 5.3: with no wall gems on board 1, hitting the blue step-two balloon passes the board
       // (5.2 passed it by collecting both wall gems). Admin extras on keeps the 5.2 pass.
