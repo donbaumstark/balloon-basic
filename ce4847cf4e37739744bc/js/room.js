@@ -70,6 +70,7 @@ const roomMethods = {
         onComplete: () => { if (b.settling && b.body) { b.settling = false; b.body.reset(x, y1); } } });
     }
     b.restX = b.parkX; b.restY = b.parkY; // where it rests for good (never above hand reach)
+    if (b.roomGreen) this.roomGreenSpot = { x: b.restX, y: b.restY };
     b.cpX = b.parkX; b.cpY = b.parkY; // a settled balloon that reaches the floor pops back to this spot, locked
   },
   // The next section starts: the green is back at its spot, locked until Max touches it (even if it was hit in flight).
@@ -107,8 +108,14 @@ const roomMethods = {
     this.stepHits = 0;
     this.door = { state: 'locked', at: 0 };
     this.board3Origin = null; this.board3DoorX = null;
-    const g = this.balloons.find((b) => b.roomGreen);
+    let g = this.balloons.find((b) => b.roomGreen);
     if (g) this.roomUnpark(g);
+    else { // 5.7.8: the green was popped while it was no longer needed: the new section starts with a fresh one at its rest spot (head height)
+      g = this.spawnBoard1Green(); g.roomGreen = true;
+      const sp = this.roomGreenSpot || { x: g.body.center.x, y: ROOM.greenRestY };
+      g.body.reset(sp.x, ROOM.greenRestY); this.lockBalloon(g); g.cpX = sp.x; g.cpY = ROOM.greenRestY;
+      this.balloons.push(g); this.room.green = g;
+    }
     this.applyWorldBounds();
     this.resetMoveEnergy();
     this.showBoard4Text(`BOARD ${k + 1}`);
@@ -117,19 +124,32 @@ const roomMethods = {
     Rec.event(time, 'roomSection', { from: k, to: k + 1 });
   },
 
-  // A balloon on the floor in the room: the pop, then it floats back to its last spot, locked; that gate's count
-  // starts again. Nothing leaves the room and it is never a game over.
-  roomMiss(b) {
+  // 5.7.8 (Don 9:21 PM): a balloon on the floor in the room is a real pop and the balloon is gone.
+  // The balloon the current gate needs (the green on step 1, the blue on step 2) popping is "out": Try again, the section restarts
+  // with the earlier balloons restored. An earlier, no-longer-needed balloon popping is just removed.
+  roomPop(b) {
+    if (this.over || !b || b.popped) return;
+    b.popped = true; b.settling = false;
     if (getSettings().sound) playPop();
-    const x = b.cpX ?? b.spawnX, y = b.cpY ?? b.spawnY;
-    b.body.reset(x, y);
-    this.lockBalloon(b);
-    b.peakY = null;
-    if (b.roomGreen && this.boardStep === 1) this.stepHits = 0;
-    if (b.jumpBalloon) b.doorHits = 0;
-    this.roomMisses = (this.roomMisses || 0) + 1;
-    this.showBoard4Text('MISSED');
-    Rec.event(this.time.now, 'roomMiss', { id: b.id, color: b.kind.id, misses: this.roomMisses });
+    this.roomPopFx = { x: b.body.center.x, y: b.body.center.y, at: this.time.now, color: b.kind.color };
+    const needed = (b.roomGreen && this.boardStep === 1) || !!b.jumpBalloon;
+    this.roomPops = (this.roomPops || 0) + 1;
+    Rec.event(this.time.now, 'roomPop', { id: b.id, color: b.kind.id, needed, pops: this.roomPops, remaining: this.balloons.length - 1 });
+    if (needed) this.gameOver(b);
+    this.removeBalloonSprite(b);
+    this.balloons = this.balloons.filter((x) => x !== b);
+    this.syncAlias(); this.applyUi();
+  },
+  // The pop ring (drawn here so it shows with the room's objects hidden).
+  roomDrawPop() {
+    const fx = this.roomPopFx; if (!fx) return;
+    const k = (this.time.now - fx.at) / 750;
+    if (k >= 1) { this.roomPopFx = null; return; }
+    if (!this.roomGfx) this.roomGfx = this.add.graphics().setDepth(2.4);
+    const g = this.roomGfx;
+    g.lineStyle(3, 0xffffff, 0.85 * (1 - k));
+    for (let i = 0; i < 8; i += 1) { const a = i * Math.PI / 4; g.lineBetween(fx.x + Math.cos(a) * 10 * (1 + k * 2), fx.y + Math.sin(a) * 10 * (1 + k * 2), fx.x + Math.cos(a) * 22 * (1 + k * 2), fx.y + Math.sin(a) * 22 * (1 + k * 2)); }
+    g.lineStyle(2, fx.color || 0xffffff, 0.7 * (1 - k)).strokeCircle(fx.x, fx.y, 14 + k * 40);
   },
 
   // Every frame: a settled balloon holds its exact spot (the early size ease must not creep it).
@@ -202,7 +222,7 @@ const roomMethods = {
   },
 
   roomDraw() {
-    if (!this.roomOn() || !CEILING_VISIBLE) { if (this.roomGfx) this.roomGfx.clear(); return; } // 5.7.7: invisible for now
+    if (!this.roomOn() || !CEILING_VISIBLE) { if (this.roomGfx) this.roomGfx.clear(); if (this.roomOn()) this.roomDrawPop(); return; } // 5.7.7: invisible for now
     this.roomLampStep(this.time.now);
     if (!this.roomGfx) this.roomGfx = this.add.graphics().setDepth(2.4);
     const g = this.roomGfx; g.clear();
@@ -211,6 +231,7 @@ const roomMethods = {
     g.fillStyle(0x232723, 1).fillRect(L + 10, C - 22, R - L - 10, 22);
     g.lineStyle(3, 0x6f6d66, 1).lineBetween(L, C, R, C);
     for (const o of ROOM_OBJECTS) this.roomDrawObject(g, o);
+    this.roomDrawPop();
   },
   roomDrawObject(g, o) {
     const C = ROOM.ceilY, w = o.x2 - o.x1, cx = (o.x1 + o.x2) / 2;
@@ -250,7 +271,7 @@ const roomMethods = {
     const gl = this.roomGuyLimits(), wb = this.roomBounds();
     return {
       on: true, visible: CEILING_VISIBLE, section: this.roomSection(), left: ROOM.left, wallFace: ROOM.left + WALL, stop: gl.hi, guyLimits: gl, bounds: wb,
-      misses: this.roomMisses || 0, bumps: this.roomBumps || 0, lamp: this.roomLamp ? { ang: +this.roomLamp.ang.toFixed(4), vel: +this.roomLamp.vel.toFixed(4), kicks: this.roomLamp.kicks, maxAng: +this.roomLamp.maxAng.toFixed(4) } : { ang: 0, vel: 0, kicks: 0, maxAng: 0 },
+      pops: this.roomPops || 0, misses: this.roomPops || 0, bumps: this.roomBumps || 0, lamp: this.roomLamp ? { ang: +this.roomLamp.ang.toFixed(4), vel: +this.roomLamp.vel.toFixed(4), kicks: this.roomLamp.kicks, maxAng: +this.roomLamp.maxAng.toFixed(4) } : { ang: 0, vel: 0, kicks: 0, maxAng: 0 },
       objects: ROOM_OBJECTS.map((o) => ({ id: o.id, kind: o.kind, x1: o.x1, x2: o.x2, bottom: o.bottom })), ceilY: ROOM.ceilY,
       covered: this.balloons.every((b) => { const o = this.roomObjectOver(b, b.body.center.x, b.body.y); return !!o && o.bottom === BALLOON_STOP_Y[b.kind.id]; }),
       balloons: this.balloons.map((b) => ({ id: b.id, color: b.kind.id, x: Math.round(b.body.center.x), y: Math.round(b.body.center.y), parked: !!b.parked, locked: !!b.locked, green: !!b.roomGreen, sec: b.roomSec ?? null, active: !!b.jumpBalloon, over: (this.roomObjectOver(b) || {}).id || null })),

@@ -2476,7 +2476,7 @@ class GameScene extends Phaser.Scene {
     // 5.7.3: only the real ground pops a balloon. blocked.down also turns true for a balloon resting on an obstacle, a block,
     // a ledge or any other collider, which popped it as a 'floor' landing high in the air. Those rest and stay in play.
     const onFloor = (b) => b.body && b.body.bottom >= FLOOR_Y - 0.5;
-    if (this.roomOn()) { for (const b of this.balloons) if (onFloor(b)) this.roomMiss(b); return; } // 5.7.6: a miss, never a loss
+    if (this.roomOn()) { for (const b of [...this.balloons]) if (onFloor(b)) this.roomPop(b); return; } // 5.7.8: a floor hit is a real pop; the gate balloon popping is out (Try again)
     if (this.playerBoard4()) {
       for (const b of [...this.balloons]) if (onFloor(b) && b.board4) this.board4Fail(b, 'landed');
     }
@@ -2500,6 +2500,9 @@ class GameScene extends Phaser.Scene {
   }
 
   gameOver(b) {
+    const room = this.roomOn(); // 5.7.8: in the room a lost gate balloon is a gentle "Try again", not "Game over"
+    this.overTitle.setText(room ? 'Try again' : 'Game over');
+    this.overTap.setText(room ? 'Tap to try again' : 'Tap to play again');
     this.over = true;
     this.overAt = this.time.now;
     this.droppedBalloon = b;
