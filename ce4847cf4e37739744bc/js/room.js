@@ -6,6 +6,7 @@
 // open the next section (the hard stop on the right moves out). The board number (level 1-4) still picks each board's
 // rules (walk only, Jump on board 2's green, Run on board 3's green, board 4's higher blue).
 import { board1HeadY, CEILING_VISIBLE, GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chp';
+import { tuneBlueX } from './tune.js?v=20261201v5chp';
 import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5chp';
 import { playPop, playClink } from './sound.js?v=20261201v5chp';
 import * as Rec from './recorder.js?v=20261201v5chp';
@@ -52,7 +53,7 @@ const OVER = 0.7; // an object stops a balloon whose center is within 0.7 r of i
 const roomMethods = {
   roomOn() { const n = this.levelNum(); return !isAdminView() && n >= 1 && n <= 4; },
   roomSection() { return this.levelNum(); },
-  roomBlueX(k = this.roomSection()) { return ROOM.blueX[k]; },
+  roomBlueX(k = this.roomSection()) { return tuneBlueX(k, ROOM.blueX); },
   roomGuyLimits() { return { lo: ROOM.left + WALL + GUY.width / 2 + 1, hi: ROOM.stop[this.roomSection()] }; },
   roomBounds() { return { left: ROOM.left, right: ROOM.stop[this.roomSection()] + BOARD1_VIEW_MARGIN }; },
 
@@ -87,7 +88,7 @@ const roomMethods = {
     if (green.board4) { green.board4 = null; }
     // 5.7.9: board 1 has only the green (five hits finish it), so there is never a section-1 blue to restore.
     for (let j = 2; j < k; j += 1) {
-      const b = this.makeOneBalloon(BLUE, ROOM.blueX[j], BLUE_Y[j]);
+      const b = this.makeOneBalloon(BLUE, this.roomBlueX(j), BLUE_Y[j]);
       b.board1 = true; b.doorHits = 3; b.roomBlue = true; b.roomSec = j;
       this.roomPark(b);
       this.balloons.push(b);

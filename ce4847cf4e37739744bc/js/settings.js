@@ -1,4 +1,5 @@
 import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5chp';
+import { tuneWalkOverlay } from './tune.js?v=20261201v5chp';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],
@@ -278,7 +279,7 @@ function save() {
   try { localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(current)); } catch (e) { /* private mode */ }
 }
 
-export const getSettings = () => current;
+export const getSettings = () => tuneWalkOverlay(current);
 
 export function setSetting(key, value) {
   if (!(key in DEFAULTS)) return;

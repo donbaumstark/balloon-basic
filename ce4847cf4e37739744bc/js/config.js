@@ -136,6 +136,19 @@ export const ROOM_GREEN_RISE = 0.55;
 export const ROOM_GREEN_FALL = 0.33;
 // 5.7.8: in the room Max's head and hands count this much bigger when they touch a balloon (a forgiving touch area; hands also sit a little wider).
 export const ROOM_TOUCH = 1.3;
+// 5.7.12: a small player tune gear on the main link. Set SHOW_TUNE to false to hide the gear
+// and ignore any saved tune values (the game uses these defaults). One-line off.
+export const SHOW_TUNE = true;
+export const STORAGE_TUNE = 'balloon3.tune.v1';
+export const TUNE_DEFAULTS = {
+  spacing: 100,     // px from the green to board 2's blue, and from that blue to board 3's new balloon
+  greenRise: ROOM_GREEN_RISE,
+  greenFall: ROOM_GREEN_FALL,
+  blueFall: ROOM_FALL,
+  touch: ROOM_TOUCH,
+  drain: 4,         // walk drain %/s (run/sprint stay at 2x / 4x this)
+  walkMul: 0.45,
+};
 export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };
 // 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
 // Walk = runSpeed x walkMul = 280 x 0.45 = 126 px/s, run = 280 px/s, balloon time limit 2.5 s: walking covers

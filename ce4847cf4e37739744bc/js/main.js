@@ -15,6 +15,7 @@ import {
   isAdminView, setAdminView, onAdminViewChange, bindAdminEntry, isPlayerToggle,
 } from './settings.js?v=20261201v5chp';
 import { unlockAudio, playPop, playChime, popCount } from './sound.js?v=20261201v5chp';
+import { bindTunePanel, debugForceTuneOff, getTune, resetTune, setTune, roomGreenRise, roomGreenFall, roomBlueFall, roomTouch, tuneEnabled, SHOW_TUNE } from './tune.js?v=20261201v5chp';
 import * as Sound from './sound.js?v=20261201v5chp';
 import * as Rec from './recorder.js?v=20261201v5chp'; // 3.0 session recorder (read-only)
 import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLevelToggle, onLevelChange } from './levels.js?v=20261201v5chp';
@@ -1575,7 +1576,7 @@ class GameScene extends Phaser.Scene {
         } // 5.3: slow drift until touched
         else {
           const board1 = this.board1Flight(b);
-          const fallMul = (board1 ? this.board1GravityMul(s) : 1) * this.earlySpeedMul() * (this.roomOn() ? (b.kind.id === 'green' ? ROOM_GREEN_FALL : ROOM_FALL) : 1); // 5.7.9: green is slower again in the room
+          const fallMul = (board1 ? this.board1GravityMul(s) : 1) * this.earlySpeedMul() * (this.roomOn() ? (b.kind.id === 'green' ? roomGreenFall() : roomBlueFall()) : 1); // 5.7.9: green is slower again in the room
           if (b.body.velocity.y < 0) {
             b.body.setGravityY(b.phys.riseG || b.phys.g * fallMul);
             if (b.peakY != null && b.body.center.y <= b.peakY) { b.body.setVelocityY(0); b.body.setGravityY(b.phys.g * fallMul); b.peakY = null; if (b.reDrift) { b.reDrift = false; b.drifting = true; b.body.setGravityY(0); b.body.setVelocity(0, this.driftSpeed(b, s)); } }
@@ -2045,7 +2046,7 @@ class GameScene extends Phaser.Scene {
     if (b.hitLockUntil && time < b.hitLockUntil) return false; // 5.5 board 2 blue: one hit per hop
     const bx = bb.center.x, by = bb.center.y, r = b.r;
     let best = null;
-    for (const z of this.contactZones(body, who === 'guy' ? this.handScale() * (this.roomOn() ? ROOM_TOUCH : 1) : 1)) {
+    for (const z of this.contactZones(body, who === 'guy' ? this.handScale() * (this.roomOn() ? roomTouch() : 1) : 1)) {
       const d = Math.hypot(bx - z.x, by - z.y);
       if (d < r + z.r && (!best || d < best.d)) best = { ...z, d };
     }
@@ -2061,7 +2062,7 @@ class GameScene extends Phaser.Scene {
       if (hc.mul > 1) rise = Math.min(rise, Math.max(b.phys.H, by - r - HELPER_TOP_MARGIN));
     }
     const gHit = b.phys.g * (board1 ? this.board1GravityMul(s) : 1);
-    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * gHit * rise) * (this.roomOn() && b.kind.id === 'green' ? ROOM_GREEN_RISE : 1); // 5.7.9: slower green rise, same height
+    const launch = (b.phys.riseMul || 1) * Math.sqrt(2 * gHit * rise) * (this.roomOn() && b.kind.id === 'green' ? roomGreenRise() : 1); // 5.7.9: slower green rise, same height
     const riseG = launch * launch / (2 * Math.max(1, rise));
     let newVx = 0;
     if (featureOn('lateralNudge', s)) {
@@ -3258,7 +3259,7 @@ function preventPageGestures() {
   document.addEventListener('dblclick', block, { passive: false });
   document.addEventListener('contextmenu', block);
   const outsideSettings = (e) => {
-    if (!e.target.closest || !e.target.closest('#settings')) e.preventDefault();
+    if (!e.target.closest || !e.target.closest('#settings, #tune-panel, #settings-btn')) e.preventDefault();
   };
   document.addEventListener('touchmove', outsideSettings, { passive: false });
 }
@@ -3301,6 +3302,7 @@ const game = new Phaser.Game({
 
 const sceneRef = () => game.scene.getScene('game');
 buildSettingsPanel(sceneRef);
+bindTunePanel(sceneRef);
 Rec.bindLogView(); // recorder hook: 'Log' button in the gear panel
 
 if (debugEnabled()) {
@@ -3330,6 +3332,12 @@ if (debugEnabled()) {
     settings: () => ({ ...getSettings() }),
     set: (k, v) => setSetting(k, v),
     defaults: () => ({ ...DEFAULTS }),
+    tune: () => getTune(),
+    setTune: (k, v) => setTune(k, v),
+    resetTune: () => resetTune(),
+    tuneEnabled: () => tuneEnabled(),
+    showTune: () => SHOW_TUNE,
+    forceTuneOff: (on) => debugForceTuneOff(on),
   };
 }
 if (debugEnabled()) window.__balloon3Log = Rec; // recorder hook (debug only)

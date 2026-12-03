@@ -102,6 +102,37 @@
     }
     #settings-btn[aria-expanded="true"] { border-color: #c9a227; color: #c9a227; }
     #settings-btn svg { width: 22px; height: 22px; display: block; }
+
+    /* 5.7.12: small player tune panel (SHOW_TUNE). It hangs off the gear and does not cover the play field. */
+    #tune-panel {
+      position: absolute; top: 100%; right: 0; z-index: 8;
+      width: min(280px, calc(100vw - 24px)); max-height: min(52dvh, 420px);
+      overflow: auto; -webkit-overflow-scrolling: touch;
+      box-sizing: border-box; margin-top: 6px;
+      background: #0f1210; border: 1px solid #3a3e3a; border-radius: 10px;
+      padding: 10px 12px 8px; color: #eceae4;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      touch-action: auto;
+    }
+    #tune-panel[hidden] { display: none; }
+    #tune-panel, #tune-panel * { touch-action: auto; }
+    #tune-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #c9a227; }
+    .tune-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center;
+      margin: 0 0 6px; font-size: 12px;
+    }
+    .tune-name { color: #eceae4; }
+    .tune-value { color: #9a9890; font-variant-numeric: tabular-nums; }
+    .tune-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    .tune-actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2e2a; }
+    .tune-actions button {
+      appearance: none; -webkit-appearance: none; flex: 1; min-height: 36px; padding: 6px 8px;
+      border: 1px solid #3a3e3a; border-radius: 8px; background: #2a2e2a; color: #eceae4;
+      font: 13px ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; cursor: pointer;
+    }
+    #tune-reset { border-color: #c9a227; color: #c9a227; }
+    #chrome { position: relative; }
     #game {
       box-sizing: border-box; flex: 1 1 auto; min-height: 0; width: 100%;
       overflow: hidden;
@@ -218,6 +249,15 @@
         <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H8a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V8c.3.6.9 1 1.5 1H21a2 2 0 0 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1z"></path>
       </svg>
     </button>
+
+    <div id="tune-panel" hidden role="dialog" aria-label="Tune">
+      <h2>Tune</h2>
+      <div id="tune-body"></div>
+      <div class="tune-actions">
+        <button type="button" id="tune-reset">Reset to defaults</button>
+        <button type="button" id="tune-close">Close</button>
+      </div>
+    </div>
   </div>
   <div id="game"></div>
   <div id="level-up" hidden role="dialog" aria-labelledby="level-up-congrats">
