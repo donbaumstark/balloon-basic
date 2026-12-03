@@ -28,6 +28,7 @@ export const ROOM = {
   lampKick: 0.2, lampKickMax: 0.35, lampK: 16, lampDamp: 1.1, lampMaxAng: 0.12, // the lamp's sway (rad, rad/s): a few degrees, rings out in ~3 s
   greenRestY: board1HeadY(),  // 5.7.8: the green spawns and rests at HEAD height (y 612): Max touches it by walking into it (no jump needed)
   settleMs: 600,
+  keepHits: 5, // 5.7.9: from board 2 on, a round clears when at least 2 balloons are still up with this many hits each, and the board's new balloon is one of those two
 };
 
 const BLUE = BALLOON_KINDS.find((k) => k.id === 'blue');
@@ -97,6 +98,23 @@ const roomMethods = {
   roomGiveCurrentBlue() {
     if (!this.roomOn() || this.balloons.some((b) => b.jumpBalloon)) return;
     this.spawnJumpBalloon();
+    for (const x of this.balloons) x.gateHits = 0; // board-1 hits do not count toward board 2's gate
+  },
+  // 5.7.9 (Don 2:24-2:25 PM): from board 2 on, a round clears when Max keeps at least 2 balloons up with
+  // ROOM.keepHits each, AND the board's new balloon is one of those two. 5.7.9 only builds this on board 2.
+  roomRoundClear() {
+    if (!this.roomOn() || this.roomSection() !== 2) return false;
+    const need = ROOM.keepHits;
+    const up = this.balloons.filter((x) => x.body);
+    const withHits = up.filter((x) => (x.gateHits || 0) >= need);
+    const newbie = up.find((x) => x.jumpBalloon); // this board's new balloon: its 5 hits are required specifically
+    return withHits.length >= 2 && !!newbie && (newbie.gateHits || 0) >= need;
+  },
+  roomGateHit(b, time) {
+    if (!b || !this.roomOn() || this.roomSection() !== 2 || this.over) return false;
+    b.gateHits = (b.gateHits || 0) + 1;
+    if (this.roomRoundClear()) { this.roomNext(time); return true; }
+    return false;
   },
 
   // The section's last blue hit: no card, no reset. The blue settles where it is, the next board's rules start,
@@ -140,7 +158,8 @@ const roomMethods = {
     b.popped = true; b.settling = false;
     if (getSettings().sound) playPop();
     this.roomPopFx = { x: b.body.center.x, y: b.body.center.y, at: this.time.now, color: b.kind.color };
-    const needed = (b.roomGreen && this.boardStep === 1) || !!b.jumpBalloon;
+    // 5.7.9 board 2: both the green and the new blue are needed (the clear requires both still up). Either popping is out.
+    const needed = this.roomSection() === 2 ? !!(b.roomGreen || b.jumpBalloon) : ((b.roomGreen && this.boardStep === 1) || !!b.jumpBalloon);
     this.roomPops = (this.roomPops || 0) + 1;
     Rec.event(this.time.now, 'roomPop', { id: b.id, color: b.kind.id, needed, pops: this.roomPops, remaining: this.balloons.length - 1 });
     if (needed) this.gameOver(b);

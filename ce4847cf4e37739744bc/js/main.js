@@ -2095,7 +2095,8 @@ class GameScene extends Phaser.Scene {
       // 5.3: with no wall gems on board 1, hitting the blue step-two balloon passes the board
       // (5.2 passed it by collecting both wall gems). Admin extras on keeps the 5.2 pass.
       // 5.5: the blue needs doorHits hits (each refills its time limit); the last one opens the door.
-      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen && this.boardStep !== 'door') {
+      if (this.roomOn() && this.roomSection() === 2 && who === 'guy') this.roomGateHit(b, time); // 5.7.9: 5+5, both up, the new blue's 5 hits are required
+      if (b.jumpBalloon && this.board1Clean(s) && !this.winOpen && this.boardStep !== 'door' && !(this.roomOn() && this.roomSection() === 2)) {
         b.doorHits = (b.doorHits || 0) + 1;
         Rec.event(time, 'doorHit', { n: b.doorHits, of: this.doorHitsNeeded(s) });
         if (b.doorHits >= this.doorHitsNeeded(s)) this.startDoorOpen(time);
