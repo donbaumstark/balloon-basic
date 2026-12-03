@@ -21,7 +21,7 @@ import { LEVEL_MIN, LEVEL_MAX, LEVEL_TOGGLES, clampLevel, getLevelToggles, setLe
 import { openBadges, badgeCountText } from './badges.js?v=20261201v5chl';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chl';
 import { installChapter1 } from './chapter1.js?v=20261201v5chl'; // 5.8+: player boards 5-8
-import { installRoom } from './room.js?v=20261201v5chl'; // 5.7.6: player boards 1-4 are one connected room
+import { installRoom, ROOM } from './room.js?v=20261201v5chl'; // 5.7.6: player boards 1-4 are one connected room
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -594,7 +594,7 @@ class GameScene extends Phaser.Scene {
 
   spawnBoard1Green() {
     const x = BALLOON_START.x + BOARD1_SPAWN_DX;
-    const y = this.earlySpawnY(BOARD1_SPAWN_Y);
+    const y = this.roomOn() ? ROOM.green.y : this.earlySpawnY(BOARD1_SPAWN_Y); // 5.7.8: in the room the green waits at head height (no early lift)
     // No height/rise-speed spread: board-1 airtime has to stay under the
     // run-to-wall budget, so the first balloon is deterministic.
     const kind = KIND_BY_ID.green;

@@ -5,7 +5,7 @@
 // Each section keeps its hard gate: the green's hits settle it before the section's blue unlocks, and the blue's 3 hits
 // open the next section (the hard stop on the right moves out). The board number (level 1-4) still picks each board's
 // rules (walk only, Jump on board 2's green, Run on board 3's green, board 4's higher blue).
-import { CEILING_VISIBLE, GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_SPAWN_Y, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chl';
+import { board1HeadY, CEILING_VISIBLE, GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5chl';
 import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5chl';
 import { playPop, playClink } from './sound.js?v=20261201v5chl';
 import * as Rec from './recorder.js?v=20261201v5chl';
@@ -14,7 +14,7 @@ import { loadProgress, saveProgress, markCleared } from './progress.js?v=2026120
 // World px. The left wall's outer edge is ROOM.left (Max starts beside it at BALLOON_START.x 780, the green at 910 as before).
 export const ROOM = {
   left: BALLOON_START.x - 60,
-  green: { x: BALLOON_START.x + BOARD1_SPAWN_DX, y: BOARD1_SPAWN_Y },
+  green: { x: BALLOON_START.x + BOARD1_SPAWN_DX, y: board1HeadY() },
   blueX: { 1: 1080, 2: 1330, 3: 1700, 4: 1980 }, // each section's blue, left to right (its height is the board's own)
   stop: { 1: 1240, 2: 1500, 3: 1840, 4: 2120 },  // hard stop for Max's center per section (right side)
   // Float (5.7.6 B1): a hit balloon floats up until something stops it: the object hanging over it, else the ceiling.
@@ -26,7 +26,7 @@ export const ROOM = {
   wobble: 0.08,      // bump wobble: squash share (draw only)
   wobbleMs: 450,
   lampKick: 0.2, lampKickMax: 0.35, lampK: 16, lampDamp: 1.1, lampMaxAng: 0.12, // the lamp's sway (rad, rad/s): a few degrees, rings out in ~3 s
-  greenRestY: 575,  // a settled green waits no higher than this (balloon center y; standing hands reach 540)
+  greenRestY: board1HeadY(),  // 5.7.8: the green spawns and rests at HEAD height (y 612): Max touches it by walking into it (no jump needed)
   settleMs: 600,
 };
 
