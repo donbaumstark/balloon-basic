@@ -15,7 +15,7 @@ import { loadProgress, saveProgress, markCleared } from './progress.js?v=2026120
 export const ROOM = {
   left: BALLOON_START.x - 60,
   green: { x: BALLOON_START.x + BOARD1_SPAWN_DX, y: board1HeadY() },
-  blueX: { 1: 1080, 2: 1330, 3: 1700, 4: 1980 }, // each section's blue, left to right (its height is the board's own)
+  blueX: { 1: 1080, 2: 1130, 3: 1700, 4: 1980 }, // each section's blue, left to right (its height is the board's own). 5.7.9: board 2's blue sits closer to the green so Max can keep both up by walking between them
   stop: { 1: 1240, 2: 1500, 3: 1840, 4: 2120 },  // hard stop for Max's center per section (right side)
   // Float (5.7.6 B1): a hit balloon floats up until something stops it: the object hanging over it, else the ceiling.
   ceilY: 300,        // room ceiling line, drawn (balloon top stops here when nothing lower is above it)
