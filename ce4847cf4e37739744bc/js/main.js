@@ -902,6 +902,8 @@ class GameScene extends Phaser.Scene {
     if (this.hoorayText) this.hoorayText.setVisible(false);
     if (this.winOpen) return;
     this.physics.resume();
+    // 5.7.9: in the room, five green hits finish board 1 (HOORAY already shown). No blue on board 1; board 2 is next.
+    if (this.roomOn() && this.roomSection() === 1) { this.roomNext(this.time.now); return; }
     // 5.2: both the default board and the level-breaks L1 path move to the
     // pinned blue jump balloon after five green hits (board 1.2).
     this.startBoardStep2();

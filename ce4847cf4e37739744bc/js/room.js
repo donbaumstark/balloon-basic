@@ -84,7 +84,8 @@ const roomMethods = {
     this.board3Origin = null; this.board3DoorX = null;
     green.roomGreen = true; green.cpX = green.body.center.x; green.cpY = green.body.center.y;
     if (green.board4) { green.board4 = null; }
-    for (let j = 1; j < k; j += 1) {
+    // 5.7.9: board 1 has only the green (five hits finish it), so there is never a section-1 blue to restore.
+    for (let j = 2; j < k; j += 1) {
       const b = this.makeOneBalloon(BLUE, ROOM.blueX[j], BLUE_Y[j]);
       b.board1 = true; b.doorHits = 3; b.roomBlue = true; b.roomSec = j;
       this.roomPark(b);
