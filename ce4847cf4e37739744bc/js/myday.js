@@ -162,6 +162,7 @@ export function makeMyDayScene(GameScene) {
       this.applyWorldBounds();
       this.mdDrawScale();
       this.mdLabels = new Map();
+      this.applyUi();
       for (const fn of listeners) fn(this);
       Rec.event(this.time.now, 'myday', { items: this.mdItems.length });
     }
