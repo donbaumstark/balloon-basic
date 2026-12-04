@@ -16,7 +16,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Grape.",
       "focus": "partial",
       "gcolor": "Grape",
-      "oneHit": true
+      "oneHit": true,
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Shopping",
@@ -29,7 +31,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Graphite.",
       "focus": "partial",
       "gcolor": "Graphite",
-      "oneHit": true
+      "oneHit": true,
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Project photo",
@@ -42,7 +46,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "partial",
       "gcolor": "Peacock",
-      "oneHit": true
+      "oneHit": true,
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Work",
@@ -57,7 +63,10 @@
       "gcolor": "Default",
       "hitSecs": 105,
       "hitFixed": true,
-      "pay": "work"
+      "pay": "work",
+      "loc": "",
+      "locSource": "calendar location field is empty: home",
+      "anchor": true
     },
     {
       "title": "Dashcam clips",
@@ -69,7 +78,9 @@
       "calendar": "primary",
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "partial",
-      "gcolor": "Peacock"
+      "gcolor": "Peacock",
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Team Ties",
@@ -82,7 +93,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Tangerine.",
       "focus": "full",
       "gcolor": "Tangerine",
-      "pausesWork": true
+      "pausesWork": true,
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Lunch",
@@ -96,7 +109,9 @@
       "focus": "partial",
       "gcolor": "Tangerine",
       "pausesWork": true,
-      "oneHit": true
+      "oneHit": true,
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Ref: Purple v Coldwater",
@@ -110,7 +125,9 @@
       "focus": "full",
       "exclusive": true,
       "gcolor": "Peacock",
-      "pay": "ref"
+      "pay": "ref",
+      "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 2)",
+      "locSource": "calendar location field (read-only read, Dec 3 2026)"
     },
     {
       "title": "Ref: Pink v Coldwater",
@@ -124,7 +141,9 @@
       "focus": "full",
       "exclusive": true,
       "gcolor": "Peacock",
-      "pay": "ref"
+      "pay": "ref",
+      "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 1)",
+      "locSource": "calendar location field (read-only read, Dec 3 2026)"
     },
     {
       "title": "Christmas Lights",
@@ -139,7 +158,9 @@
       "gcolor": "Tomato",
       "exclusive": true,
       "slowFall": true,
-      "lockMins": 10
+      "lockMins": 10,
+      "loc": "Mercer County Fairgrounds, 1001 W Market St, Celina, OH 45822",
+      "locSource": "calendar location field (read-only read, Dec 3 2026)"
     },
     {
       "title": "Ref: Celina FC v Red",
@@ -153,7 +174,9 @@
       "focus": "full",
       "exclusive": true,
       "gcolor": "Peacock",
-      "pay": "ref"
+      "pay": "ref",
+      "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 2)",
+      "locSource": "calendar location field (read-only read, Dec 3 2026)"
     },
     {
       "title": "Ref: Blue v SM Huber",
@@ -167,7 +190,9 @@
       "focus": "full",
       "exclusive": true,
       "gcolor": "Peacock",
-      "pay": "ref"
+      "pay": "ref",
+      "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 1)",
+      "locSource": "calendar location field (read-only read, Dec 3 2026)"
     },
     {
       "title": "Ref: Purple v Coldwater",
@@ -181,7 +206,9 @@
       "focus": "full",
       "exclusive": true,
       "gcolor": "Peacock",
-      "pay": "ref"
+      "pay": "ref",
+      "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 1)",
+      "locSource": "calendar location field (read-only read, Dec 3 2026)"
     },
     {
       "title": "Traitors",
@@ -194,7 +221,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Tomato.",
       "focus": "partial",
       "exclusive": true,
-      "gcolor": "Tomato"
+      "gcolor": "Tomato",
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Capitals @ Oilers",
@@ -207,7 +236,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Tomato.",
       "focus": "partial",
       "exclusive": true,
-      "gcolor": "Tomato"
+      "gcolor": "Tomato",
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     },
     {
       "title": "Impractical Jokers",
@@ -220,7 +251,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Tomato.",
       "focus": "partial",
       "exclusive": true,
-      "gcolor": "Tomato"
+      "gcolor": "Tomato",
+      "loc": "",
+      "locSource": "calendar location field is empty: home"
     }
   ],
   "focusNote": "focus = how much attention the event needs: background | partial | full. Every touch sends any balloon to the ceiling; the focus sets how long the balloon then takes to fall from the ceiling to the floor. background (Work): 105 s real time (1:45), fixed, not scaled by Day speed (hitSecs 105, FOCUS.background). A later algorithm may vary Work's time; not built yet. partial 30-60 s (by event length) and full 4 s are real seconds at Day speed 4 and scale with Day speed. Optional per-event hitSecs / hitFixed override.",
@@ -230,5 +263,6 @@
   "pausesWorkNote": "pausesWork: true on orange (Tangerine) work-special balloons (Lunch, Team Ties). Touching one sends the Work balloon to the ceiling and holds it there while that orange balloon is still up. Lunch is also oneHit: one touch and it floats for the rest of its 30 min event. Team Ties is full focus: it must be kept up with repeated hits for the whole meeting; if it hits the floor, Work starts falling again. When the orange balloon ends or pops, Work resumes its normal 105 s fall from the top.",
   "lightsNote": "Christmas Lights (slowFall + lockMins 10 + exclusive): appears at 6 PM at the ceiling and drifts down so it would land at 9 PM if untouched. Missing it is no penalty (state gone: neither won nor lost). A touch starts a 10 game-minute rise; during that rise he is locked to Lights and other hits do not count. When the rise reaches the ceiling he is free again; Lights stays in play and moves on its timer (safe: auto-rebounds, never pops) until 9 PM, then it is won. It drops on a side wall like the ref games.",
   "placementNote": "5.7.17 placement: Work is always at the center. Compatible balloons drop near the center, spaced by MD_PLACE in js/myday.js so he can reach every simultaneously-active compatible balloon within its between-hits time at walk speed. Exclusive balloons (refs, Lights, Traitors, Oilers, Jokers) always drop at a side wall; two overlapping exclusives get opposite walls. Distance/reachFrac tuning is a follow-up.",
-  "payNote": "5.7.20 (GAM-57): events with a pay key pay money when WON. ref = $30 per game (Bio, indoor, one ref). work = PLACEHOLDER rate only (Don's Capital One pay is not stored; shown as an estimate, not banked). Rates live in js/config.js PAY. The Spark trip is not in this file: this day already has 16 events (the hard 16-balloon limit); it is in today-spark.json (?today=spark)."
+  "payNote": "5.7.20 (GAM-57): events with a pay key pay money when WON. ref = $30 per game (Bio, indoor, one ref). work = PLACEHOLDER rate only (Don's Capital One pay is not stored; shown as an estimate, not banked). Rates live in js/config.js PAY. The Spark trip is not in this file: this day already has 16 events (the hard 16-balloon limit); it is in today-spark.json (?today=spark).",
+  "locNote": "5.7.22 (GAM-59): loc is the calendar event's location field, read read-only from Don's Google Calendar for Dec 3 2026 (primary + REFSIX). Empty = home. The sub-spot in parentheses or the title (Field 1 / Field 2) makes a separate spot at the same address. Overlapping balloons at different spots are rivals; two overlapping full-focus/exclusive balloons are always rivals; same spot is fine when at most one is full. anchor: Work is the anchor balloon (autoplay keeps a time reserve to get back to it)."
 }
