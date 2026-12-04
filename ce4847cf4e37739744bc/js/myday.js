@@ -7,6 +7,7 @@ import * as Rec from './recorder.js?v=20261201v5chz';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5chz';
 import { getSettings } from './settings.js?v=20261201v5chz';
 import { playChime } from './sound.js?v=20261201v5chz';
+import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5chz';   // 5.7.22 autoplay + run log
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -89,8 +90,8 @@ export const MD_PLACE = {
   maxCompat: 110,       // clamp: compatible balloons stay near the center
   minCompat: 36,        // a little offset so they do not sit on top of Work
   compatGap: 44,        // spacing between compatible balloons around the center
-};
   innerGap: 95,         // 5.7.22: a third or fourth overlapping rival drops this far in from a wall, so he never touches it while he keeps the one at the wall
+};
 export const MD_X_MIN = MD_PLACE.wallLo, MD_X_MAX = MD_PLACE.wallHi;
 export const MD_NEAR = 84;   // kept for custom-balloon slots; Today placement uses MD_PLACE
 const SLOT_X = [62, 124, 266, 328];
@@ -398,8 +399,11 @@ export function makeMyDayScene(GameScene) {
       for (const fn of listeners) fn(this);
       Rec.event(this.time.now, 'myday', { items: this.mdItems.length });
       try {   // 5.7.21: auto-load the calendar day on open (today.json). ?today=spark loads the Spark test day; ?today=off keeps the free board; custom balloons added this session skip the auto-load.
-        const tq = (new URLSearchParams(location.search).get('today') || '').toLowerCase();
+        const q = new URLSearchParams(location.search), tq = (q.get('today') || '').toLowerCase();
+        this.mdAutoOn = q.get('auto') === '1' && tq !== 'off' && tq !== '0';   // 5.7.22: ?auto=1 plays the whole day by the rules (see js/autoplay.js)
+        this.mdAutoWhich = tq === 'spark' ? 'spark' : undefined;
         if (tq === 'off' || tq === '0') { /* free board */ }
+        else if (this.mdAutoOn) this.mdTodayLoad(this.mdAutoWhich, 'auto');
         else if (tq === 'spark') this.mdTodayLoad('spark');
         else if (tq) this.mdTodayLoad();
         else if (!mdCustomSession) this.mdTodayLoad(undefined, 'auto');
@@ -422,6 +426,7 @@ export function makeMyDayScene(GameScene) {
       this.mdScaleGfx = g;
     }
     update(time, delta) {
+      if (this.mdPilot) this.mdPilot.step(time);   // 5.7.22: autoplay steers (the same steer input as a finger) and the run log watches, before the guy moves
       super.update(time, delta);
       for (const b of this.balloons) {
         if (!b.body) continue;
@@ -462,6 +467,7 @@ export function makeMyDayScene(GameScene) {
       this.balloons = [];
       const day = buildToday(data);
       this.mdLockedTo = null;
+      if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
       this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
@@ -476,6 +482,7 @@ export function makeMyDayScene(GameScene) {
       this.mdScaleGfx.setVisible(false); this.mdDrawScale2();
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
+      this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -574,6 +581,7 @@ export function makeMyDayScene(GameScene) {
     mdTodayStop(restore = true) {
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
       this.balloons = []; this.mdLockedTo = null;
+      if (this.mdPilot) { this.mdPilot.destroy(); this.mdPilot = null; }
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
@@ -620,6 +628,12 @@ export function makeMyDayScene(GameScene) {
       if (side(it)) {   // (3) mutually exclusive balloons go to the far side walls; two that overlap get opposite walls
         const xs = upOf(side);
         if (!xs.length) return it.idx % 2 ? hi : lo;
+        if (!it.slowFall) {   // 5.7.22: two walls plus two inner spots; the spot farthest from every side balloon in the air (walls win a tie)
+          const spots = [lo, hi, lo + MD_PLACE.innerGap, hi - MD_PLACE.innerGap];
+          let best = spots[0], bd = -1;
+          for (const x of spots) { const d = Math.min(...xs.map((p) => Math.abs(p - x))); if (d > bd + 0.5) { bd = d; best = x; } }
+          return best;
+        }
         const nLo = xs.filter((x) => Math.abs(x - lo) <= Math.abs(x - hi)).length, nHi = xs.length - nLo;
         if (nLo !== nHi) return nLo < nHi ? lo : hi;
         return Math.abs(xs[0] - lo) <= Math.abs(xs[0] - hi) ? hi : lo;
@@ -628,12 +642,6 @@ export function makeMyDayScene(GameScene) {
       const taken = upOf((o) => !side(o));
       if (!taken.includes(C)) taken.unshift(C);
       const allowed = Math.min(this.mdCompatReach(it), ...((t.items || []).filter((o) => o !== it && o.state === 'up' && !side(o)).map((o) => this.mdCompatReach(o))));
-        if (!it.slowFall) {   // 5.7.22: two walls plus two inner spots; the spot farthest from every side balloon in the air (walls win a tie)
-          const spots = [lo, hi, lo + MD_PLACE.innerGap, hi - MD_PLACE.innerGap];
-          let best = spots[0], bd = -1;
-          for (const x of spots) { const d = Math.min(...xs.map((p) => Math.abs(p - x))); if (d > bd + 0.5) { bd = d; best = x; } }
-          return best;
-        }
       const gap = MD_PLACE.compatGap, cands = [];
       for (let k = 1; k <= 6; k++) cands.push(C + k * gap, C - k * gap);
       const ok = cands.filter((x) => Math.abs(x - C) <= allowed + 1 && x > lo + 40 && x < hi - 40);
@@ -721,6 +729,11 @@ export function makeMyDayScene(GameScene) {
       this.mdTodayUi();
     }
     mdTodayUi() { this.applyUi(); for (const fn of listeners) fn(this); }
+    mdDaySpeed() { return daySpeed(); }
+    // 5.7.22 autoplay: the button (or ?auto=1) reloads the day from its first event and plays it; Stop hands the guy back
+    mdAutoStart(which) { this.mdAutoOn = true; if (which !== undefined) this.mdAutoWhich = which; return this.mdTodayLoad(this.mdAutoWhich, 'auto'); }
+    mdAutoStop() { this.mdAutoOn = false; if (this.mdPilot) this.mdPilot.setDrive(false); for (const fn of listeners) fn(this); }
+    mdLastReport() { try { return JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (e) { return null; } }
     mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); } }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;

@@ -1,0 +1,236 @@
+// 5.7.22 (GAM-59) My Day autoplay and run log. Open with ?auto=1 or the "Autoplay my day" button in + Balloon.
+// The autoplayer steers the guy with the same steer input a finger uses (no teleports, no extra powers) and plays the day by Don's rules:
+//  1. ANCHOR: Work (anchor: true) is the anchor. He roams and takes any other balloon, but keeps a time reserve: when
+//     (walk time to the anchor + AUTO_RULES.anchorMarginSecs) >= the anchor's time to the floor, he drops what he is doing and goes to it.
+//  2. LIGHTS: once Lights is taken he is location-locked there until it ends (the game enforces it; lockException balloons still count).
+//  3. LOCATION: rivals come from buildToday (different spots, or two full/exclusive, overlapping in time).
+//  4. RIVAL PICK (one simple rule): higher pay, then higher focus (full > partial > background), then earlier start, then listed first.
+//     A balloon he already caught keeps its place. Every pick not settled by pay is logged as a DECISION for Don.
+//  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
+//     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
+import { payFor, fmtMoney } from './pay.js?v=20261201v5chz';
+
+export const AUTO_KEY = 'balloon3.autoplay.v1';
+export const AUTO_RULES = {
+  anchorMarginSecs: 1.5,   // the reserve: seconds of slack on top of the walk back to the anchor
+  replanMs: 250,           // how often the plan is redone (real ms)
+  pickOrder: ['higher pay', 'higher focus', 'earlier start', 'listed first'],
+};
+const FOCUS_RANK = { background: 0, partial: 1, full: 2 };
+export const fmtT = (min) => { if (!Number.isFinite(min)) return '-'; const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+export const payCents = (it) => { const p = payFor(it); return p ? p.cents : 0; };
+const name = (it) => (it ? `${it.title}${/field\s*\d/i.test(it.loc || '') ? ` (${/field\s*\d+/i.exec(it.loc)[0]})` : ''}` : '-');
+const span = (it) => `${fmtT(it.start)}\u2013${fmtT(it.end)}`;
+const rankSort = (a, b) => (payCents(b) - payCents(a)) || ((FOCUS_RANK[b.focus] || 0) - (FOCUS_RANK[a.focus] || 0)) || (a.start - b.start) || (a.idx - b.idx);
+// which of two rivals wins, and by which step of the rule
+export function compareRank(a, b) {
+  const pa = payCents(a), pb = payCents(b);
+  if (pa !== pb) return { win: pa > pb ? a : b, rule: 'higher pay' };
+  const fa = FOCUS_RANK[a.focus] || 0, fb = FOCUS_RANK[b.focus] || 0;
+  if (fa !== fb) return { win: fa > fb ? a : b, rule: 'higher focus' };
+  if (a.start !== b.start) return { win: a.start < b.start ? a : b, rule: 'earlier start' };
+  return { win: a.idx < b.idx ? a : b, rule: 'listed first' };
+}
+// Greedy plan over the balloons still to play: caught ones first, then by rank; each one is kept unless a kept rival blocks it.
+// opts.lockedTo: the Lights item he is locked at; opts.reachable(it): may a balloon that was skipped as a rival come back now?
+export function planDay(items, { committed = [], lockedTo = null, wasSkipped = new Set(), reachable = () => true } = {}) {
+  const live = items.filter((it) => it.state === 'waiting' || it.state === 'up');
+  const keep = [], skip = new Map();
+  const order = [...live.filter((it) => committed.includes(it)), ...live.filter((it) => !committed.includes(it)).sort(rankSort)];
+  for (const it of order) {
+    if (lockedTo && it !== lockedTo && !it.lockException && it.start < lockedTo.end) { skip.set(it.idx, { by: lockedTo.idx, rule: `locked at ${lockedTo.short} until it ends`, kind: 'lock' }); continue; }
+    const blk = keep.find((k) => (k.rivals || []).includes(it.idx));
+    if (blk) { const c = compareRank(blk, it); skip.set(it.idx, { by: blk.idx, rule: c.rule, caught: committed.includes(blk), kind: 'rival' }); continue; }
+    if (wasSkipped.has(it.idx) && it.state === 'up' && !reachable(it)) { skip.set(it.idx, { by: null, rule: 'its rivals are over, but it lands before he can get there', kind: 'late' }); continue; }
+    keep.push(it);
+  }
+  return { keep: new Set(keep.map((k) => k.idx)), skip };
+}
+
+export class AutoPilot {
+  constructor(sc, { drive = false } = {}) {
+    this.sc = sc; this.drive = drive; this.mode = 'roam'; this.target = null; this.lastPlan = -1e9; this.plan = null;
+    this.prev = new Map(); this.firstCatch = new Map(); this.skipSeen = new Map(); this.decided = new Set();
+    this.log = []; this.decisions = []; this.flags = []; this.outcomes = []; this.report = null; this.anchorBounces = 0;
+    this.startedAt = null;
+    this.onErr = (e) => this.flag(null, `script error: ${(e && (e.message || (e.reason && e.reason.message))) || 'unknown'}`);
+    try { window.addEventListener('error', this.onErr); window.addEventListener('unhandledrejection', this.onErr); } catch (e) { /* no window */ }
+    if (this.drive) this.mkLabel();
+  }
+  mkLabel() {
+    if (this.label || !this.sc.add) return;
+    this.label = this.sc.add.text(26, 700, 'AUTO', { fontFamily: 'system-ui, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#7ee08a', stroke: '#0f1210', strokeThickness: 3 }).setOrigin(0, 0.5).setDepth(9);
+  }
+  setDrive(on) {
+    this.drive = !!on;
+    if (on) this.mkLabel(); else { if (this.label) { this.label.destroy(); this.label = null; } if (this.sc.steer) this.sc.steer.id = null; }
+  }
+  destroy() {
+    try { window.removeEventListener('error', this.onErr); window.removeEventListener('unhandledrejection', this.onErr); } catch (e) { /* */ }
+    if (this.label) { this.label.destroy(); this.label = null; }
+    if (this.drive && this.sc.steer) this.sc.steer.id = null;
+  }
+  clock() { return this.sc.today ? this.sc.today.clock : 0; }
+  ev(type, it, extra = {}) { this.log.push({ at: fmtT(this.clock()), min: +this.clock().toFixed(1), type, balloon: it ? name(it) : null, ...extra }); }
+  flag(it, why) { const f = { at: fmtT(this.clock()), balloon: it ? `${name(it)} ${span(it)}` : null, why }; this.flags.push(f); this.ev('FLAG', it, { why }); }
+  decide(key, d) { if (this.decided.has(key)) return; this.decided.add(key); this.decisions.push({ at: fmtT(this.clock()), ...d }); }
+  replan() {
+    const sc = this.sc, t = sc.today, items = t.items, v = sc.mdWalkSpeed(), gx = sc.guy.body.center.x;
+    const old = this.plan;
+    const committed = items.filter((it) => it.state === 'up' && this.firstCatch.has(it.idx) && (!old || old.keep.has(it.idx)));
+    const reachable = (it) => { const b = sc.mdTodayBalloon(it); if (!b || !b.body) return false; return Math.abs(b.body.center.x - gx) / v + 0.3 < sc.mdGroundSecs(b); };
+    const plan = planDay(items, { committed, lockedTo: sc.mdLockedTo || null, wasSkipped: new Set(this.skipSeen.keys()), reachable });
+    for (const [idx, s] of plan.skip) {
+      const it = items[idx], by = s.by != null ? items[s.by] : null, prevS = this.skipSeen.get(idx);
+      if (!prevS || prevS.by !== s.by || prevS.kind !== s.kind) {   // a new skip (the blocker getting caught later does not change why)
+        this.skipSeen.set(idx, { ...s, at: fmtT(this.clock()) });
+        this.ev('skip', it, { for: by ? name(by) : null, rule: s.rule });
+        if (s.kind === 'rival' && by && s.rule !== 'higher pay' && !s.caught) {
+          this.decide(`${s.by}>${idx}`, { pick: `${name(by)} ${span(by)}`, over: `${name(it)} ${span(it)}`, rule: s.rule,
+            why: s.rule === 'listed first' ? 'same pay, same focus, same start: the rule falls through to the calendar order. Your call.' :
+              s.rule === 'higher focus' ? `same pay; ${by.short} needs more focus (${by.focus} vs ${it.focus}).` :
+              `same pay and focus; ${by.short} starts first. They overlap ${Math.round(Math.min(by.end, it.end) - Math.max(by.start, it.start))} min.` });
+        }
+        const ov = by ? Math.min(by.end, it.end) - Math.max(by.start, it.start) : 0;
+        if (s.kind === 'rival' && by && s.rule === 'higher pay' && ov > 0 && ov <= 0.25 * (it.end - it.start)) {   // the rule is clear, but the clash is small: a preference question
+          this.decide(`ov${s.by}>${idx}`, { pick: `${name(by)} ${span(by)}`, over: `${name(it)} ${span(it)}`, rule: 'higher pay',
+            why: `they only overlap ${Math.round(ov)} min of ${it.short}'s ${Math.round(it.end - it.start)} min. He joins ${it.short} after ${by.short} only if it has not landed yet. Allow a short clash instead? Your call.` });
+        }
+      }
+    }
+    for (const idx of plan.keep) if (this.skipSeen.has(idx) && !(old && old.keep.has(idx)) && old) { this.ev('back-in-play', items[idx], { was: this.skipSeen.get(idx).rule }); this.skipSeen.delete(idx); }
+    for (const k of plan.keep) {   // a winner that knocks out more pay than it is worth
+      const it = items[k], lost = [...plan.skip].filter(([, s]) => s.by === k && s.kind === 'rival').map(([i]) => items[i]);
+      const sum = lost.reduce((a, x) => a + payCents(x), 0);
+      if (lost.length > 1 && sum > payCents(it)) this.decide(`sum${k}`, { pick: `${name(it)} ${span(it)}`, over: lost.map((x) => name(x)).join(' + '), rule: 'higher pay (one by one)', why: `together the skipped ones pay ${fmtMoney(sum)}, more than ${fmtMoney(payCents(it))}.` });
+    }
+    this.plan = plan;
+  }
+  watch() {
+    const sc = this.sc, t = sc.today;
+    for (const it of t.items) {
+      const b = sc.mdTodayBalloon(it);
+      if (b && !this.firstCatch.has(it.idx) && ((b.mdBounces || 0) > 0 || (b.hits || 0) > 0)) {
+        this.firstCatch.set(it.idx, t.clock); this.ev('catch', it);
+        const s = this.plan && this.plan.skip.get(it.idx);
+        if (s && s.kind === 'rival') this.flag(it, `touched a rival the plan skipped (for ${t.items[s.by] ? t.items[s.by].short : '?'}): the two balloons sit too close`);
+      }
+      const p = this.prev.get(it.idx);
+      if (p === it.state) continue;
+      this.prev.set(it.idx, it.state);
+      if (p === undefined && it.state === 'waiting') continue;
+      if (it.state === 'up' && p === 'waiting') this.ev('drop', it);
+      if (it.state === 'won' || it.state === 'lost' || it.state === 'gone') this.outcome(it);
+    }
+  }
+  outcome(it) {
+    const sc = this.sc, s = this.plan && this.plan.skip.get(it.idx), seen = this.skipSeen.get(it.idx);
+    const base = { balloon: name(it), time: span(it), at: fmtT(this.clock()), pay: payCents(it) ? fmtMoney(payCents(it)) : null };
+    if (it.state === 'won') {
+      const o = { ...base, kind: 'caught', firstTouch: this.firstCatch.has(it.idx) ? fmtT(this.firstCatch.get(it.idx)) : 'never (its window closed before it landed)', paid: it.paid ? fmtMoney(it.paid) + (it.paidPlaceholder ? ' (placeholder)' : '') : null };
+      this.outcomes.push(o); this.ev('won', it);
+      return;
+    }
+    const sk = seen || s;
+    if (sk && (sk.kind === 'rival' || sk.kind === 'lock' || sk.kind === 'late')) {
+      const by = sk.by != null ? sc.today.items[sk.by] : null;
+      this.outcomes.push({ ...base, kind: 'missed-rival', state: it.state, reason: sk.kind === 'rival' && by ? `rival of ${name(by)} (picked by ${sk.rule})` : sk.rule });
+      this.ev(it.state, it, { expected: true });
+      return;
+    }
+    const gx = Math.round(sc.guy.body.center.x), tgt = this.target && this.target.mdToday;
+    const why = !this.drive ? 'manual play: it reached the floor' :
+      `reached the floor; he was at x ${gx}${tgt ? `, heading for ${tgt.short}` : ', idle'} (${this.mode})${sc.mdLockedTo ? `, locked at ${sc.mdLockedTo.short}` : ''}`;
+    this.outcomes.push({ ...base, kind: 'missed-unexpected', state: it.state, reason: why });
+    if (this.drive) this.flag(it, `${it.anchor ? 'ANCHOR LOST. ' : ''}${why}`);
+    this.ev(it.state, it, { expected: false });
+  }
+  steerTo(x) {
+    const sc = this.sc, g = sc.guy.body.center.x, rem = x - g;
+    sc.steer.id = 99; sc.steer.sx = Math.abs(rem) > 14 ? g + Math.sign(rem) * 160 : x;   // full walk speed until close, then settle on the spot
+  }
+  step(time) {
+    const sc = this.sc, t = sc.today; if (!t || sc.mdMode !== 'today') return;
+    if (this.startedAt == null) this.startedAt = t.clock;
+    if (!this.plan || time - this.lastPlan >= AUTO_RULES.replanMs) { this.replan(); this.lastPlan = time; }
+    this.watch();
+    if (t.over) { if (t.summary && !this.report) this.finish(); if (this.drive) sc.steer.id = null; return; }
+    if (!this.drive) return;
+    const v = sc.mdWalkSpeed(), g = sc.guy.body.center.x, items = t.items;
+    let target = null, why = '';
+    const anc = items.find((i) => i.anchor && i.state === 'up'), ab = anc && sc.mdTodayBalloon(anc);
+    const ancOk = ab && ab.body && !ab.mdWorkPaused && !(sc.mdLockedTo && sc.mdLockedTo !== anc) && this.plan.keep.has(anc.idx);
+    if (ancOk) {
+      const left = sc.mdGroundSecs(ab), reach = Math.abs(ab.body.center.x - g) / v + 0.15;
+      if (this.mode === 'anchor') {
+        if ((ab.mdBounces || 0) > this.anchorBounces) { this.mode = 'roam'; this.ev('anchor-saved', anc, { secsLeft: +left.toFixed(1) }); }
+        else { target = ab; why = 'reserve'; }
+      } else if (Number.isFinite(left) && reach + AUTO_RULES.anchorMarginSecs >= left) {
+        this.mode = 'anchor'; this.anchorBounces = ab.mdBounces || 0; target = ab; why = 'reserve';
+        this.ev('anchor-return', anc, { secsLeft: +left.toFixed(1), walkSecs: +reach.toFixed(1), dropped: this.target && this.target.mdToday && this.target !== ab ? this.target.mdToday.short : null });
+      }
+    } else if (this.mode === 'anchor') this.mode = 'roam';
+    if (!target) {   // roam: the kept balloon that lands soonest and that he can still reach (else the soonest one anyway)
+      let best = null, bd = Infinity, any = null, ad = Infinity;
+      for (const it of items) {
+        if (it.state !== 'up' || it.anchor || !this.plan.keep.has(it.idx)) continue;
+        if (sc.mdLockedTo && sc.mdLockedTo !== it && !it.lockException) continue;
+        const b = sc.mdTodayBalloon(it); if (!b || !b.body || b.mdSafe || b.mdLockRise || b.mdWorkPaused) continue;
+        const left = sc.mdGroundSecs(b); if (!Number.isFinite(left)) continue;
+        const reach = Math.abs(b.body.center.x - g) / v;
+        if (reach < left && left < bd) { bd = left; best = b; }
+        if (left < ad) { ad = left; any = b; }
+      }
+      target = best || any; why = target ? 'soonest' : 'idle';
+    }
+    if (this.target !== target) { this.target = target; if (target) this.ev('go', target.mdToday, { why }); }
+    this.steerTo(target ? target.body.center.x : g);
+    if (this.label) { const s = target ? `AUTO \u2192 ${target.mdToday.short}${why === 'reserve' ? ' (reserve)' : ''}` : 'AUTO'; if (this.label.text !== s) this.label.setText(s); }
+  }
+  finish() {
+    const sc = this.sc, t = sc.today;
+    for (const it of t.items) if (!this.outcomes.some((o) => o.balloon === name(it) && o.time === span(it))) {   // anything still open at day end
+      if (it.state === 'won' || it.state === 'lost' || it.state === 'gone') this.outcome(it);
+      else { this.outcomes.push({ balloon: name(it), time: span(it), kind: 'missed-unexpected', state: it.state, reason: `still ${it.state} at day end` }); if (this.drive) this.flag(it, `still ${it.state} at day end`); }
+    }
+    const by = (k) => this.outcomes.filter((o) => o.kind === k);
+    const build = (typeof window !== 'undefined' && window.BALLOON_BUILD) || {};
+    this.report = {
+      version: build.version || null, cache: build.cache || null, day: t.label, date: t.date, mode: this.drive ? 'autoplay' : 'manual',
+      daySpeed: sc.mdDaySpeed ? sc.mdDaySpeed() : null, from: fmtT(this.startedAt), to: fmtT(t.clock), savedAt: new Date().toISOString(),
+      rules: { anchor: (t.items.find((i) => i.anchor) || {}).title || null, anchorMarginSecs: AUTO_RULES.anchorMarginSecs, pickOrder: AUTO_RULES.pickOrder },
+      totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.dayCents || 0), estPlaceholder: fmtMoney(sc.estCents || 0) },
+      caught: by('caught'), missedRival: by('missed-rival'), missedUnexpected: by('missed-unexpected'),
+      decisions: this.decisions, flags: this.flags, log: this.log,
+    };
+    try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.report)); } catch (e) { /* storage blocked */ }
+    try { window.__autoReport = this.report; console.log('[balloon autoplay report] ' + JSON.stringify(this.report)); } catch (e) { /* */ }
+    if (this.drive) showReport(this.report);
+  }
+}
+
+export function reportText(r) {
+  const L = [];
+  L.push(`${r.day} \u00b7 ${r.mode} \u00b7 ${r.version || ''} \u00b7 Day speed ${r.daySpeed}`);
+  L.push(`Caught ${r.totals.caught} of ${r.totals.of} \u00b7 missed rival ${r.totals.missedRival} \u00b7 missed unexpected ${r.totals.missedUnexpected} \u00b7 earned ${r.totals.earned}`);
+  L.push('', 'CAUGHT'); for (const o of r.caught) L.push(`+ ${o.time}  ${o.balloon}  (first touch ${o.firstTouch}${o.paid ? `, ${o.paid}` : ''})`);
+  L.push('', 'MISSED, RIVAL (expected)'); for (const o of r.missedRival) L.push(`- ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
+  L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
+  L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
+  L.push('', 'FLAGS'); if (!r.flags.length) L.push('none'); for (const f of r.flags) L.push(`FLAG ${f.at} ${f.balloon || ''}: ${f.why}`);
+  return L.join('\n');
+}
+export function showReport(r) {
+  if (typeof document === 'undefined') return;
+  let el = document.getElementById('auto-report');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'auto-report'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Autoplay report');
+    el.style.cssText = 'position:fixed;left:6px;right:6px;top:8%;max-height:80%;overflow:auto;z-index:60;background:#0f1210f2;color:#eceae4;border:2px solid #7ee08a;border-radius:10px;padding:10px 12px;font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;';
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Close'; close.id = 'auto-report-close';
+    close.style.cssText = 'float:right;margin:0 0 6px 8px;background:#1a1d1a;color:#7ee08a;border:1px solid #7ee08a;border-radius:6px;padding:4px 10px;font:12px system-ui,sans-serif;';
+    close.onclick = () => { el.hidden = true; };
+    const pre = document.createElement('div'); pre.id = 'auto-report-text';
+    el.append(close, pre); document.body.appendChild(el);
+  }
+  el.hidden = false; document.getElementById('auto-report-text').textContent = reportText(r);
+}
