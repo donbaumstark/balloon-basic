@@ -125,7 +125,20 @@ const lighten = (hex, k = 0.5) => { const n = parseInt(hex.slice(1), 16), f = (c
 export const fmtShort = (min) => { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60); const h12 = h % 12 || 12; return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}`; };
 export const fmtLeft = (min) => { const m = Math.max(0, Math.ceil(min)); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
 export const fmtClock = (min) => { const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
-export const eventsConflict = (a, b) => a.start < b.end && b.start < a.end && ((a.exclusive && b.exclusive) || (!!a.group && a.group === b.group));
+// 5.7.22 (GAM-59) location: every event has a spot from its calendar location field. The address plus a sub-spot (Field 1 / Field 2, from the
+// location text or the title) is one spot; an empty location is home. Overlapping events at different spots are rivals; two overlapping
+// full-focus/exclusive events are always rivals, even at one spot; one spot (or both at home) is fine when at most one of them is full.
+export const HOME_SPOT = 'home';
+const SUB_SPOT = /\b(field|court|rink|pitch|room|gym|stage|lane)\s*#?\s*([a-z0-9]+)\b/i;
+export const locKey = (loc, title = '') => {
+  const raw = String(loc || '').trim();
+  if (!raw) return HOME_SPOT;
+  const sub = SUB_SPOT.exec(raw) || SUB_SPOT.exec(String(title || ''));
+  const addr = raw.replace(/\([^)]*\)/g, ' ').replace(SUB_SPOT, ' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return sub ? `${addr} #${sub[1].toLowerCase()} ${sub[2].toLowerCase()}` : addr;
+};
+export const fullish = (a) => !!a && (a.exclusive || a.focus === 'full');
+export const eventsConflict = (a, b) => a.start < b.end && b.start < a.end && ((fullish(a) && fullish(b)) || (!!a.group && a.group === b.group) || (a.locKey || HOME_SPOT) !== (b.locKey || HOME_SPOT));
 // data: { label, events:[{title, short, start:'HH:MM', end:'HH:MM', allDay, declined, color}] } -> { wake, end, items }
 export function buildToday(data) {
   const evs = (data && Array.isArray(data.events) ? data.events : []).filter((e) => e && !e.declined);
@@ -145,6 +158,8 @@ export function buildToday(data) {
       pay, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
+      loc: typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: locKey(e.loc, e.title),   // 5.7.22 location (empty = home)
+      anchor: e.anchor === true, lockException: e.lockException === true,   // 5.7.22: the anchor balloon (autoplay keeps a time reserve for it); a balloon that still counts while he is locked at Lights
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
   rows.sort((a, b) => a.start - b.start || a.n - b.n);
@@ -153,6 +168,7 @@ export function buildToday(data) {
     if (!a.focus) a.focus = a.end - a.start >= 240 ? 'background' : a.exclusive ? 'full' : 'partial';
     a.hitSecs = a.hitSecs || focusSecs(a.focus, a.end - a.start);
   }
+  if (!items.some((a) => a.anchor)) { const w = items.find((a) => a.short === 'Work'); if (w) w.anchor = true; }   // 5.7.22: Work is the anchor by default
   for (const a of items) {   // 5.7.16: who can't be done together with whom (overlapping in time AND both exclusive or in one conflict group)
     a.rivals = items.filter((b) => b !== a && eventsConflict(a, b)).map((b) => b.idx);
     a.together = items.filter((b) => b !== a && !a.rivals.includes(b.idx) && a.start < b.end && b.start < a.end).map((b) => b.idx);
@@ -598,17 +614,18 @@ export function makeMyDayScene(GameScene) {
       const t = this.today, C = MD_PLACE.centerX, lo = MD_PLACE.wallLo, hi = MD_PLACE.wallHi;
       if (it.short === 'Work') return C;   // (1) Work is always the center anchor
       const upOf = (pred) => (t.items || []).filter((o) => o !== it && o.state === 'up' && pred(o)).map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
-      if (it.exclusive) {   // (3) mutually exclusive balloons go to the far side walls; two that overlap get opposite walls
-        const xs = upOf((o) => o.exclusive);
+      const side = (o) => o.exclusive || !!(o.rivals && o.rivals.length);   // 5.7.22: a location rival goes to a wall like an exclusive one
+      if (side(it)) {   // (3) mutually exclusive balloons go to the far side walls; two that overlap get opposite walls
+        const xs = upOf(side);
         if (!xs.length) return it.idx % 2 ? hi : lo;
         const nLo = xs.filter((x) => Math.abs(x - lo) <= Math.abs(x - hi)).length, nHi = xs.length - nLo;
         if (nLo !== nHi) return nLo < nHi ? lo : hi;
         return Math.abs(xs[0] - lo) <= Math.abs(xs[0] - hi) ? hi : lo;
       }
       // (2) compatible balloons drop near the center, within a walk of Work and of each other (reach = walk speed x reachFrac x between-hits time, clamped)
-      const taken = upOf((o) => !o.exclusive);
+      const taken = upOf((o) => !side(o));
       if (!taken.includes(C)) taken.unshift(C);
-      const allowed = Math.min(this.mdCompatReach(it), ...((t.items || []).filter((o) => o !== it && o.state === 'up' && !o.exclusive).map((o) => this.mdCompatReach(o))));
+      const allowed = Math.min(this.mdCompatReach(it), ...((t.items || []).filter((o) => o !== it && o.state === 'up' && !side(o)).map((o) => this.mdCompatReach(o))));
       const gap = MD_PLACE.compatGap, cands = [];
       for (let k = 1; k <= 6; k++) cands.push(C + k * gap, C - k * gap);
       const ok = cands.filter((x) => Math.abs(x - C) <= allowed + 1 && x > lo + 40 && x < hi - 40);
