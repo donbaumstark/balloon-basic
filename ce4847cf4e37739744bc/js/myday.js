@@ -63,6 +63,7 @@ export const TODAY_MAX = MYDAY_MAX;     // the 16-balloon limit still holds; mor
 export const TODAY_BED_MIN = 22 * 60;   // bedtime; the day runs longer only if an event ends later
 export const TODAY_WAKE_MIN = 6 * 60;   // wake, unless an event starts earlier (then 1 h before the first one)
 const hm = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const lighten = (hex, k = 0.5) => { const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k); return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => f(c).toString(16).padStart(2, '0')).join(''); };
 export const fmtShort = (min) => { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60); const h12 = h % 12 || 12; return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}`; };
 export const fmtClock = (min) => { const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 // data: { label, events:[{title, short, start:'HH:MM', end:'HH:MM', allDay, declined, color}] } -> { wake, end, items }
@@ -244,7 +245,7 @@ export function makeMyDayScene(GameScene) {
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
       this.mdMarker = this.add.graphics().setDepth(1.7);
-      this.mdLegend = day.items.map((it, i) => mk('9px', it.color).setOrigin(1, 0).setPosition(WIDTH - WALL - 6, 78 + i * 11).setDepth(1.4));
+      this.mdLegend = day.items.map((it, i) => mk('10px', lighten(it.color)).setOrigin(1, 0).setPosition(WIDTH - WALL - 6, 76 + i * 12).setDepth(1.4));
       if (this.mdAwakeText) this.mdAwakeText.setVisible(false);
       this.mdScaleGfx.setVisible(false); this.mdDrawScale2();
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
@@ -329,7 +330,7 @@ export function makeMyDayScene(GameScene) {
     mdTodayDraw() {
       const t = this.today; if (!t || !this.mdClockText) return;
       const c = this.mdTodayCounts();
-      this.mdClockText.setText(t.over ? `Day over ${fmtClock(t.clock)}` : fmtClock(t.clock));
+      this.mdClockText.setText(`${t.label.split(' ')[0]} ${fmtClock(t.clock)}${t.over ? ' \u00b7 over' : ''}`);
       this.mdSumText.setText(`+${c.done} done  x${c.missed} missed  ${c.waiting} to come`);
       const y = hourY(t.clock / 60), g = this.mdMarker; g.clear();
       g.lineStyle(1, 0x38c7e0, 0.18).lineBetween(30, y, WIDTH - WALL, y);
@@ -389,8 +390,27 @@ export function bindMyDay(getScene) {
   });
   const sc = () => getScene();
   const label = (it) => (it.name ? `${it.name} \u00b7 ${it.hours} h` : `${MYDAY_COLORS[it.color].label} \u00b7 ${it.hours} h`);
+  const renderToday = (s) => {
+    const t = s && s.today;
+    panel.classList.toggle('today', !!t); $('md-today').hidden = !t;
+    const ld = $('md-today-load'); ld.disabled = !!(s && s.mdTodayMsg === 'Loading\u2026'); ld.textContent = s && s.mdTodayMsg ? s.mdTodayMsg : 'Load my calendar day';
+    if (!t) return;
+    const c = s.mdTodayCounts();
+    $('md-today-title').textContent = `${t.label} \u00b7 ${t.total > t.items.length ? `first ${t.items.length} of ${t.total}` : `${t.items.length} events`}`;
+    $('md-today-sum').textContent = `${fmtClock(t.clock)} \u00b7 +${c.done} done \u00b7 x${c.missed} missed \u00b7 ${c.up} up \u00b7 ${c.waiting} to come`;
+    const ul = $('md-today-list'); ul.textContent = '';
+    for (const it of t.items) {
+      const li = document.createElement('li'); li.dataset.idx = String(it.idx);
+      const dot = document.createElement('span'); dot.className = 'md-dot'; dot.style.background = it.color;
+      const nm = document.createElement('span'); nm.className = 'md-row-name'; nm.textContent = `${it.allDay ? 'all day' : fmtShort(it.start) + '\u2013' + fmtShort(it.end)} ${it.title}`;
+      const st = document.createElement('span'); st.className = 'md-row-state'; st.textContent = it.state === 'waiting' ? 'later' : it.state;
+      li.append(dot, nm, st);
+      if (it.state === 'missed' && t.clock < it.end && !t.over) { const put = document.createElement('button'); put.type = 'button'; put.className = 'md-btn md-row-put'; put.dataset.tput = String(it.idx); put.textContent = 'Put back'; li.append(put); }
+      ul.appendChild(li);
+    }
+  };
   const render = () => {
-    const s = sc(); const items = s && s.mdItems ? s.mdItems : [];
+    const s = sc(); renderToday(s); const items = s && s.mdItems ? s.mdItems : [];
     if (editId != null && !items.some((x) => x.id === editId)) editId = null;
     const full = items.length >= MYDAY_MAX;
     $('md-title').textContent = editId != null ? 'Edit balloon' : 'New balloon';
@@ -434,6 +454,10 @@ export function bindMyDay(getScene) {
     if (!clearArmed) { clearArmed = setTimeout(() => { clearArmed = 0; render(); }, 3000); render(); return; }
     clearTimeout(clearArmed); clearArmed = 0; editId = null; sc().mdClear(); render();
   });
+  $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad(); render(); });
+  $('md-today-stop').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayStop(true); render(); });
+  $('md-today-list').addEventListener('click', (e) => { const p = e.target.closest('[data-tput]'); if (p) { sc().mdTodayPutBack(Number(p.dataset.tput)); render(); } });
+  setInterval(() => { if (!panel.hidden && sc() && sc().today) renderToday(sc()); }, 1000);   // the clock line in the panel
   list.addEventListener('click', (e) => {
     const put = e.target.closest('[data-put]');
     if (put) { sc().mdRespawn(Number(put.dataset.put)); return; }

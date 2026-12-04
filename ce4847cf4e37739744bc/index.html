@@ -178,6 +178,13 @@
     .md-foot { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2e2a; }
     .md-foot .md-btn { flex: 1; }
     #md-clear { border-color: #e5484d; color: #e5484d; }
+    #md-today-load { display: block; width: 100%; margin: 0 0 8px; border-color: #38c7e0; color: #38c7e0; }
+    #myday-panel.today [data-free] { display: none !important; }
+    #md-today[hidden] { display: none; }
+    #md-today-sum { color: #9a9890; margin: 0 0 4px; }
+    #md-today-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 220px; overflow: auto; border-top: 1px solid #2a2e2a; }
+    #md-today-list li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 1px 4px; border-bottom: 1px solid #1f231f; font-size: 12px; }
+    #md-today-stop { width: 100%; }
     #game {
       box-sizing: border-box; flex: 1 1 auto; min-height: 0; width: 100%;
       overflow: hidden;
@@ -308,24 +315,31 @@
     </div>
 
     <div id="myday-panel" hidden role="dialog" aria-label="My Day balloons">
-      <h2 id="md-title">New balloon</h2>
-      <input id="md-name" type="text" maxlength="12" placeholder="Name (optional)" autocomplete="off" aria-label="Name (optional)">
-      <div id="md-swatches" role="group" aria-label="Color"></div>
-      <div class="md-hours">
+      <button type="button" class="md-btn" id="md-today-load" data-free>Load my calendar day</button>
+      <h2 id="md-title" data-free>New balloon</h2>
+      <input data-free id="md-name" type="text" maxlength="12" placeholder="Name (optional)" autocomplete="off" aria-label="Name (optional)">
+      <div data-free id="md-swatches" role="group" aria-label="Color"></div>
+      <div class="md-hours" data-free>
         <button type="button" class="md-btn" id="md-minus" aria-label="Fewer hours">&minus;</button>
         <input id="md-hours" type="range" min="1" max="16" step="1" value="5" aria-label="Hours">
         <button type="button" class="md-btn" id="md-plus" aria-label="More hours">+</button>
         <span id="md-hours-val">5 h</span>
       </div>
-      <div class="md-actions">
+      <div class="md-actions" data-free>
         <button type="button" class="md-btn" id="md-add">Add balloon</button>
         <button type="button" class="md-btn" id="md-done" hidden>Done</button>
         <button type="button" class="md-btn" id="md-delete" hidden>Delete</button>
       </div>
-      <div id="md-count">0 of 16</div>
-      <ul id="md-list"></ul>
+      <div id="md-today" hidden>
+        <h2 id="md-today-title">Today</h2>
+        <div id="md-today-sum"></div>
+        <ul id="md-today-list"></ul>
+        <button type="button" class="md-btn" id="md-today-stop">Back to my balloons</button>
+      </div>
+      <div id="md-count" data-free>0 of 16</div>
+      <ul id="md-list" data-free></ul>
       <div class="md-foot">
-        <button type="button" class="md-btn" id="md-clear">Clear all</button>
+        <button type="button" class="md-btn" id="md-clear" data-free>Clear all</button>
         <button type="button" class="md-btn" id="md-close">Close</button>
       </div>
     </div>
