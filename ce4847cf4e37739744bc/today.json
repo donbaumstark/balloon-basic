@@ -172,7 +172,8 @@
       "locSource": "calendar location field (read-only read, Dec 3 2026)",
       "colorId": "11",
       "flexible": false,
-      "overrideNote": "Red (info-only) by color, but the calendar gives it a real place (Mercer County Fairgrounds), so it keeps its location and the Lights lock. Ask Don."
+      "overrideNote": "Red (info-only) by color, but the calendar gives it a real place (Mercer County Fairgrounds), so it keeps its location and the Lights lock. Ask Don.",
+      "category": "outing"
     },
     {
       "title": "Ref: Celina FC v Red",

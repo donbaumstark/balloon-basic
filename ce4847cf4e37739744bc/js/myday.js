@@ -7,7 +7,8 @@ import * as Rec from './recorder.js?v=20261201v5cia';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cia';
 import { getSettings } from './settings.js?v=20261201v5cia';
 import { playChime } from './sound.js?v=20261201v5cia';
-import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cia';   // 5.7.22 autoplay + run log
+import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cia';
+import { colorRule, colorIdOf } from './rules.js?v=20261201v5cia';   // 5.7.23 color rule table   // 5.7.22 autoplay + run log
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -140,7 +141,7 @@ export const locKey = (loc, title = '') => {
   return sub ? `${addr} #${sub[1].toLowerCase()} ${sub[2].toLowerCase()}` : addr;
 };
 export const fullish = (a) => !!a && (a.exclusive || a.focus === 'full');
-export const eventsConflict = (a, b) => a.start < b.end && b.start < a.end && ((fullish(a) && fullish(b)) || (!!a.group && a.group === b.group) || (a.locKey || HOME_SPOT) !== (b.locKey || HOME_SPOT));
+export const eventsConflict = (a, b) => !(a.flexible || b.flexible) && a.start < b.end && b.start < a.end && ((fullish(a) && fullish(b)) || (!!a.group && a.group === b.group) || (a.locKey || HOME_SPOT) !== (b.locKey || HOME_SPOT));
 // data: { label, events:[{title, short, start:'HH:MM', end:'HH:MM', allDay, declined, color}] } -> { wake, end, items }
 export function buildToday(data) {
   const evs = (data && Array.isArray(data.events) ? data.events : []).filter((e) => e && !e.declined);
@@ -151,16 +152,22 @@ export function buildToday(data) {
     const all = !!e.allDay || hm(e.start) == null || hm(e.end) == null;
     let start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
     const pay = e.pay === 'ref' || e.pay === 'spark' || e.pay === 'work' ? e.pay : null;
+    const cr = colorRule(e), special = pay === 'ref' || pay === 'spark' || pay === 'work';   // 5.7.23: the color gives the defaults; fields on the event override them
+    const flexible = typeof e.flexible === 'boolean' ? e.flexible : (!!cr.flexible && !special);   // flexible: info-only / optional, no place, never a full-focus rival
+    const movable = typeof e.movable === 'boolean' ? e.movable : (pay === 'ref' || pay === 'spark' ? false : !!cr.movable);   // a ref game or a Spark trip is fixed
+    const category = typeof e.category === 'string' && e.category.trim() ? e.category.trim().slice(0, 16) : (pay === 'ref' ? 'ref' : pay === 'spark' ? 'job' : pay === 'work' ? 'work' : cr.category);
     const legs = pay === 'spark' ? sparkLegs() : null;   // 5.7.20: Spark = pickup, then one bounce timer per stop; the event runs from pickup to the last stop
     if (legs) { start = sparkPickup(); stop = legs[legs.length - 1].at; }
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
-      exclusive: e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
-      focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null, hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
+      exclusive: !flexible && e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
+      focus: FOCUS_LEVELS.includes(e.focus) ? (flexible && e.focus === 'full' ? 'partial' : e.focus) : null, hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
       oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true,
       pay, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
-      loc: typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: locKey(e.loc, e.title),   // 5.7.22 location (empty = home)
+      loc: !flexible && typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: flexible ? HOME_SPOT : locKey(e.loc, e.title),   // 5.7.22 location (empty = home); 5.7.23: a flexible balloon has no place
+      colorId: colorIdOf(e), category, flexible, movable, type: movable ? 'movable' : 'fixed', colorClear: special ? true : (cr.clear && (typeof e.flexible !== 'boolean' || e.flexible === !!cr.flexible)),   // clear from the color (or from the pay tag); an override that disagrees with the color default is not clear colorName: cr.name, colorNote: cr.note, defaultFlexible: !!cr.flexible && !special,
+      overrides: ['flexible', 'movable', 'category', 'focus', 'exclusive', 'anchor', 'lockException', 'keepLoc'].filter((k) => e[k] !== undefined), overrideNote: typeof e.overrideNote === 'string' ? e.overrideNote.slice(0, 200) : '',
       anchor: e.anchor === true, lockException: e.lockException === true,   // 5.7.22: the anchor balloon (autoplay keeps a time reserve for it); a balloon that still counts while he is locked at Lights
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
