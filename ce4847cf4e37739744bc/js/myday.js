@@ -633,12 +633,16 @@ export function makeMyDayScene(GameScene) {
       const upOf = (pred) => (t.items || []).filter((o) => o !== it && o.state === 'up' && pred(o)).map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
       const side = (o) => o.exclusive || !!(o.rivals && o.rivals.length);   // 5.7.22: a location rival goes to a wall like an exclusive one
       if (side(it)) {   // (3) mutually exclusive balloons go to the far side walls; two that overlap get opposite walls
-        const xs = upOf(side);
-        if (!xs.length) return it.idx % 2 ? hi : lo;
+        const xs = upOf(side), full = !!(it.exclusive || it.focus === 'full');
+        const sub = /\b(?:field|court|rink|pitch)\s*#?\s*(\d+)/i.exec(`${it.loc || ''} ${it.title || ''}`);
+        const pref = sub ? (Number(sub[1]) % 2 ? lo : hi) : null;   // 5.7.23: Field 1 on the left wall, Field 2 on the right, so two games at once read as a real choice (too far to keep both up)
+        if (!xs.length) return pref != null ? pref : (it.idx % 2 ? hi : lo);
         if (!it.slowFall) {   // 5.7.22: two walls plus two inner spots; the spot farthest from every side balloon in the air (walls win a tie)
+          const ref = full ? upOf((o) => side(o) && (o.exclusive || o.focus === 'full')) : xs;   // 5.7.23: a full-focus balloon only keeps away from other full-focus ones
+          if (full && pref != null && ref.every((p) => Math.abs(p - pref) >= 200)) return pref;
           const spots = [lo, hi, lo + MD_PLACE.innerGap, hi - MD_PLACE.innerGap];
           let best = spots[0], bd = -1;
-          for (const x of spots) { const d = Math.min(...xs.map((p) => Math.abs(p - x))); if (d > bd + 0.5) { bd = d; best = x; } }
+          for (const x of spots) { const d = ref.length ? Math.min(...ref.map((p) => Math.abs(p - x))) : 1e6; if (d > bd + 0.5) { bd = d; best = x; } }
           return best;
         }
         const nLo = xs.filter((x) => Math.abs(x - lo) <= Math.abs(x - hi)).length, nHi = xs.length - nLo;
