@@ -1,7 +1,8 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY } from './config.js?v=20261201v5chx';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY } from './config.js?v=20261201v5chx';
+import { payFor, bankWin, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5chx';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5chx';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5chx';
 import { getSettings } from './settings.js?v=20261201v5chx';
@@ -103,6 +104,7 @@ export function saveDay(items) {
 
 // ---- 5.7.14 "Today": a static calendar day (today.json) played as a day clock ----
 export const TODAY_URL = 'today.json?v=20261201v5chx';
+export const TODAY_SPARK_URL = 'today-spark.json?v=20261201v5chx';   // 5.7.20: the Spark trip test day (?today=spark)
 export const TODAY_MAX = MYDAY_MAX;     // the 16-balloon limit still holds; more events: the first 16 by start
 export const TODAY_BED_MIN = 22 * 60;   // bedtime; the day runs longer only if an event ends later
 export const TODAY_WAKE_MIN = 6 * 60;   // wake, unless an event starts earlier (then 1 h before the first one)
@@ -120,11 +122,15 @@ export function buildToday(data) {
   const end = Math.max(TODAY_BED_MIN, ...timed.map((e) => hm(e.end)));
   const rows = evs.map((e, i) => {
     const all = !!e.allDay || hm(e.start) == null || hm(e.end) == null;
-    const start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
+    let start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
+    const pay = e.pay === 'ref' || e.pay === 'spark' || e.pay === 'work' ? e.pay : null;
+    const legs = pay === 'spark' ? sparkLegs() : null;   // 5.7.20: Spark = pickup, then one bounce timer per stop; the event runs from pickup to the last stop
+    if (legs) { start = sparkPickup(); stop = legs[legs.length - 1].at; }
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
       exclusive: e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null, hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
       oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true,
+      pay, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
@@ -139,10 +145,10 @@ export function buildToday(data) {
     a.rivals = items.filter((b) => b !== a && eventsConflict(a, b)).map((b) => b.idx);
     a.together = items.filter((b) => b !== a && !a.rivals.includes(b.idx) && a.start < b.end && b.start < a.end).map((b) => b.idx);
   }
-  return { wake, end, items, label: String((data && data.label) || 'Today'), total: rows.length };
+  return { wake, end, items, label: String((data && data.label) || 'Today'), date: String((data && data.date) || ''), total: rows.length };
 }
-export async function fetchToday() {
-  const res = await fetch(new URL(TODAY_URL, document.baseURI).toString(), { cache: 'no-cache' });
+export async function fetchToday(which) {
+  const res = await fetch(new URL(which === 'spark' ? TODAY_SPARK_URL : TODAY_URL, document.baseURI).toString(), { cache: 'no-cache' });
   if (!res.ok) throw new Error('today.json ' + res.status);
   return res.json();
 }
@@ -195,7 +201,8 @@ export function makeMyDayScene(GameScene) {
       return b.mdRise;
     }
     mdGroundSecs(b) {   // display only: seconds until this balloon would reach the floor if he does not touch it again
-      if (!b.body || b.locked || b.mdWorkPaused) return Infinity;
+      if (!b.body || b.locked || b.mdWorkPaused || b.mdLegWait) return Infinity;
+      if (b.mdLegFall && this.today && b.mdToday && b.mdToday.legs) return Math.max(0, (this.mdLegDeadline(b.mdToday) - this.today.clock) / daySpeed());   // Spark: seconds left on this leg
       const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
       if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
       const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
@@ -218,7 +225,8 @@ export function makeMyDayScene(GameScene) {
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
-        if (b.mdToday) {
+        if (b.mdToday && b.mdToday.legs) this.mdLegHit(b, time);   // 5.7.20 Spark: a hit completes this leg, the balloon goes to the top and waits for the next stop
+        else if (b.mdToday) {
           if (b.mdWorkPaused) { /* Work stays frozen at the top while an orange balloon is up */ }
           else {
             this.mdSetFall(b, by0, b.mdRise);   // 5.7.18: every non-parked balloon falls ceiling-to-floor in its between-hits time, including oneHit
@@ -354,10 +362,11 @@ export function makeMyDayScene(GameScene) {
       this.applyWorldBounds();
       this.mdDrawScale();
       this.mdLabels = new Map();
+      this.mdMoneyInit();
       this.applyUi();
       for (const fn of listeners) fn(this);
       Rec.event(this.time.now, 'myday', { items: this.mdItems.length });
-      try { if (new URLSearchParams(location.search).get('today')) this.mdTodayLoad(); } catch (e) { /* no query */ }
+      try { const tq = new URLSearchParams(location.search).get('today'); if (tq) this.mdTodayLoad(tq === 'spark' ? 'spark' : undefined); } catch (e) { /* no query */ }
     }
     mdDrawScale() {
       const g = this.add.graphics().setDepth(1.5);
@@ -379,7 +388,8 @@ export function makeMyDayScene(GameScene) {
       super.update(time, delta);
       for (const b of this.balloons) {
         if (!b.body) continue;
-        if (b.mdSlowFall && !b.mdLockRise && this.today && b.mdToday) {   // Lights: drift so the floor is reached at the event's end
+        if (b.mdToday && b.mdToday.legs && this.today && this.mdLegStep(b)) { /* 5.7.20 Spark legs drive this balloon */ }
+        else if (b.mdSlowFall && !b.mdLockRise && this.today && b.mdToday) {   // Lights: drift so the floor is reached at the event's end
           const left = Math.max(0.15, (b.mdToday.end - this.today.clock) / daySpeed());
           const d = (FLOOR_Y - b.r) - b.body.center.y;
           b.body.setGravityY(0); b.body.setVelocityY(d > 0 ? d / left : 40);
@@ -399,9 +409,9 @@ export function makeMyDayScene(GameScene) {
     }
 
     // ---- Today: the calendar day as a clock; each event is a balloon that drops at its start and must be kept up until its end ----
-    mdTodayLoad() {
+    mdTodayLoad(which) {
       this.mdTodayMsg = 'Loading\u2026';
-      return fetchToday().then((d) => { this.mdTodayMsg = ''; this.mdTodayStart(d); }).catch((e) => { this.mdTodayMsg = 'Could not load the day'; for (const fn of listeners) fn(this); });
+      return fetchToday(which).then((d) => { this.mdTodayMsg = ''; this.mdTodayStart(d); }).catch((e) => { this.mdTodayMsg = 'Could not load the day'; for (const fn of listeners) fn(this); });
     }
     mdTodayStart(data) {
       if (this.mdMode === 'today') this.mdTodayStop(false);
@@ -410,6 +420,7 @@ export function makeMyDayScene(GameScene) {
       const day = buildToday(data);
       this.mdMode = 'today';
       this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
@@ -429,6 +440,86 @@ export function makeMyDayScene(GameScene) {
       g.lineStyle(1, 0x8a8f88, 0.45).lineBetween(axisX, hourY(24), axisX, FLOOR_Y);
       for (let h = 0; h <= 24; h += 2) g.lineStyle(1, 0x8a8f88, 0.55).lineBetween(axisX, hourY(h), axisX + 6, hourY(h));
       this.mdScaleGfx2 = g;
+    }
+    // ---- 5.7.20 money: HUD counter, coin burst, wallet ----
+    mdMoneyInit() {
+      this.wallet = loadWallet(); this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.moneyHoldUntil = 0;
+      const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal', stroke: '#0f1210', strokeThickness: 3 });
+      this.moneyText = mk('16px', '#f2c94c', 'bold').setOrigin(0, 0.5).setPosition(14, 41).setDepth(9);
+      this.walletText = mk('10px', '#9a9e98').setOrigin(0, 0.5).setPosition(14, 55).setDepth(9);
+      this.mdMoneyText();
+    }
+    mdMoneyText() {
+      if (!this.moneyText) return;
+      const a = fmtMoney(Math.round(this.moneyShown || 0)), b = `wallet ${fmtMoney(this.wallet ? this.wallet.cents : 0)}${this.estCents ? ` \u00b7 +${fmtMoney(this.estCents).replace('.00', '')} est` : ''}`;
+      if (this.moneyText.text !== a) this.moneyText.setText(a);
+      if (this.walletText.text !== b) this.walletText.setText(b);
+    }
+    mdMoneyFrame() {   // the counter eases up to the day's pay once the coins have flown in
+      if (!this.moneyText) return;
+      const now = this.time.now, dt = Math.min(0.1, Math.max(0, (now - (this.moneyLastT || now)) / 1000)); this.moneyLastT = now;
+      if (now >= (this.moneyHoldUntil || 0)) {
+        const to = this.dayCents || 0, d = to - (this.moneyShown || 0);
+        this.moneyShown = Math.abs(d) < 1 ? to : this.moneyShown + d * (1 - Math.exp(-dt * 7)) + Math.sign(d) * Math.min(Math.abs(d), 40 * dt);   // time-based ease, so a slow phone counts up at the same speed
+      }
+      this.mdMoneyText();
+    }
+    moneyState() { return { dayCents: this.dayCents || 0, estCents: this.estCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '' }; }
+    mdAssignHelper(idx, helperId) {   // data only (no UI yet): that balloon's money goes to this helper instead of the player
+      const it = this.today && this.today.items[idx]; if (!it) return false;
+      it.helper = helperId ? String(helperId).slice(0, 24) : null; return true;
+    }
+    mdPayWin(it, pos) {
+      const r = bankWin(this.wallet, it, (this.today && this.today.date) || 'day', new Date().toISOString());
+      if (!r || r.cents <= 0) return;
+      it.paid = r.cents; it.paidPlaceholder = r.placeholder; it.paidTo = r.who;
+      if (r.placeholder) this.estCents += r.cents; else { this.dayCents += r.playerCents; this.helperCents += r.cents - r.playerCents; }
+      this.moneyHoldUntil = this.time.now + 750;
+      Rec.event(this.time.now, 'myday-pay', { title: it.title, cents: r.cents, to: r.who, placeholder: r.placeholder });
+      this.mdCoinBurst(pos.x, pos.y, r.cents, r.placeholder);
+      this.mdMoneyText();
+    }
+    mdCoinBurst(x, y, c, placeholder) {
+      const n = Math.max(6, Math.min(18, Math.round(6 + c / 700))), tx = 24, ty = 41, fill = placeholder ? 0xc8ccd0 : 0xf2c94c, edge = placeholder ? 0x7d8590 : 0xa67c00;
+      for (let i = 0; i < n; i++) {
+        const ang = -Math.PI / 2 + ((i + 0.5) / n - 0.5) * Math.PI * 1.7, dist = 44 + (i % 3) * 20;
+        const coin = this.add.circle(x, y, 6.5, fill).setStrokeStyle(2, edge).setDepth(9.5);
+        this.tweens.add({ targets: coin, x: x + Math.cos(ang) * dist, y: y + Math.sin(ang) * dist, duration: 260, ease: 'Cubic.Out',
+          onComplete: () => this.tweens.add({ targets: coin, x: tx, y: ty, scale: 0.5, duration: 520, delay: i * 22, ease: 'Cubic.In', onComplete: () => coin.destroy() }) });
+      }
+      const amt = this.add.text(x, Math.max(100, y - 24), `${placeholder ? '~' : '+'}${fmtMoney(c)}`, { fontFamily: 'system-ui, sans-serif', fontSize: '20px', fontStyle: 'bold', color: placeholder ? '#c8ccd0' : '#7ee08a', stroke: '#1a1d1a', strokeThickness: 4 }).setOrigin(0.5).setDepth(9.6);
+      this.tweens.add({ targets: amt, y: amt.y - 60, alpha: 0, duration: 1700, onComplete: () => amt.destroy() });
+      if (this.moneyText) this.tweens.add({ targets: this.moneyText, scale: 1.3, duration: 120, delay: 800, yoyo: true });
+    }
+    // ---- 5.7.20 Spark: a multi-leg balloon. Each stop is a bounce timer; a hit completes the leg and sends it to the top until the next stop starts ----
+    mdLegDeadline(it) { return it.legs[Math.min(it.legsDone || 0, it.legs.length - 1)].at; }
+    mdLegHit(b, time) {
+      const it = b.mdToday, n = it.legs.length;
+      if (b.mdLegWait || (it.legsDone || 0) >= n) return;
+      it.legsDone = (it.legsDone || 0) + 1;
+      b.mdLegFall = false; b.mdLegWait = true; b.mdFalling = false; b.mdLegOpenAt = it.legs[it.legsDone - 1].at; b.mdSafe = false;
+      b.mdText = `${it.short}\n${it.legsDone}/${n}`;
+      const lt = this.add.text(b.body.center.x, Math.max(96, b.body.center.y - b.r - 10), it.legsDone >= n ? 'LAST STOP!' : `stop ${it.legsDone}/${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffb74d', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+      this.tweens.add({ targets: lt, y: lt.y - 36, alpha: 0, duration: 900, onComplete: () => lt.destroy() });
+      Rec.event(time, 'myday-leg', { n: it.legsDone, of: n });
+    }
+    mdLegStep(b) {   // returns true while the leg logic is driving this balloon (it parks / falls on a schedule), false while the normal rise runs
+      const it = b.mdToday, t = this.today, n = it.legs.length;
+      if (b.mdLegWait) {
+        if (!b.pinned) {   // rising after the hit: park at the top of the bounce
+          if (b.body.velocity.y < 0) return false;
+          b.body.setVelocity(0, 0); b.body.setGravityY(0); b.pinned = true; b.mdParked = true; b.mdFloat = false; b.peakY = null;
+        }
+        if ((it.legsDone || 0) < n && t.clock >= b.mdLegOpenAt) {   // the next leg starts: fall so that the floor is reached exactly at its stop
+          b.pinned = false; b.mdParked = false; b.mdLegWait = false; b.mdLegFall = true; b.mdFloat = false; b.peakY = null;
+        } else return true;
+      }
+      if (b.mdLegFall && !b.pinned) {
+        const left = Math.max(0.05, (this.mdLegDeadline(it) - t.clock) / daySpeed()), d = (FLOOR_Y - b.r) - b.body.center.y;
+        b.body.setGravityY(0); b.body.setVelocityY(d > 0 ? Math.min(900, d / left) : 60);
+        return true;
+      }
+      return false;
     }
     mdTodayStop(restore = true) {
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
@@ -456,6 +547,10 @@ export function makeMyDayScene(GameScene) {
       b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true;
       b.mdSlowFall = !!it.slowFall; b.mdFalling = !it.slowFall; b.mdDropV = it.slowFall ? 0 : (it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V);
       b.mdText = it.short; b.mdName = it.short;
+      if (it.legs) {   // 5.7.20 Spark: the first leg runs from pickup to stop 1; he falls so that he reaches the floor exactly at that stop
+        if (it.putBack) it.legsDone = it.legs.filter((l) => l.at <= this.today.clock).length;
+        b.mdLegFall = true; b.mdLegWait = false; b.mdFalling = true; b.mdDropV = 0; b.mdText = `${it.short}\n${it.legsDone}/${it.legs.length}`;
+      }
       this.balloons.push(b); this.syncAlias();
       it.state = 'up';
       return b;
@@ -560,8 +655,9 @@ export function makeMyDayScene(GameScene) {
       if ((it.slowFall || it.lockMins) && !(b && (b.hits || it.lockUntil))) {   // never touched: just gone, no penalty
         it.state = 'gone'; this.mdTodayLeave(it, false); this.mdTodayUi(); return;
       }
-      if (it.putBack || it.lostEver) { this.mdTodayLeave(it, false); it.state = 'lost'; this.mdTodayUi(); return; }   // a put-back balloon cannot be won
+      if (it.putBack || it.lostEver || (it.legs && (it.legsDone || 0) < it.legs.length)) { this.mdTodayLeave(it, false); it.state = 'lost'; this.mdTodayUi(); return; }   // a put-back balloon cannot be won; a Spark route with a missed leg is lost
       it.state = 'won'; this.today.wonOrder.push(it.idx);
+      this.mdPayWin(it, b && b.body ? { x: b.body.center.x, y: b.body.center.y } : { x: WIDTH / 2, y: 200 });   // 5.7.20: money only for a WON balloon
       this.mdTodayLeave(it, true);
       if (getSettings().sound) playChime();
       Rec.event(this.time.now, 'myday-won', { title: it.title });
@@ -583,7 +679,7 @@ export function makeMyDayScene(GameScene) {
           if (b && b.mdLockRise) { /* Lights is still rising through its lock; it wins when the rise finishes */ }
           else this.mdTodayEnd(it);
         }
-        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) { b.mdText = `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
+        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) { b.mdText = it.legs ? `${it.short}\n${it.legsDone}/${it.legs.length}` : `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
       }
       for (const l of [...t.leavers]) {
         l.age += dt; l.y += l.vy * dt;
@@ -599,16 +695,19 @@ export function makeMyDayScene(GameScene) {
       const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold) => this.add.text(WIDTH / 2, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       objs.push(dim, tx(158, `${t.label} is over`, '14px', '#9a9e98'), tx(192, `You won ${c.won} of ${c.total}`, '28px', '#f2c94c', true));
+      const est = this.estCents ? `  (+ ${fmtMoney(this.estCents)} est, placeholder)` : '';
+      objs.push(tx(219, `Earned ${fmtMoney(this.dayCents)}${est}`, '14px', '#7ee08a', true));   // 5.7.20: the day's pay
       const g = this.add.graphics().setDepth(21); objs.push(g);
       t.items.forEach((it, i) => {
         const x = 70 + (i % 4) * 83, y = 250 + Math.floor(i / 4) * 66, won = it.state === 'won', col = parseInt(it.color.slice(1), 16);
         if (won) g.fillStyle(col, 1).fillEllipse(x, y, 30, 36); else g.fillStyle(0x6f6d66, 0.25).fillEllipse(x, y, 30, 36).lineStyle(1.5, 0x6f6d66, 0.9).strokeEllipse(x, y, 30, 36);
         g.lineStyle(1, 0x9a9890, 0.8).lineBetween(x, y + 18, x - 2, y + 28);
-        objs.push(tx(y + 36, (won ? '' : 'x ') + it.short, '10px', won ? '#eceae4' : '#7d8590'));
+        objs.push(tx(y + 36, (won ? '' : 'x ') + it.short + (won && it.paid ? ` ${it.paidPlaceholder ? '~' : ''}${fmtMoney(it.paid).replace('.00', '')}` : ''), '10px', won ? '#eceae4' : '#7d8590'));
       });
+      objs.push(tx(498, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
       objs.push(tx(520, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
-      t.summary = { won: c.won, total: c.total, objs };
-      Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total });
+      t.summary = { won: c.won, total: c.total, cents: this.dayCents, estCents: this.estCents, objs };
+      Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
       this.mdTodayUi();
     }
     mdTodayDraw() {
@@ -637,6 +736,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdFrame() {
       if (!this.mdLabels) return;
+      this.mdMoneyFrame();
       const live = new Set(), on = dayTimersOn();
       if (!this.mdGround) this.mdGround = new Map();
       for (const b of this.balloons) {
@@ -697,10 +797,11 @@ export function bindMyDay(getScene) {
     const t = s && s.today;
     panel.classList.toggle('today', !!t); $('md-today').hidden = !t;
     const ld = $('md-today-load'); ld.disabled = !!(s && s.mdTodayMsg === 'Loading\u2026'); ld.textContent = s && s.mdTodayMsg ? s.mdTodayMsg : 'Load my calendar day';
+    const sl = $('md-spark-load'); if (sl) sl.disabled = ld.disabled;
     if (!t) return;
     const c = s.mdTodayCounts();
     $('md-today-title').textContent = `${t.label} \u00b7 ${t.total > t.items.length ? `first ${t.items.length} of ${t.total}` : `${t.items.length} events`}`;
-    $('md-today-sum').textContent = t.over ? `You won ${c.won} of ${c.total}` : `${fmtClock(t.clock)} \u00b7 won ${c.won} \u00b7 lost ${c.lost} \u00b7 ${c.up} up \u00b7 ${c.waiting} to come`;
+    $('md-today-sum').textContent = t.over ? `You won ${c.won} of ${c.total} \u00b7 ${fmtMoney(s.dayCents || 0)}` : `${fmtClock(t.clock)} \u00b7 won ${c.won} \u00b7 lost ${c.lost} \u00b7 ${c.up} up \u00b7 ${c.waiting} to come \u00b7 ${fmtMoney(s.dayCents || 0)}`;
     const ul = $('md-today-list'); ul.textContent = '';
     for (const it of t.items) {
       const li = document.createElement('li'); li.dataset.idx = String(it.idx);
@@ -762,6 +863,7 @@ export function bindMyDay(getScene) {
   $('md-bounce').addEventListener('input', () => setTune('dayLift', Number($('md-bounce').value)));
   $('md-timers').addEventListener('change', () => setTune('dayTimers', $('md-timers').checked ? 1 : 0));
   $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad(); render(); });
+  $('md-spark-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad('spark'); render(); });
   $('md-today-stop').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayStop(true); render(); });
   $('md-today-list').addEventListener('click', (e) => { const p = e.target.closest('[data-tput]'); if (p) { sc().mdTodayPutBack(Number(p.dataset.tput)); render(); } });
   setInterval(() => { if (!panel.hidden && sc() && sc().today) renderToday(sc()); }, 1000);   // the clock line in the panel
