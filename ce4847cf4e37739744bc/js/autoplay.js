@@ -40,7 +40,7 @@ export function planDay(items, { committed = [], lockedTo = null, wasSkipped = n
   for (const it of order) {
     if (lockedTo && it !== lockedTo && !it.lockException && it.start < lockedTo.end) { skip.set(it.idx, { by: lockedTo.idx, rule: `locked at ${lockedTo.short} until it ends`, kind: 'lock' }); continue; }
     const blk = keep.find((k) => (k.rivals || []).includes(it.idx));
-    if (blk) { const c = compareRank(blk, it); skip.set(it.idx, { by: blk.idx, rule: c.rule, caught: committed.includes(blk), kind: 'rival' }); continue; }
+    if (blk) { const c = compareRank(blk, it), caught = committed.includes(blk); skip.set(it.idx, { by: blk.idx, rule: caught && c.win !== blk ? `already caught ${blk.short} (the rule would pick ${it.short}, but it was out of reach when the earlier rival ended)` : c.rule, caught, kind: 'rival' }); continue; }
     if (wasSkipped.has(it.idx) && it.state === 'up' && !reachable(it)) { skip.set(it.idx, { by: null, rule: 'its rivals are over, but it lands before he can get there', kind: 'late' }); continue; }
     keep.push(it);
   }
