@@ -23,7 +23,8 @@ import { openBadges, badgeCountText } from './badges.js?v=20261201v5chw';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chw';
 import { installChapter1 } from './chapter1.js?v=20261201v5chw'; // 5.8+: player boards 5-8
 import { installRoom, ROOM } from './room.js?v=20261201v5chw'; // 5.7.6: player boards 1-4 are one connected room
-import { isMyDay, makeMyDayScene, bindMyDay } from './myday.js?v=20261201v5chw'; // 5.7.13: the separate My Day bonus board (?board=myday only)
+import { isMyDay, makeMyDayScene, bindMyDay } from './myday.js?v=20261201v5chw';
+import { drawKid } from './character.js?v=20261201v5chw'; // 5.7.19: the big-head cartoon kid (draw only) // 5.7.13: the separate My Day bonus board (?board=myday only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -2646,6 +2647,22 @@ class GameScene extends Phaser.Scene {
     }
   }
 
+  // 5.7.19: the player is the big-head cartoon kid (character.js). Draw only: the physics box, hit zones and mechanics are unchanged.
+  // The nearest balloon (if any) is passed so an arm can swing toward it; the stick figure below still draws the admin helpers.
+  drawGuy(gg) {
+    const gb = this.guy.body, gx = gb.center.x;
+    let aim = null, best = 1e9;
+    for (const b of this.balloons || []) {
+      if (!b.body) continue;
+      const d = Math.abs(b.body.center.x - gx) + Math.max(0, gb.y - b.body.center.y) * 0.25;
+      if (d < best) { best = d; aim = { x: b.body.center.x, y: b.body.center.y }; }
+    }
+    const sprint = !!this.sprinting && !this.diving;
+    if (sprint) this.sprintDrew = true;
+    this.kidPose = drawKid(gg, gb, { now: this.time.now, phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping, sprint, facing: this.sprintDir || this.lastFacing || 1, moving: Math.abs(gb.velocity.x) > 8 && !this.hopping, aim });
+    return true;
+  }
+
   // Stick figure, always two arms. After a touch both arms swing up in a V
   // for a moment (eye candy only; the launch already happened).
   // While sprinting: lean forward, a longer stride, and a few short speed lines
@@ -2807,7 +2824,7 @@ class GameScene extends Phaser.Scene {
     gg.clear();
     this.drawExtras(gg, s);
     this.sprintDrew = false;
-    if (!this.ch1DrawBall(gg)) this.drawStick(gg, this.guy.body, { phase: this.runPhase, swingAt: this.swingAt, handScale: this.handScale(), armsUp: this.hopping, sprint: !!this.sprinting && !this.diving, facing: this.sprintDir || this.lastFacing || 1 });
+    if (!this.ch1DrawBall(gg)) this.drawGuy(gg);
 
     // Fixed HUD: gem icon, type chip dots, finger marker, off-screen arrows.
     const u = this.uiGfx;
