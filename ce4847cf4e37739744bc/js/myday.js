@@ -639,7 +639,8 @@ export function makeMyDayScene(GameScene) {
         if (!xs.length) return pref != null ? pref : (it.idx % 2 ? hi : lo);
         if (!it.slowFall) {   // 5.7.22: two walls plus two inner spots; the spot farthest from every side balloon in the air (walls win a tie)
           const ref = full ? upOf((o) => side(o) && (o.exclusive || o.focus === 'full')) : xs;   // 5.7.23: a full-focus balloon only keeps away from other full-focus ones
-          if (full && pref != null && ref.every((p) => Math.abs(p - pref) >= 200)) return pref;
+          const fieldPeers = upOf((o) => side(o) && /\b(?:field|court|rink|pitch)\s*#?\s*\d+/i.test(`${o.loc || ''} ${o.title || ''}`));   // the other numbered-field games
+          if (pref != null && fieldPeers.every((p) => Math.abs(p - pref) >= 200)) return pref;   // Field 1 left / Field 2 right wins over keeping clear of Lights (which floats near the top)
           const spots = [lo, hi, lo + MD_PLACE.innerGap, hi - MD_PLACE.innerGap];
           let best = spots[0], bd = -1;
           for (const x of spots) { const d = ref.length ? Math.min(...ref.map((p) => Math.abs(p - x))) : 1e6; if (d > bd + 0.5) { bd = d; best = x; } }
