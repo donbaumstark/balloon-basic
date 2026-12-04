@@ -12,12 +12,13 @@ const FIELDS = [
   { key: 'drain', label: 'Health drain (%/s walk)', min: 0, max: 20, step: 0.5 },
   { key: 'walkMul', label: 'Walk speed x', min: 0.2, max: 0.9, step: 0.05 },
   { key: 'dayFall', label: 'Fall speed (Easy 1 - Hard 10)', min: 1, max: 10, step: 1, myDayOnly: true },
-  { key: 'dayBounce', label: 'Bounce (Soft 1 - Strong 10)', min: 1, max: 10, step: 1, myDayOnly: true },
+  { key: 'dayLift', label: 'Bounce height (Low 1 - Ceiling 10)', min: 1, max: 10, step: 1, myDayOnly: true },
+  { key: 'dayTimers', label: 'Show timers (1 on, 0 off)', min: 0, max: 1, step: 1, myDayOnly: true },
   { key: 'daySpeed', label: 'Day speed (day min per s)', min: 1, max: 20, step: 1, myDayOnly: true }, // 5.7.14: shown only on the My Day board
 ];
 const onMyDayPage = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
 
-const CLAMPED = { daySpeed: [1, 20], dayFall: [1, 10], dayBounce: [1, 10] };
+const CLAMPED = { daySpeed: [1, 20], dayFall: [1, 10], dayLift: [1, 10], dayTimers: [0, 1] };
 let forcedOff = false;
 let current = load();
 let getScene = () => null;

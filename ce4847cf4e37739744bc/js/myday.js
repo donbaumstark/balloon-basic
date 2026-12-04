@@ -3,7 +3,7 @@
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY } from './config.js?v=20261201v5cht';
 import * as Rec from './recorder.js?v=20261201v5cht';
-import { getTune, setTune } from './tune.js?v=20261201v5cht';
+import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cht';
 import { getSettings } from './settings.js?v=20261201v5cht';
 import { playChime } from './sound.js?v=20261201v5cht';
 
@@ -29,12 +29,27 @@ export const MYDAY_COLORS = [
 // 5.7.15: the My Day feel settings (saved with the gear's tune values in localStorage). Everything is clamped here too.
 const clampN = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 export const DAY_FALL = { min: 1, max: 10, def: 3 };      // Easy (1) to Hard (10): how fast a balloon drifts down
-export const DAY_BOUNCE = { min: 1, max: 10, def: 5 };    // Soft (1) to Strong (10): how high a touch pops it
+export const DAY_LIFT = { min: 1, max: 10, def: 10 };      // 5.7.16: Bounce height, Low (1) to Ceiling (10). Any touch goes to the ceiling at the default; lower settings stop short of it
 export const DAY_SPEED = { min: 1, max: 20, def: 4 };     // day minutes per real second
-export const dayFallMul = () => 0.35 * Math.pow(2.5 / 0.35, (clampN(getTune().dayFall, DAY_FALL.min, DAY_FALL.max, DAY_FALL.def) - 1) / 9);   // 0.35x .. 2.5x of the 5.7.14 fall (default 3 = 0.54x)
-export const dayBounceH = () => 90 + 35 * (clampN(getTune().dayBounce, DAY_BOUNCE.min, DAY_BOUNCE.max, DAY_BOUNCE.def) - 1);                // 90 .. 405 px of rise per touch (default 5 = 230)
+export const dayFallMulN = (n) => 0.35 * Math.pow(2.5 / 0.35, (clampN(n, DAY_FALL.min, DAY_FALL.max, DAY_FALL.def) - 1) / 9);
+export const dayFallMul = () => dayFallMulN(getTune().dayFall);   // 0.35x .. 2.5x of the 5.7.14 fall (default 3 = 0.54x)
+export const dayLiftFrac = () => 0.35 + 0.65 * (clampN(getTune().dayLift, DAY_LIFT.min, DAY_LIFT.max, DAY_LIFT.def) - 1) / 9;   // share of the way to the ceiling (default 10 = all of it)
+export const dayTimersOn = () => Number(getTune().dayTimers) !== 0;
 export const daySpeed = () => clampN(getTune().daySpeed, DAY_SPEED.min, DAY_SPEED.max, DAY_SPEED.def);
+// 5.7.16 focus: how much of his attention an event needs. Every touch sends any balloon to the ceiling; the focus level only sets how long the
+// balloon then takes to fall back to the floor: its "time between hits". secs = real seconds from the ceiling to the floor at the default
+// Day speed (4); at another Day speed it scales so it stays the same number of game minutes. The Fall speed slider then scales the fall.
+export const FOCUS_LEVELS = ['background', 'partial', 'full'];
+export const FOCUS = {
+  background: { secs: 100 },        // Work, Christmas Lights: he is free to keep others up
+  partial: { secs: [30, 60] },      // 30 s for a short event up to 60 s for a long one (3 h and more)
+  full: { secs: 4 },                // ref games: a touch every few seconds, he stays near it
+};
+export const FOCUS_DAY_SPEED = 4;
+export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.partial; return Array.isArray(f.secs) ? f.secs[0] + (f.secs[1] - f.secs[0]) * Math.min(1, Math.max(0, (mins - 30) / 150)) : f.secs; };
+export const MYDAY_CEIL_Y = MYDAY_SCALE_TOP_Y + 4;   // top of the room: the only thing that ever stops a rising balloon
 const BOUNCE_G = 1500;   // px/s^2 while a bounced balloon rises: a quick springy pop, then the slow float starts at the peak
+export const EXCL_DROP_V = 130;   // px/s for a balloon with a conflicting rival (tuned by the reach test)
 const DROP_V = 130;      // px/s: a Today balloon falls in from the top at least this fast until his first touch
 export const isMyDay = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
 
@@ -45,6 +60,8 @@ const clampColor = (c) => { const n = Math.round(Number(c)); return Number.isFin
 const cleanName = (n) => String(n == null ? '' : n).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, MYDAY_NAME_MAX);
 
 // 16 spots spread across the room: four columns (two each side of the guy in the middle) by four rows.
+export const MD_X_MIN = 50, MD_X_MAX = 340;   // the far spots on each side (a balloon is 72 px wide; the walls are 10 px thick)
+export const MD_NEAR = 84;                      // one easy reach apart: overlapping events that can be done together
 const SLOT_X = [62, 124, 266, 328];
 const SLOT_Y = [612, 556, 500, 444];
 export const slotPos = (i) => ({ x: SLOT_X[i % 4], y: SLOT_Y[Math.floor(i / 4) % 4] });
@@ -77,6 +94,7 @@ const lighten = (hex, k = 0.5) => { const n = parseInt(hex.slice(1), 16), f = (c
 export const fmtShort = (min) => { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60); const h12 = h % 12 || 12; return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}`; };
 export const fmtLeft = (min) => { const m = Math.max(0, Math.ceil(min)); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
 export const fmtClock = (min) => { const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+export const eventsConflict = (a, b) => a.start < b.end && b.start < a.end && ((a.exclusive && b.exclusive) || (!!a.group && a.group === b.group));
 // data: { label, events:[{title, short, start:'HH:MM', end:'HH:MM', allDay, declined, color}] } -> { wake, end, items }
 export function buildToday(data) {
   const evs = (data && Array.isArray(data.events) ? data.events : []).filter((e) => e && !e.declined);
@@ -87,10 +105,20 @@ export function buildToday(data) {
     const all = !!e.allDay || hm(e.start) == null || hm(e.end) == null;
     const start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
+      exclusive: e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
+      focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null, hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
   rows.sort((a, b) => a.start - b.start || a.n - b.n);
   const items = rows.slice(0, TODAY_MAX).map((r, i) => ({ ...r, idx: i, state: 'waiting' }));
+  for (const a of items) {   // focus: the given level, else a sensible default (long = background, a place you must be = full, the rest partial)
+    if (!a.focus) a.focus = a.end - a.start >= 240 ? 'background' : a.exclusive ? 'full' : 'partial';
+    a.hitSecs = a.hitSecs || focusSecs(a.focus, a.end - a.start);
+  }
+  for (const a of items) {   // 5.7.16: who can't be done together with whom (overlapping in time AND both exclusive or in one conflict group)
+    a.rivals = items.filter((b) => b !== a && eventsConflict(a, b)).map((b) => b.idx);
+    a.together = items.filter((b) => b !== a && !a.rivals.includes(b.idx) && a.start < b.end && b.start < a.end).map((b) => b.idx);
+  }
   return { wake, end, items, label: String((data && data.label) || 'Today'), total: rows.length };
 }
 export async function fetchToday() {
@@ -127,17 +155,48 @@ export function makeMyDayScene(GameScene) {
     roomGuyLimits() { return { lo: WALL + GUY.width / 2 + 1, hi: WIDTH - WALL - GUY.width / 2 - 1 }; }
     roomObjectOver(b) {
       if (b.mdFalling) return { id: 'drop', bottom: -1e6 };   // a Today balloon falls in from the top: no ceiling until his first touch
-      return { id: 'hour', bottom: hourY(b.mdHours || MYDAY_HOURS_MAX) - 2 * b.r };
+      return { id: 'top', bottom: MYDAY_CEIL_Y };   // 5.7.16: one ceiling for every balloon (the hour value no longer limits a pop), so all of them bounce the same
     }
-    roomRise(b, by) {   // a touch pops it up at most the bounce height, and never past its stop line
+    // 5.7.16: any contact with any part of him is a full hit (arms, head, body, feet), not only the hands and head
+    contactZones(body, scale = 1) {
+      const z = super.contactZones(body, scale);
+      if (!body || body.height < 60) return z;
+      const top = body.y, x = body.center.x, h = body.height / GUY.height, r = 16 * h * scale;
+      z.push({ x, y: top + 34 * h, r, zone: 'chest' }, { x, y: top + 54 * h, r, zone: 'belly' });
+      z.push({ x: x - 9 * h * scale, y: top + body.height - 6 * h, r: 11 * h * scale, zone: 'leftFoot' }, { x: x + 9 * h * scale, y: top + body.height - 6 * h, r: 11 * h * scale, zone: 'rightFoot' });
+      return z;
+    }
+    earlySizeMul() { return 1; }    // 5.7.16: no growing/slow "early game" ramp here: every balloon has the same size and fall from the start
+    earlySpeedMul() { return 1; }
+    roomRise(b, by) {   // a touch pops it up the bounce height (Today: by focus and length), and never past the ceiling
       b.mdFalling = false;
-      b.mdRise = Math.min(super.roomRise(b, by), dayBounceH());
+      const ceil = super.roomRise(b, by);
+      b.mdRise = Math.min(ceil, ceil * dayLiftFrac());   // 5.7.16: every touch (any balloon, any part of him) takes it to the ceiling; only the Bounce height slider can shorten that
       return b.mdRise;
+    }
+    mdGroundSecs(b) {   // display only: seconds until this balloon would reach the floor if he does not touch it again
+      if (!b.body || b.locked) return Infinity;
+      const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
+      if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
+      const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
+      if (vy < 0) { const peak = b.peakY != null ? b.peakY : yc; return Math.abs(vy) / BOUNCE_G + Math.max(0, floorC - peak) / vFall; }
+      return Math.max(0, floorC - yc) / Math.max(vFall, 0.9 * vy);
+    }
+    mdSetFall(b, by, R) {   // Today: the fall from the top of the bounce to the floor takes this event's time between hits (the Fall slider then scales it)
+      const it = b.mdToday, p0 = b.mdPhys0; if (!it || !p0) return;
+      const T = Math.max(1, it.hitSecs * FOCUS_DAY_SPEED / daySpeed()), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
+      const v = Math.min(600, Math.max(3, D / T));
+      const vDef = p0.vmax * super.board1GravityMul(getSettings()) * dayFallMulN(DAY_FALL.def) * roomBlueFall();   // this balloon's terminal speed at the default slider and k = 1
+      const k = v / vDef;
+      b.phys = { ...p0, vmax: p0.vmax * k, g: p0.g * k };
+      b.mdFeel = { rise: Math.round(R), v: +v.toFixed(1), fallSecs: +T.toFixed(2), apexY: Math.round(apex) };
     }
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
+      const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
-      if (hit && who === 'guy' && b.mdRise) {   // bounce: a fast pop up to the peak (then the slow float-and-fall takes over)
+      if (hit && who === 'guy' && b.mdRise) {
+        if (b.mdToday) { this.mdSetFall(b, by0, b.mdRise); this.mdTodayCommit(b.mdToday); }   // bounce: a fast pop up to the peak (then the slow float-and-fall takes over)
         const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
         b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
         b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
@@ -154,7 +213,7 @@ export function makeMyDayScene(GameScene) {
     drawBalloon(g, b) {
       super.drawBalloon(g, b);
       const it = b.mdToday, t = this.today;
-      if (!it || !t || !b.body) return;   // Today: a ring around the balloon shows the time left in its window
+      if (!it || !t || !b.body || !dayTimersOn()) return;   // Today: a ring around the balloon shows the time left in its window
       const f = Math.min(1, Math.max(0, (it.end - t.clock) / Math.max(1, it.end - it.start)));
       const x = b.body.center.x, y = b.body.center.y, rr = b.r + 5, a0 = -Math.PI / 2;
       g.lineStyle(2, 0xeceae4, 0.18).strokeCircle(x, y, rr);
@@ -190,7 +249,7 @@ export function makeMyDayScene(GameScene) {
       const kind = { ...MYDAY_COLORS[it.color], label: it.name || `${it.hours}h` };
       const pos = slotPos(it.slot), r = this.earlyRadius();
       const b = this.makeOneBalloon(kind, pos.x, Math.max(pos.y, hourY(it.hours) - r));   // never spawn above its own stop height
-      b.phys = { ...b.phys, riseG: BOUNCE_G };
+      b.phys = { ...b.phys, riseG: BOUNCE_G }; b.mdPhys0 = b.phys;
       b.mdItem = it.id; b.mdHours = it.hours; b.board1 = true; b.mdText = it.name ? `${it.name}\n${it.hours}h` : `${it.hours}h`;
       this.lockBalloon(b);
       this.balloons.push(b); this.syncAlias(); if (this.mdLabels) this.applyUi();
@@ -274,7 +333,7 @@ export function makeMyDayScene(GameScene) {
     }
     update(time, delta) {
       super.update(time, delta);
-      for (const b of this.balloons) if (b.mdFalling && !b.pinned && b.body) b.body.setVelocityY(Math.max(b.body.velocity.y, DROP_V));
+      for (const b of this.balloons) if (b.mdFalling && !b.pinned && b.body) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || DROP_V));
       this.mdTodayStep(time, delta);
       this.mdFrame();
     }
@@ -329,14 +388,46 @@ export function makeMyDayScene(GameScene) {
     }
     mdTodayDrop(it) {
       const kind = { id: `td${it.idx}`, label: it.short, color: it.color, fallTime: 60, rise: 500 };
-      const x = Math.min(WIDTH - 48, Math.max(48, SLOT_X[it.idx % 4] + ((it.idx * 53) % 50) - 25));
+      const x = this.mdTodayX(it);
       const b = this.makeOneBalloon(kind, x, 52);
-      b.phys = { ...b.phys, riseG: BOUNCE_G };
-      b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true; b.mdFalling = true;
-      b.mdText = it.short;
+      b.phys = { ...b.phys, riseG: BOUNCE_G }; b.mdPhys0 = b.phys;
+      b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true; b.mdFalling = true; b.mdDropV = it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V;
+      b.mdText = it.short; b.mdName = it.short;
       this.balloons.push(b); this.syncAlias();
       it.state = 'up';
       return b;
+    }
+    // 5.7.16 placement. Conflicting events (can't do both) drop as far apart as the room allows; overlapping events that can be done together drop
+    // close (one easy reach); the rest spread out as before.
+    mdTodayX(it) {
+      const t = this.today, lo = MD_X_MIN, hi = MD_X_MAX;
+      const upX = (idxs) => idxs.map((i) => t.items[i]).filter((o) => o && o.state === 'up').map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
+      const rv = upX(it.rivals || []);
+      if (it.rivals && it.rivals.length) {
+        if (!rv.length) return it.idx % 2 ? hi : lo;   // the first of a pair picks a wall; the next one takes the other
+        let best = lo, bd = -1;
+        for (let x = lo; x <= hi; x += 5) { const d = Math.min(...rv.map((r) => Math.abs(r - x))); if (d > bd + 1e-6) { bd = d; best = x; } }
+        return best;
+      }
+      const tg = upX(it.together || []);
+      if (tg.length) {
+        const a = tg[0], side = it.idx % 2 ? 1 : -1;
+        const cands = [a + side * MD_NEAR, a - side * MD_NEAR].filter((x) => x >= lo && x <= hi);
+        return cands.length ? cands[0] : Math.min(hi, Math.max(lo, a + side * MD_NEAR));
+      }
+      return Math.min(WIDTH - 48, Math.max(48, SLOT_X[it.idx % 4] + ((it.idx * 53) % 50) - 25));
+    }
+    mdTodayCommit(it) {   // the first touch is a choice: the balloons he can't do at the same time that he has not touched yet are skipped (lost; he can still put them back)
+      if (!it || it.putBack || !it.rivals || !it.rivals.length) return;
+      for (const ri of it.rivals) {
+        const r = this.today.items[ri], rb = r && r.state === 'up' ? this.mdTodayBalloon(r) : null;
+        if (!rb || r.putBack || (rb.hits || 0) > 0) continue;
+        r.state = 'lost'; r.lostEver = true; r.skipped = true;
+        const g = this.add.text(rb.body.center.x, rb.body.center.y, 'SKIPPED', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#c9a227', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+        this.tweens.add({ targets: g, y: g.y - 40, alpha: 0, duration: 1400, onComplete: () => g.destroy() });
+        this.mdTodayLeave(r, false);
+      }
+      this.mdTodayUi();
     }
     mdTodayBalloon(it) { return this.balloons.find((b) => b.mdToday === it) || null; }
     mdTodayPutBack(idx) {   // allowed while the window is still open; a put-back balloon can only be lost, never won
@@ -376,7 +467,7 @@ export function makeMyDayScene(GameScene) {
       for (const it of t.items) {
         if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
         else if (it.state === 'up' && t.clock >= it.end) this.mdTodayEnd(it);
-        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) b.mdText = `${it.short}\n${fmtLeft(it.end - t.clock)}`; }
+        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) { b.mdText = `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
       }
       for (const l of [...t.leavers]) {
         l.age += dt; l.y += l.vy * dt;
@@ -430,17 +521,28 @@ export function makeMyDayScene(GameScene) {
     }
     mdFrame() {
       if (!this.mdLabels) return;
-      const live = new Set();
+      const live = new Set(), on = dayTimersOn();
+      if (!this.mdGround) this.mdGround = new Map();
       for (const b of this.balloons) {
         if (b.mdItem == null) continue;
         live.add(b.mdItem);
         let t = this.mdLabels.get(b.mdItem);
         if (!t) { t = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(7); this.mdLabels.set(b.mdItem, t); }
-        const txt = b.mdText || '';
+        const txt = on || !b.mdName ? (b.mdText || '') : b.mdName;
         if (t.text !== txt) t.setText(txt);
         t.setPosition(b.body.center.x, b.body.center.y).setVisible(true);
+        // the second timer: seconds until it reaches the floor (counts down while it falls, jumps up on a touch)
+        let g = this.mdGround.get(b.mdItem);
+        if (!g) { g = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 }).setOrigin(0.5, 1).setDepth(7.5); this.mdGround.set(b.mdItem, g); }
+        const gs = this.mdGroundSecs(b);
+        b.mdGroundS = gs;
+        if (on && Number.isFinite(gs)) {
+          g.setText(`${gs < 10 ? gs.toFixed(1) : Math.round(gs)}s`).setColor(gs < 1.5 ? '#ff6b6b' : (gs < 4 ? '#f2c94c' : '#eceae4'));
+          g.setPosition(Math.min(WIDTH - 30, Math.max(30, b.body.center.x)), b.body.center.y - b.r - 8).setVisible(true);
+        } else g.setVisible(false);
       }
       for (const [id, t] of this.mdLabels) if (!live.has(id)) { t.destroy(); this.mdLabels.delete(id); }
+      for (const [id, t] of this.mdGround) if (!live.has(id)) { t.destroy(); this.mdGround.delete(id); }
     }
     applyUi() {
       super.applyUi();
@@ -496,7 +598,7 @@ export function bindMyDay(getScene) {
   };
   const render = () => {
     const s = sc(); renderToday(s);
-    const tn = getTune(); if (document.activeElement !== $('md-fall')) $('md-fall').value = String(tn.dayFall); if (document.activeElement !== $('md-bounce')) $('md-bounce').value = String(tn.dayBounce); const items = s && s.mdItems ? s.mdItems : [];
+    const tn = getTune(); if (document.activeElement !== $('md-fall')) $('md-fall').value = String(tn.dayFall); if (document.activeElement !== $('md-bounce')) $('md-bounce').value = String(tn.dayLift); if ($('md-timers')) $('md-timers').checked = Number(tn.dayTimers) !== 0; const items = s && s.mdItems ? s.mdItems : [];
     if (editId != null && !items.some((x) => x.id === editId)) editId = null;
     const full = items.length >= MYDAY_MAX;
     $('md-title').textContent = editId != null ? 'Edit balloon' : 'New balloon';
@@ -541,7 +643,8 @@ export function bindMyDay(getScene) {
     clearTimeout(clearArmed); clearArmed = 0; editId = null; sc().mdClear(); render();
   });
   $('md-fall').addEventListener('input', () => setTune('dayFall', Number($('md-fall').value)));
-  $('md-bounce').addEventListener('input', () => setTune('dayBounce', Number($('md-bounce').value)));
+  $('md-bounce').addEventListener('input', () => setTune('dayLift', Number($('md-bounce').value)));
+  $('md-timers').addEventListener('change', () => setTune('dayTimers', $('md-timers').checked ? 1 : 0));
   $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad(); render(); });
   $('md-today-stop').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayStop(true); render(); });
   $('md-today-list').addEventListener('click', (e) => { const p = e.target.closest('[data-tput]'); if (p) { sc().mdTodayPutBack(Number(p.dataset.tput)); render(); } });
