@@ -869,6 +869,8 @@ export function bindMyDay(getScene) {
     panel.classList.toggle('today', !!t); $('md-today').hidden = !t;
     const ld = $('md-today-load'); ld.disabled = !!(s && s.mdTodayMsg === 'Loading\u2026'); ld.textContent = s && s.mdTodayMsg ? s.mdTodayMsg : 'Load my calendar day';
     const sl = $('md-spark-load'); if (sl) sl.disabled = ld.disabled;
+    const au = $('md-auto'); if (au) { const driving = !!(s && s.mdAutoOn && s.mdPilot && s.mdPilot.drive && t && !t.over); au.textContent = driving ? 'Stop autoplay' : 'Autoplay my day'; au.disabled = ld.disabled; }
+    const rp = $('md-report'); if (rp) rp.hidden = !(s && ((s.mdPilot && s.mdPilot.report) || (t && t.over)));
     if (!t) return;
     const c = s.mdTodayCounts();
     $('md-today-title').textContent = `${t.label} \u00b7 ${t.total > t.items.length ? `first ${t.items.length} of ${t.total}` : `${t.items.length} events`}`;
@@ -933,9 +935,11 @@ export function bindMyDay(getScene) {
   $('md-fall').addEventListener('input', () => setTune('dayFall', Number($('md-fall').value)));
   $('md-bounce').addEventListener('input', () => setTune('dayLift', Number($('md-bounce').value)));
   $('md-timers').addEventListener('change', () => setTune('dayTimers', $('md-timers').checked ? 1 : 0));
-  $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad(); render(); });
-  $('md-spark-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad('spark'); render(); });
-  $('md-today-stop').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayStop(true); render(); });
+  $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) { s.mdAutoOn = false; s.mdTodayLoad(); } render(); });
+  $('md-spark-load').addEventListener('click', () => { const s = sc(); if (s) { s.mdAutoOn = false; s.mdTodayLoad('spark'); } render(); });
+  if ($('md-auto')) $('md-auto').addEventListener('click', () => { const s = sc(); if (!s) return; if (s.mdAutoOn && s.mdPilot && s.mdPilot.drive && s.today && !s.today.over) s.mdAutoStop(); else { s.mdAutoStart(); setOpen(false); } render(); });
+  if ($('md-report')) $('md-report').addEventListener('click', () => { const s = sc(); const r = s && ((s.mdPilot && s.mdPilot.report) || s.mdLastReport()); if (r) { showReport(r); setOpen(false); } });
+  $('md-today-stop').addEventListener('click', () => { const s = sc(); if (s) { s.mdAutoOn = false; s.mdTodayStop(true); } render(); });
   $('md-today-list').addEventListener('click', (e) => { const p = e.target.closest('[data-tput]'); if (p) { sc().mdTodayPutBack(Number(p.dataset.tput)); render(); } });
   setInterval(() => { if (!panel.hidden && sc() && sc().today) renderToday(sc()); }, 1000);   // the clock line in the panel
   list.addEventListener('click', (e) => {

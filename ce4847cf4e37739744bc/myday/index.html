@@ -187,6 +187,9 @@
     .md-feel-row input[type="range"] { width: 100%; min-width: 0; height: 28px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
     #md-today-load { display: block; width: 100%; margin: 0 0 8px; border-color: #38c7e0; color: #38c7e0; }
     #md-spark-load { display: block; width: 100%; margin: 0 0 8px; border-color: #ffb74d; color: #ffb74d; }
+    #md-auto { display: block; width: 100%; margin: 0 0 8px; border-color: #7ee08a; color: #7ee08a; }
+    #md-report { width: 100%; margin: 0 0 6px; border-color: #7ee08a; color: #7ee08a; }
+    #md-report[hidden] { display: none; }
     #myday-panel.today [data-free] { display: none !important; }
     #md-today[hidden] { display: none; }
     #md-today-sum { color: #9a9890; margin: 0 0 4px; }
@@ -325,6 +328,7 @@
     <div id="myday-panel" hidden role="dialog" aria-label="My Day balloons">
       <button type="button" class="md-btn" id="md-today-load" data-free>Load my calendar day</button>
       <button type="button" class="md-btn" id="md-spark-load" data-free>Load Spark trip test day</button>
+      <button type="button" class="md-btn" id="md-auto">Autoplay my day</button>
       <div id="md-feel">
         <label class="md-feel-row"><span class="md-feel-name">Fall speed</span><span class="md-feel-end">Easy</span><input id="md-fall" type="range" min="1" max="10" step="1" value="3" aria-label="Fall speed, easy to hard"><span class="md-feel-end">Hard</span></label>
         <label class="md-feel-row"><span class="md-feel-name">Bounce</span><span class="md-feel-end">Low</span><input id="md-bounce" type="range" min="1" max="10" step="1" value="10" aria-label="Bounce height, low to the ceiling"><span class="md-feel-end">Top</span></label>
@@ -348,6 +352,7 @@
         <h2 id="md-today-title">Today</h2>
         <div id="md-today-sum"></div>
         <ul id="md-today-list"></ul>
+        <button type="button" class="md-btn" id="md-report" hidden>Day report</button>
         <button type="button" class="md-btn" id="md-today-stop">Back to my balloons</button>
       </div>
       <div id="md-count" data-free>0 of 16</div>
