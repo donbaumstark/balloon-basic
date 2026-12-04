@@ -92,6 +92,29 @@ export const CHARACTER = {
   headFrac: 0.43,         // head height as a share of the body box (about 40-45 %)
   outlineWidth: 2,
 };
+// 5.7.20 PAY: real money for My Day (Today) balloons. Rates are in dollars here; js/pay.js turns them into whole cents.
+// A Today event opts in with "pay": "ref" | "spark" | "work" in today.json. A pay balloon pays only when it is WON. Lost / gone / put-back pays nothing.
+export const PAY = {
+  oncePerDay: false,   // true = a given day's balloon banks money only the first time it is won (turn on once there is a store)
+  ref: { label: 'Ref game', perGame: 30, note: 'Bio, indoor, one ref: $30 per game' },
+  // Spark: ONE multi-leg balloon, Walmart Celina #1433 trip #9025 on Dec 3 2026. Pickup 5:32 PM, then 14 stops. Each leg is a bounce timer:
+  // it falls from the top over the leg's own length, one hit sends it to the top and starts the next leg. Miss a leg and the trip is lost (no pay).
+  spark: {
+    label: 'Spark trip', tripId: 9025, date: '2026-12-03', base: 46.45, boost: 15, total: 68.45,
+    // NOTE (to check with Don): 46.45 + 15 = 61.45, not 68.45. The total Don gave (68.45) is what pays; the 7.00 gap is kept as data (tip?).
+    unexplained: 7.0,
+    pickup: { at: '17:32', place: 'Walmart Celina #1433' },
+    stops: [
+      { at: '17:52' }, { at: '18:04' }, { at: '18:10' }, { at: '18:18' }, { at: '18:25' }, { at: '18:36' }, { at: '18:49' },
+      { at: '19:00' }, { at: '19:06' }, { at: '19:20' }, { at: '19:33', note: '40-50 lb item', heavy: true }, { at: '19:40' }, { at: '19:45' }, { at: '19:55' },
+    ],
+  },
+  // Work: PLACEHOLDER rate only. Don's Capital One pay is not stored anywhere. Replace perHour with the real number, then set toWallet true.
+  work: { label: 'Work', placeholder: true, perHour: 20, toWallet: false, note: 'PLACEHOLDER $20/h: not real pay. Shown as an estimate, not banked in the wallet.' },
+  // Later: a helper can be assigned to a balloon (item.helper = id, or scene.mdAssignHelper(idx, id)); the helper then gets that balloon's money. Data only, no UI yet.
+  helperShare: 1,      // share of a balloon's pay that goes to its helper (1 = all of it)
+};
+
 // Board 1 (5.2): green starter at walk-in head height, offset to the side.
 // Launch height and fall gravity are capped/sped so five hits come fast and
 // the side walls cannot be reached while the balloon is in the air.
