@@ -1,6 +1,7 @@
 // 5.7.19: the big-head cartoon kid (replaces the stick figure for the player). One shared draw function for My Day and boards 1-10.
+// 5.7.21: the default look is CHARACTER_PRESETS.don (buzz cut, blue eyes, sage tee, black shorts, maroon sneakers, earbuds). Draw only.
 // Draw only: it is painted over the guy's invisible physics box (GUY: 28 x 84), so hit boxes, arm reach, walk speed and fatigue are unchanged.
-// All colors come from CHARACTER in config.js.
+// All colors and style flags come from CHARACTER in config.js.
 import { GUY, CHARACTER } from './config.js?v=20261201v5chy';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -58,7 +59,7 @@ export function drawKid(gg, body, opts) {
   // --- a soft floor shadow
   gg.fillStyle(0x000000, 0.28).fillEllipse(gx, feet - 1.5 * u, 30 * u * sx, 5 * u);
 
-  // --- legs and sneakers (they stay on the floor; they swing when he walks, tuck when he hops)
+  // --- legs, socks and sneakers (they stay on the floor; they swing when he walks, tuck when he hops)
   const legY0 = 62, shoeY = 78;
   for (const side of [-1, 1]) {
     const phase = side * sw;                                   // opposite legs
@@ -67,20 +68,36 @@ export function drawKid(gg, body, opts) {
     const fx = side * 5.6 + (air ? side * 1.5 : phase) + face * 0.8;
     const fy = shoeY - lift - tuck;
     limb(side * 5, legY0, fx, fy - 3, 5.2, C.skin);
-    // sneaker: white body, a colored toe cap toward the way he faces, a sole stripe
+    if (CHARACTER.socks) {   // white ankle sock, sitting just above the shoe
+      gg.fillStyle(C.socks, 1).fillEllipse(X(fx), Y(fy - 4.4), W(5.2), Hh(4.2));
+      gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeEllipse(X(fx), Y(fy - 4.4), W(5.2), Hh(4.2));
+      gg.fillStyle(C.socks, 1).fillRect(X(fx - 2.6), Y(fy - 5.4), W(5.2), Hh(1.3));   // a short cuff
+    }
+    // maroon sneaker, white sole, white laces
     ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, C.shoes);
-    gg.fillStyle(C.shoeTrim, 1).fillEllipse(X(fx + face * 6), Y(fy + 1.6), W(5), Hh(5.2));
-    gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(fx - 7), Y(fy + 4.6), X(fx + 9), Y(fy + 4.6));
+    gg.fillStyle(C.shoeSole || C.shoeTrim || 0xffffff, 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.8), W(8.6), Hh(2.3));
+    gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(fx - 7), Y(fy + 4.8), X(fx + 9), Y(fy + 4.8));
+    if (CHARACTER.laces) {
+      gg.lineStyle(1.15 * u, C.laces || 0xffffff, 1);
+      for (let i = 0; i < 3; i += 1) gg.lineBetween(X(fx - 2 + face * 0.4), Y(fy - 0.5 + i * 1.25), X(fx + 3.2 + face * 0.8), Y(fy + 0.3 + i * 1.25));
+    }
   }
 
   // --- upper body (rides the bob)
   const bx = lean * 0.55, by = bob;
-  // shorts
+  // black athletic shorts, bright green side stripe
   rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
+  if (CHARACTER.shortsStripe && C.shortsStripe != null) {
+    gg.fillStyle(C.shortsStripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(2.3), Hh(10.2));
+    gg.fillStyle(C.shortsStripe, 1).fillRect(X(8.1 + bx), Y(52.4 + by), W(2.3), Hh(10.2));
+  }
   gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(64 + by));
-  // t-shirt
+  // sage crew tee (no chest stripe); a small faded green print
   rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, C.shirt);
-  gg.fillStyle(C.shirtTrim, 1).fillRect(X(-10 + bx), Y(43 + by), W(20), Hh(3.4));
+  if (CHARACTER.shirtPrint && C.shirtPrint != null) {
+    gg.fillStyle(C.shirtPrint, 0.42).fillEllipse(X(bx + face * 0.4), Y(43.6 + by), W(6.4), Hh(7.6));
+    gg.lineStyle(1.15 * u, C.shirtPrint, 0.4).lineBetween(X(bx + face * 0.4), Y(47.2 + by), X(bx + face * 0.4 - 1.1), Y(50.4 + by));
+  }
 
   // --- arms: sleeve, skin, mitten. rest -> reaching up (the same V as the hit boxes, hands up by the head)
   let raise = air ? 1 : 0;
@@ -116,29 +133,69 @@ export function drawKid(gg, body, opts) {
   };
   arm(-face); arm(face);       // the far arm first, so the near arm is in front
 
-  // --- head: big and round, hair, tuft, ears, face
+  // --- head: big and round, hair, ears, face
   const hx = lean, hy = by;
   const HR_Y = (CHARACTER.headFrac * GUY.height) / 2, HR_X = HR_Y * 1.06;   // about 43 % of the body height
   const cy = HR_Y + hy, cx = hx;
-  // ears
+  // ears (earbuds go on after the hair so they sit in front)
   ell(cx - HR_X + 0.5, cy + 3, 3.6, 4.2, C.skin); ell(cx + HR_X - 0.5, cy + 3, 3.6, 4.2, C.skin);
-  // tuft (behind the head so it grows out of the hair)
-  const tuftBack = -face;
-  gg.fillStyle(C.hair, 1).lineStyle(OW, C.outline, 1);
-  const tuft = [[cx - 4 + tuftBack * 1, cy - HR_Y + 2.5], [cx + tuftBack * 3, cy - HR_Y - 10], [cx + 5 + tuftBack * 1, cy - HR_Y + 2]];
-  gg.fillPoints(tuft.map((p) => ({ x: X(p[0]), y: Y(p[1]) })), true);
-  gg.strokePoints(tuft.map((p) => ({ x: X(p[0]), y: Y(p[1]) })), false);
-  const tuft2 = [[cx + 1 + tuftBack * 2, cy - HR_Y + 2.5], [cx + 8 + tuftBack * 5, cy - HR_Y - 6], [cx + 9 + tuftBack * 2, cy - HR_Y + 4]];
-  gg.fillPoints(tuft2.map((p) => ({ x: X(p[0]), y: Y(p[1]) })), true);
-  // the face, then the hair cap (the top of the head down to a ragged fringe), then one outline on top
+  // the face, then the hair
   ell(cx, cy, HR_X, HR_Y, C.skin, false);
-  const cap = [];
-  for (let i = 0; i <= 16; i += 1) { const a = Math.PI + (Math.PI * i) / 16; cap.push({ x: X(cx + Math.cos(a) * (HR_X + 0.4)), y: Y(cy + Math.sin(a) * (HR_Y + 0.4)) }); }
-  const fy = cy - HR_Y * 0.34;
-  for (const [fx, fo] of [[HR_X * 0.98, 3.5], [HR_X * 0.62, -1], [HR_X * 0.28, 4], [-HR_X * 0.05, -2], [-HR_X * 0.4, 3.5], [-HR_X * 0.75, 0], [-HR_X * 0.98, 4]]) cap.push({ x: X(cx + fx), y: Y(fy + fo) });
-  gg.fillStyle(C.hair, 1).fillPoints(cap, true);
-  gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
+  if (CHARACTER.hairStyle === 'buzz') {
+    // a thin close cap, a little thinner / lighter on the crown, no tuft; short stubble texture
+    const hairline = cy - HR_Y * 0.20;
+    const cap = [];
+    for (let i = 0; i <= 18; i += 1) {
+      const a = Math.PI + (Math.PI * i) / 18;
+      const onTop = a > Math.PI * 1.12 && a < Math.PI * 1.88;
+      const pad = onTop ? 0.12 : 0.5;   // tighter to the skull on top
+      cap.push({ x: X(cx + Math.cos(a) * (HR_X + pad)), y: Y(cy + Math.sin(a) * (HR_Y + pad)) });
+    }
+    for (let i = 18; i >= 0; i -= 1) {
+      const t = i / 18, x = cx + (t * 2 - 1) * (HR_X + 0.15);
+      cap.push({ x: X(x), y: Y(hairline + Math.sin(t * Math.PI) * 1.15) });
+    }
+    gg.fillStyle(C.hair, 1).fillPoints(cap, true);
+    gg.fillStyle(C.hairTop || C.hair, 0.62).fillEllipse(X(cx), Y(cy - HR_Y * 0.58), W(HR_X * 1.05), Hh(HR_Y * 0.62));
+    // short buzz dots (denser at the sides and hairline, sparser on the crown)
+    const dots = [
+      [0, -HR_Y * 0.85], [6, -HR_Y * 0.78], [-6, -HR_Y * 0.78], [11, -HR_Y * 0.62], [-11, -HR_Y * 0.62],
+      [14.5, -HR_Y * 0.38], [-14.5, -HR_Y * 0.38], [16, -HR_Y * 0.12], [-16, -HR_Y * 0.12],
+      [8, -HR_Y * 0.48], [-8, -HR_Y * 0.48], [3.5, -HR_Y * 0.32], [-3.5, -HR_Y * 0.32],
+      [12, -HR_Y * 0.22], [-12, -HR_Y * 0.22], [0, -HR_Y * 0.28], [5, -HR_Y * 0.15], [-5, -HR_Y * 0.15],
+    ];
+    for (const [dx, dy] of dots) {
+      const onTop = dy < -HR_Y * 0.5;
+      gg.fillStyle(C.hair, onTop ? 0.28 : 0.55).fillCircle(X(cx + dx), Y(cy + dy), (onTop ? 0.45 : 0.62) * u);
+    }
+    gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
+  } else {
+    // tuft + a ragged fringe (kept for a later Max-style preset)
+    const tuftBack = -face;
+    gg.fillStyle(C.hair, 1).lineStyle(OW, C.outline, 1);
+    const tuft = [[cx - 4 + tuftBack * 1, cy - HR_Y + 2.5], [cx + tuftBack * 3, cy - HR_Y - 10], [cx + 5 + tuftBack * 1, cy - HR_Y + 2]];
+    gg.fillPoints(tuft.map((p) => ({ x: X(p[0]), y: Y(p[1]) })), true);
+    gg.strokePoints(tuft.map((p) => ({ x: X(p[0]), y: Y(p[1]) })), false);
+    const tuft2 = [[cx + 1 + tuftBack * 2, cy - HR_Y + 2.5], [cx + 8 + tuftBack * 5, cy - HR_Y - 6], [cx + 9 + tuftBack * 2, cy - HR_Y + 4]];
+    gg.fillPoints(tuft2.map((p) => ({ x: X(p[0]), y: Y(p[1]) })), true);
+    const cap = [];
+    for (let i = 0; i <= 16; i += 1) { const a = Math.PI + (Math.PI * i) / 16; cap.push({ x: X(cx + Math.cos(a) * (HR_X + 0.4)), y: Y(cy + Math.sin(a) * (HR_Y + 0.4)) }); }
+    const fy = cy - HR_Y * 0.34;
+    for (const [fx, fo] of [[HR_X * 0.98, 3.5], [HR_X * 0.62, -1], [HR_X * 0.28, 4], [-HR_X * 0.05, -2], [-HR_X * 0.4, 3.5], [-HR_X * 0.75, 0], [-HR_X * 0.98, 4]]) cap.push({ x: X(cx + fx), y: Y(fy + fo) });
+    gg.fillStyle(C.hair, 1).fillPoints(cap, true);
+    gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
+  }
   gg.lineStyle(OW, C.outline, 1).strokeEllipse(X(cx), Y(cy), W(HR_X * 2), Hh(HR_Y * 2));
+  // light jaw stubble
+  if (CHARACTER.stubble) {
+    const st = C.stubble || C.hair;
+    const jots = [
+      [-11, 12.5], [-8, 14.8], [-5, 16.2], [-2, 17], [2, 17], [5, 16.2], [8, 14.8], [11, 12.5],
+      [-9, 11.2], [-6, 13.4], [-3, 15], [0, 15.6], [3, 15], [6, 13.4], [9, 11.2],
+      [-12, 9.8], [12, 9.8], [-7, 11.8], [7, 11.8],
+    ];
+    for (const [dx, dy] of jots) gg.fillStyle(st, 0.32).fillCircle(X(cx + dx + face * 0.4), Y(cy + dy), 0.7 * u);
+  }
   // cheeks, eyes, smile (looks the way he faces; blinks now and then; a happy face on a hit)
   const ex = 7.2, ey = cy + 3.2, look = face * 1.6;
   gg.fillStyle(C.cheeks, 0.55).fillEllipse(X(cx - 12.6 + look * 0.4), Y(cy + 10.5), W(5.6), Hh(3.6)).fillEllipse(X(cx + 12.6 + look * 0.4), Y(cy + 10.5), W(5.6), Hh(3.6));
@@ -147,12 +204,15 @@ export function drawKid(gg, body, opts) {
   for (const side of [-1, 1]) {
     const x = cx + side * ex + look;
     if (happy) {
-      gg.lineStyle(2.2 * u, C.eyes, 1).beginPath(); gg.arc(X(x), Y(ey + 1.5), W(3.4), Math.PI * 1.08, Math.PI * 1.92, false); gg.strokePath();
+      gg.lineStyle(2.2 * u, C.pupil || C.eyes, 1).beginPath(); gg.arc(X(x), Y(ey + 1.5), W(3.4), Math.PI * 1.08, Math.PI * 1.92, false); gg.strokePath();
     } else if (blink) {
-      gg.lineStyle(2 * u, C.eyes, 1).lineBetween(X(x - 3.2), Y(ey + 1), X(x + 3.2), Y(ey + 1));
+      gg.lineStyle(2 * u, C.pupil || C.eyes, 1).lineBetween(X(x - 3.2), Y(ey + 1), X(x + 3.2), Y(ey + 1));
     } else {
-      gg.fillStyle(C.eyes, 1).fillEllipse(X(x), Y(ey), W(7), Hh(9.4));
-      gg.fillStyle(0xffffff, 1).fillCircle(X(x + 1), Y(ey - 2), 1.6 * u).fillCircle(X(x - 1.1), Y(ey + 2.2), 0.8 * u);
+      gg.fillStyle(0xffffff, 1).fillEllipse(X(x), Y(ey), W(7), Hh(9.4));
+      gg.lineStyle(OW * 0.6, C.outline, 0.55).strokeEllipse(X(x), Y(ey), W(7), Hh(9.4));
+      gg.fillStyle(C.eyes, 1).fillCircle(X(x + look * 0.12), Y(ey + 0.5), 3.15 * u);           // blue iris
+      gg.fillStyle(C.pupil || 0x1a1a24, 1).fillCircle(X(x + look * 0.16), Y(ey + 0.7), 1.45 * u);
+      gg.fillStyle(0xffffff, 1).fillCircle(X(x + 1.15), Y(ey - 1.7), 1.25 * u);
     }
   }
   const mx = cx + look * 0.7, my = cy + 11;
@@ -161,6 +221,16 @@ export function drawKid(gg, body, opts) {
     gg.fillStyle(0xff8f8f, 1).fillEllipse(X(mx), Y(my + 1.3), W(4.4), Hh(2.6));
   } else {
     gg.lineStyle(2.2 * u, C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 3), W(5), Math.PI * 0.12, Math.PI * 0.88, false); gg.strokePath();
+  }
+  // small white earbuds in both ears
+  if (CHARACTER.earbuds) {
+    const ec = C.earbuds || 0xffffff;
+    for (const side of [-1, 1]) {
+      const exx = cx + side * (HR_X - 0.15), eyy = cy + 3.3;
+      gg.fillStyle(ec, 1).fillCircle(X(exx), Y(eyy), 2.15 * u);
+      gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeCircle(X(exx), Y(eyy), 2.15 * u);
+      gg.lineStyle(1.25 * u, ec, 1).lineBetween(X(exx + side * 0.15), Y(eyy + 1.9), X(exx + side * 0.35), Y(eyy + 4.4));
+    }
   }
 
   // --- sprint: a few short speed lines trailing behind (draw only), like the stick figure
