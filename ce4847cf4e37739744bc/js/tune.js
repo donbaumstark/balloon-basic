@@ -11,10 +11,13 @@ const FIELDS = [
   { key: 'touch', label: 'Touch radius', min: 0.8, max: 2, step: 0.05 },
   { key: 'drain', label: 'Health drain (%/s walk)', min: 0, max: 20, step: 0.5 },
   { key: 'walkMul', label: 'Walk speed x', min: 0.2, max: 0.9, step: 0.05 },
+  { key: 'dayFall', label: 'Fall speed (Easy 1 - Hard 10)', min: 1, max: 10, step: 1, myDayOnly: true },
+  { key: 'dayBounce', label: 'Bounce (Soft 1 - Strong 10)', min: 1, max: 10, step: 1, myDayOnly: true },
   { key: 'daySpeed', label: 'Day speed (day min per s)', min: 1, max: 20, step: 1, myDayOnly: true }, // 5.7.14: shown only on the My Day board
 ];
 const onMyDayPage = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
 
+const CLAMPED = { daySpeed: [1, 20], dayFall: [1, 10], dayBounce: [1, 10] };
 let forcedOff = false;
 let current = load();
 let getScene = () => null;
@@ -27,7 +30,7 @@ function load() {
     const raw = JSON.parse(localStorage.getItem(STORAGE_TUNE) || '{}');
     const out = { ...TUNE_DEFAULTS };
     for (const k of Object.keys(TUNE_DEFAULTS)) {
-      if (k in raw && typeof raw[k] === 'number' && Number.isFinite(raw[k])) out[k] = raw[k];
+      if (k in raw && typeof raw[k] === 'number' && Number.isFinite(raw[k])) out[k] = CLAMPED[k] ? Math.min(CLAMPED[k][1], Math.max(CLAMPED[k][0], raw[k])) : raw[k];
     }
     return out;
   } catch (e) {
@@ -44,8 +47,9 @@ export function getTune() { return tuneEnabled() ? { ...current } : { ...TUNE_DE
 
 export function setTune(key, value) {
   if (!(key in TUNE_DEFAULTS)) return;
-  const n = Number(value);
+  let n = Number(value);
   if (!Number.isFinite(n)) return;
+  if (CLAMPED[key]) n = Math.min(CLAMPED[key][1], Math.max(CLAMPED[key][0], n)); // 5.7.15: the My Day sliders are always inside their range
   current = { ...current, [key]: n };
   save();
   applyTuneToScene(getScene());

@@ -3,7 +3,7 @@
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY } from './config.js?v=20261201v5chs';
 import * as Rec from './recorder.js?v=20261201v5chs';
-import { getTune } from './tune.js?v=20261201v5chs';
+import { getTune, setTune } from './tune.js?v=20261201v5chs';
 import { getSettings } from './settings.js?v=20261201v5chs';
 import { playChime } from './sound.js?v=20261201v5chs';
 
@@ -26,6 +26,16 @@ export const MYDAY_COLORS = [
   { id: 'md14', label: 'Cream', color: '#eceae4' }, { id: 'md15', label: 'Slate', color: '#7d8590' },
 ].map((c) => ({ ...c, fallTime: 60, rise: 500 }));
 
+// 5.7.15: the My Day feel settings (saved with the gear's tune values in localStorage). Everything is clamped here too.
+const clampN = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+export const DAY_FALL = { min: 1, max: 10, def: 3 };      // Easy (1) to Hard (10): how fast a balloon drifts down
+export const DAY_BOUNCE = { min: 1, max: 10, def: 5 };    // Soft (1) to Strong (10): how high a touch pops it
+export const DAY_SPEED = { min: 1, max: 20, def: 4 };     // day minutes per real second
+export const dayFallMul = () => 0.35 * Math.pow(2.5 / 0.35, (clampN(getTune().dayFall, DAY_FALL.min, DAY_FALL.max, DAY_FALL.def) - 1) / 9);   // 0.35x .. 2.5x of the 5.7.14 fall (default 3 = 0.54x)
+export const dayBounceH = () => 90 + 35 * (clampN(getTune().dayBounce, DAY_BOUNCE.min, DAY_BOUNCE.max, DAY_BOUNCE.def) - 1);                // 90 .. 405 px of rise per touch (default 5 = 230)
+export const daySpeed = () => clampN(getTune().daySpeed, DAY_SPEED.min, DAY_SPEED.max, DAY_SPEED.def);
+const BOUNCE_G = 1500;   // px/s^2 while a bounced balloon rises: a quick springy pop, then the slow float starts at the peak
+const DROP_V = 130;      // px/s: a Today balloon falls in from the top at least this fast until his first touch
 export const isMyDay = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
 
 // 24 h scale. hourY(h) is the y of the h line: 0 h on the floor, 24 h at MYDAY_SCALE_TOP_Y. A balloon's bottom edge stops there.
@@ -65,6 +75,7 @@ export const TODAY_WAKE_MIN = 6 * 60;   // wake, unless an event starts earlier 
 const hm = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const lighten = (hex, k = 0.5) => { const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k); return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => f(c).toString(16).padStart(2, '0')).join(''); };
 export const fmtShort = (min) => { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60); const h12 = h % 12 || 12; return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}`; };
+export const fmtLeft = (min) => { const m = Math.max(0, Math.ceil(min)); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
 export const fmtClock = (min) => { const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 // data: { label, events:[{title, short, start:'HH:MM', end:'HH:MM', allDay, declined, color}] } -> { wake, end, items }
 export function buildToday(data) {
@@ -76,7 +87,7 @@ export function buildToday(data) {
     const all = !!e.allDay || hm(e.start) == null || hm(e.end) == null;
     const start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
-      color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 8 : Math.min(MYDAY_HOURS_MAX, Math.max(3, Math.ceil((stop - start) / 60))) };
+      color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
   rows.sort((a, b) => a.start - b.start || a.n - b.n);
   const items = rows.slice(0, TODAY_MAX).map((r, i) => ({ ...r, idx: i, state: 'waiting' }));
@@ -118,7 +129,37 @@ export function makeMyDayScene(GameScene) {
       if (b.mdFalling) return { id: 'drop', bottom: -1e6 };   // a Today balloon falls in from the top: no ceiling until his first touch
       return { id: 'hour', bottom: hourY(b.mdHours || MYDAY_HOURS_MAX) - 2 * b.r };
     }
-    roomRise(b, by) { b.mdFalling = false; return super.roomRise(b, by); }   // the balloon's bottom edge stops at its hour line
+    roomRise(b, by) {   // a touch pops it up at most the bounce height, and never past its stop line
+      b.mdFalling = false;
+      b.mdRise = Math.min(super.roomRise(b, by), dayBounceH());
+      return b.mdRise;
+    }
+    board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
+    checkHit(time, s, b, body, who, hc = null) {
+      const hit = super.checkHit(time, s, b, body, who, hc);
+      if (hit && who === 'guy' && b.mdRise) {   // bounce: a fast pop up to the peak (then the slow float-and-fall takes over)
+        const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
+        b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
+        b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
+      }
+      return hit;
+    }
+    // squash (wide and short) on the touch, then stretch (tall and thin) as it springs up, settling like a spring
+    roomWobble(b, now = this.time ? this.time.now : 0) {
+      if (!b.mdHitAt) return 0;
+      const t = (now - b.mdHitAt) / 1000;
+      if (t < 0 || t > 0.9) return 0;
+      return 0.3 * Math.exp(-6 * t) * Math.cos(2 * Math.PI * 3.2 * t);
+    }
+    drawBalloon(g, b) {
+      super.drawBalloon(g, b);
+      const it = b.mdToday, t = this.today;
+      if (!it || !t || !b.body) return;   // Today: a ring around the balloon shows the time left in its window
+      const f = Math.min(1, Math.max(0, (it.end - t.clock) / Math.max(1, it.end - it.start)));
+      const x = b.body.center.x, y = b.body.center.y, rr = b.r + 5, a0 = -Math.PI / 2;
+      g.lineStyle(2, 0xeceae4, 0.18).strokeCircle(x, y, rr);
+      if (f > 0.003) { g.lineStyle(3, f > 0.5 ? 0xeceae4 : (f > 0.25 ? 0xf2c94c : 0xff6b6b), 0.95); g.beginPath(); g.arc(x, y, rr, a0, a0 + Math.PI * 2 * f, false); g.strokePath(); }
+    }   // the balloon's bottom edge stops at its hour line
     roomState() {
       const gl = this.roomGuyLimits();
       return { on: true, myDay: true, visible: false, section: 0, left: 0, wallFace: WALL, stop: gl.hi, guyLimits: gl, bounds: this.roomBounds(), pops: this.roomPops || 0, bumps: this.roomBumps || 0, objects: [], covered: true,
@@ -149,6 +190,7 @@ export function makeMyDayScene(GameScene) {
       const kind = { ...MYDAY_COLORS[it.color], label: it.name || `${it.hours}h` };
       const pos = slotPos(it.slot), r = this.earlyRadius();
       const b = this.makeOneBalloon(kind, pos.x, Math.max(pos.y, hourY(it.hours) - r));   // never spawn above its own stop height
+      b.phys = { ...b.phys, riseG: BOUNCE_G };
       b.mdItem = it.id; b.mdHours = it.hours; b.board1 = true; b.mdText = it.name ? `${it.name}\n${it.hours}h` : `${it.hours}h`;
       this.lockBalloon(b);
       this.balloons.push(b); this.syncAlias(); if (this.mdLabels) this.applyUi();
@@ -191,7 +233,12 @@ export function makeMyDayScene(GameScene) {
     mdChanged() { saveDay(this.mdItems); this.applyUi(); for (const fn of listeners) fn(this); }
     roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
       super.roomPop(b);
-      if (b.mdToday && b.mdToday.state === 'up') { b.mdToday.state = 'missed'; this.mdTodayUi(); }   // a floor pop marks it missed: no game over, it can be put back
+      if (b.mdToday && b.mdToday.state === 'up') {   // a floor pop = lost: no game over; it can be put back (but a put-back balloon can no longer be won)
+        b.mdToday.state = 'lost'; b.mdToday.lostEver = true;
+        const lt = this.add.text(b.body.center.x, Math.min(FLOOR_Y - 30, b.body.center.y), 'LOST', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff6b6b', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+        this.tweens.add({ targets: lt, y: lt.y - 40, alpha: 0, duration: 1200, onComplete: () => lt.destroy() });
+        this.mdTodayUi();
+      }
       for (const fn of listeners) fn(this);
     }
 
@@ -227,6 +274,7 @@ export function makeMyDayScene(GameScene) {
     }
     update(time, delta) {
       super.update(time, delta);
+      for (const b of this.balloons) if (b.mdFalling && !b.pinned && b.body) b.body.setVelocityY(Math.max(b.body.velocity.y, DROP_V));
       this.mdTodayStep(time, delta);
       this.mdFrame();
     }
@@ -242,11 +290,13 @@ export function makeMyDayScene(GameScene) {
       this.balloons = [];
       const day = buildToday(data);
       this.mdMode = 'today';
-      this.today = { ...day, clock: day.wake, over: false, leavers: [] };
+      this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
       this.mdMarker = this.add.graphics().setDepth(1.7);
+      this.mdTray = this.add.graphics().setDepth(3);
+      this.mdTrayText = mk('10px', '#9a9e98').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, FLOOR_Y + 16).setDepth(3);
       this.mdLegend = day.items.map((it, i) => mk('10px', lighten(it.color)).setOrigin(1, 0).setPosition(WIDTH - WALL - 6, 76 + i * 12).setDepth(1.4));
       if (this.mdAwakeText) this.mdAwakeText.setVisible(false);
       this.mdScaleGfx.setVisible(false); this.mdDrawScale2();
@@ -265,9 +315,9 @@ export function makeMyDayScene(GameScene) {
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
       this.balloons = [];
       const t = this.today;
-      if (t) for (const l of t.leavers) l.g.destroy();
-      for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
-      this.mdClockText = this.mdSumText = this.mdMarker = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
+      if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
+      for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
+      this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
       this.mdScaleGfx.setVisible(true);
       if (restore) { this.makeBalloons(); this.applyUi(); for (const fn of listeners) fn(this); }
@@ -275,37 +325,43 @@ export function makeMyDayScene(GameScene) {
     mdTodayCounts() {
       const it = this.today ? this.today.items : [];
       const n = (st) => it.filter((x) => x.state === st).length;
-      return { done: n('done'), missed: n('missed'), up: n('up'), waiting: n('waiting'), total: it.length };
+      return { won: n('won'), lost: n('lost'), up: n('up'), waiting: n('waiting'), total: it.length };
     }
     mdTodayDrop(it) {
       const kind = { id: `td${it.idx}`, label: it.short, color: it.color, fallTime: 60, rise: 500 };
       const x = Math.min(WIDTH - 48, Math.max(48, SLOT_X[it.idx % 4] + ((it.idx * 53) % 50) - 25));
       const b = this.makeOneBalloon(kind, x, 52);
+      b.phys = { ...b.phys, riseG: BOUNCE_G };
       b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true; b.mdFalling = true;
-      b.mdText = `${it.short}\n${fmtShort(it.start)}`;
+      b.mdText = it.short;
       this.balloons.push(b); this.syncAlias();
       it.state = 'up';
       return b;
     }
     mdTodayBalloon(it) { return this.balloons.find((b) => b.mdToday === it) || null; }
-    mdTodayPutBack(idx) {
+    mdTodayPutBack(idx) {   // allowed while the window is still open; a put-back balloon can only be lost, never won
       const t = this.today; const it = t && t.items[idx];
-      if (!it || it.state !== 'missed' || t.clock >= it.end || t.over) return false;
+      if (!it || it.state !== 'lost' || t.clock >= it.end || t.over) return false;
+      it.putBack = true;
       this.mdTodayDrop(it); this.mdTodayUi();
       return true;
     }
-    mdTodayDone(it) {
-      const b = this.mdTodayBalloon(it);
-      it.state = 'done';
-      if (b) {   // it floats away: a fading copy rises while the real one is taken out of play
-        const g = this.add.graphics().setDepth(6.5);
-        this.today.leavers.push({ g, x: b.body.center.x, y: b.body.center.y, r: b.r, kind: b.kind, vy: -150, age: 0 });
-        this.removeBalloonSprite(b); this.balloons = this.balloons.filter((x) => x !== b); this.syncAlias();
-        const c = this.add.text(b.body.center.x, b.body.center.y - 50, '+1 done', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#f2c94c', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
-        this.tweens.add({ targets: c, y: c.y - 60, alpha: 0, duration: 1400, onComplete: () => c.destroy() });
+    mdTodayLeave(it, cheer) {   // the balloon floats away (a fading copy rises) and leaves play
+      const b = this.mdTodayBalloon(it); if (!b) return;
+      const g = this.add.graphics().setDepth(6.5);
+      this.today.leavers.push({ g, x: b.body.center.x, y: b.body.center.y, r: b.r, kind: b.kind, vy: -150, age: 0 });
+      this.removeBalloonSprite(b); this.balloons = this.balloons.filter((x) => x !== b); this.syncAlias();
+      if (cheer) {
+        const c = this.add.text(b.body.center.x, b.body.center.y - 50, 'WON!', { fontFamily: 'system-ui, sans-serif', fontSize: '18px', fontStyle: 'bold', color: '#f2c94c', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+        this.tweens.add({ targets: c, y: c.y - 70, alpha: 0, duration: 1500, onComplete: () => c.destroy() });
       }
+    }
+    mdTodayEnd(it) {   // the window closed with the balloon still up
+      if (it.putBack || it.lostEver) { this.mdTodayLeave(it, false); it.state = 'lost'; this.mdTodayUi(); return; }   // a put-back balloon cannot be won
+      it.state = 'won'; this.today.wonOrder.push(it.idx);
+      this.mdTodayLeave(it, true);
       if (getSettings().sound) playChime();
-      Rec.event(this.time.now, 'myday-done', { title: it.title });
+      Rec.event(this.time.now, 'myday-won', { title: it.title });
       this.mdTodayUi();
     }
     mdTodayUi() { this.applyUi(); for (const fn of listeners) fn(this); }
@@ -314,12 +370,13 @@ export function makeMyDayScene(GameScene) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (!t.over) {
-        t.clock += dt * (Number(getTune().daySpeed) || 4);   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
+        t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
       for (const it of t.items) {
-        if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = 'missed'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
-        else if (it.state === 'up' && t.clock >= it.end) this.mdTodayDone(it);
+        if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
+        else if (it.state === 'up' && t.clock >= it.end) this.mdTodayEnd(it);
+        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) b.mdText = `${it.short}\n${fmtLeft(it.end - t.clock)}`; }
       }
       for (const l of [...t.leavers]) {
         l.age += dt; l.y += l.vy * dt;
@@ -327,23 +384,49 @@ export function makeMyDayScene(GameScene) {
         this.drawBalloon(l.g, { body: { center: { x: l.x, y: l.y } }, kind: l.kind, r: l.r });
         if (l.age >= 1.5) { l.g.destroy(); t.leavers.splice(t.leavers.indexOf(l), 1); }
       }
+      if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
+    }
+    mdTodayShowSummary() {   // the day is over: "You won X of N" with every balloon, won ones in color
+      const t = this.today, c = this.mdTodayCounts(), objs = [];
+      const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.88).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
+      const tx = (y, str, size, color, bold) => this.add.text(WIDTH / 2, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
+      objs.push(dim, tx(158, `${t.label} is over`, '14px', '#9a9e98'), tx(192, `You won ${c.won} of ${c.total}`, '28px', '#f2c94c', true));
+      const g = this.add.graphics().setDepth(21); objs.push(g);
+      t.items.forEach((it, i) => {
+        const x = 70 + (i % 4) * 83, y = 250 + Math.floor(i / 4) * 66, won = it.state === 'won', col = parseInt(it.color.slice(1), 16);
+        if (won) g.fillStyle(col, 1).fillEllipse(x, y, 30, 36); else g.fillStyle(0x6f6d66, 0.25).fillEllipse(x, y, 30, 36).lineStyle(1.5, 0x6f6d66, 0.9).strokeEllipse(x, y, 30, 36);
+        g.lineStyle(1, 0x9a9890, 0.8).lineBetween(x, y + 18, x - 2, y + 28);
+        objs.push(tx(y + 36, (won ? '' : 'x ') + it.short, '10px', won ? '#eceae4' : '#7d8590'));
+      });
+      objs.push(tx(520, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
+      t.summary = { won: c.won, total: c.total, objs };
+      Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total });
+      this.mdTodayUi();
     }
     mdTodayDraw() {
       const t = this.today; if (!t || !this.mdClockText) return;
       const c = this.mdTodayCounts();
       this.mdClockText.setText(`${t.label.split(' ')[0]} ${fmtClock(t.clock)}${t.over ? ' \u00b7 over' : ''}`);
-      this.mdSumText.setText(`+${c.done} done  x${c.missed} missed  ${c.waiting} to come`);
+      this.mdSumText.setText(t.over ? `You won ${c.won} of ${c.total}` : `won ${c.won}  lost ${c.lost}  ${c.waiting} to come`);
       const y = hourY(t.clock / 60), g = this.mdMarker; g.clear();
       g.lineStyle(1, 0x38c7e0, 0.18).lineBetween(30, y, WIDTH - WALL, y);
       g.fillStyle(0x38c7e0, 0.95).fillTriangle(8, y - 5, 8, y + 5, 17, y);
       g.lineStyle(2, 0x38c7e0, 0.9).lineBetween(16, y, 60, y);
       t.items.forEach((it, i) => {
-        const tx = this.mdLegend[i], pre = it.state === 'done' ? '+ ' : it.state === 'missed' ? 'x ' : it.state === 'up' ? '> ' : '  ';
+        const tx = this.mdLegend[i], pre = it.state === 'won' ? '+ ' : it.state === 'lost' ? 'x ' : it.state === 'up' ? '> ' : '  ';
         const txt = `${pre}${it.allDay ? 'all day' : fmtShort(it.start)} ${it.title}`;
         if (tx.text !== txt) tx.setText(txt);
-        tx.setAlpha(it.state === 'done' ? 0.4 : it.state === 'missed' ? 0.55 : it.state === 'up' ? 1 : 0.75);
+        tx.setAlpha(it.state === 'won' ? 0.5 : it.state === 'lost' ? 0.55 : it.state === 'up' ? 1 : 0.75);
       });
+      // the tray under the floor: one slot per event, filled in the balloon's color as each is won
+      const n = t.items.length, w = 21, x0 = (WIDTH - n * w) / 2 + w / 2, ty = FLOOR_Y + 40, tg = this.mdTray; tg.clear();
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * w, won = i < t.wonOrder.length;
+        if (won) { const it = t.items[t.wonOrder[i]]; tg.fillStyle(parseInt(it.color.slice(1), 16), 1).fillEllipse(x, ty, 14, 17); tg.fillStyle(0xffffff, 0.3).fillEllipse(x - 2, ty - 3, 4, 6); tg.lineStyle(1, 0x9a9890, 0.7).lineBetween(x, ty + 9, x - 1, ty + 14); }
+        else tg.lineStyle(1, 0x6f6d66, 0.5).strokeEllipse(x, ty, 14, 17);
+      }
+      this.mdTrayText.setText(`WON ${t.wonOrder.length} / ${n}`);
     }
     mdFrame() {
       if (!this.mdLabels) return;
@@ -352,7 +435,7 @@ export function makeMyDayScene(GameScene) {
         if (b.mdItem == null) continue;
         live.add(b.mdItem);
         let t = this.mdLabels.get(b.mdItem);
-        if (!t) { t = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffffff', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(7); this.mdLabels.set(b.mdItem, t); }
+        if (!t) { t = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(7); this.mdLabels.set(b.mdItem, t); }
         const txt = b.mdText || '';
         if (t.text !== txt) t.setText(txt);
         t.setPosition(b.body.center.x, b.body.center.y).setVisible(true);
@@ -399,20 +482,21 @@ export function bindMyDay(getScene) {
     if (!t) return;
     const c = s.mdTodayCounts();
     $('md-today-title').textContent = `${t.label} \u00b7 ${t.total > t.items.length ? `first ${t.items.length} of ${t.total}` : `${t.items.length} events`}`;
-    $('md-today-sum').textContent = `${fmtClock(t.clock)} \u00b7 +${c.done} done \u00b7 x${c.missed} missed \u00b7 ${c.up} up \u00b7 ${c.waiting} to come`;
+    $('md-today-sum').textContent = t.over ? `You won ${c.won} of ${c.total}` : `${fmtClock(t.clock)} \u00b7 won ${c.won} \u00b7 lost ${c.lost} \u00b7 ${c.up} up \u00b7 ${c.waiting} to come`;
     const ul = $('md-today-list'); ul.textContent = '';
     for (const it of t.items) {
       const li = document.createElement('li'); li.dataset.idx = String(it.idx);
       const dot = document.createElement('span'); dot.className = 'md-dot'; dot.style.background = it.color;
       const nm = document.createElement('span'); nm.className = 'md-row-name'; nm.textContent = `${it.allDay ? 'all day' : fmtShort(it.start) + '\u2013' + fmtShort(it.end)} ${it.title}`;
-      const st = document.createElement('span'); st.className = 'md-row-state'; st.textContent = it.state === 'waiting' ? 'later' : it.state;
+      const st = document.createElement('span'); st.className = 'md-row-state'; st.textContent = it.state === 'waiting' ? 'later' : (it.state === 'up' && it.putBack ? 'retry' : it.state);
       li.append(dot, nm, st);
-      if (it.state === 'missed' && t.clock < it.end && !t.over) { const put = document.createElement('button'); put.type = 'button'; put.className = 'md-btn md-row-put'; put.dataset.tput = String(it.idx); put.textContent = 'Put back'; li.append(put); }
+      if (it.state === 'lost' && t.clock < it.end && !t.over) { const put = document.createElement('button'); put.type = 'button'; put.className = 'md-btn md-row-put'; put.dataset.tput = String(it.idx); put.textContent = 'Put back'; li.append(put); }
       ul.appendChild(li);
     }
   };
   const render = () => {
-    const s = sc(); renderToday(s); const items = s && s.mdItems ? s.mdItems : [];
+    const s = sc(); renderToday(s);
+    const tn = getTune(); if (document.activeElement !== $('md-fall')) $('md-fall').value = String(tn.dayFall); if (document.activeElement !== $('md-bounce')) $('md-bounce').value = String(tn.dayBounce); const items = s && s.mdItems ? s.mdItems : [];
     if (editId != null && !items.some((x) => x.id === editId)) editId = null;
     const full = items.length >= MYDAY_MAX;
     $('md-title').textContent = editId != null ? 'Edit balloon' : 'New balloon';
@@ -456,6 +540,8 @@ export function bindMyDay(getScene) {
     if (!clearArmed) { clearArmed = setTimeout(() => { clearArmed = 0; render(); }, 3000); render(); return; }
     clearTimeout(clearArmed); clearArmed = 0; editId = null; sc().mdClear(); render();
   });
+  $('md-fall').addEventListener('input', () => setTune('dayFall', Number($('md-fall').value)));
+  $('md-bounce').addEventListener('input', () => setTune('dayBounce', Number($('md-bounce').value)));
   $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayLoad(); render(); });
   $('md-today-stop').addEventListener('click', () => { const s = sc(); if (s) s.mdTodayStop(true); render(); });
   $('md-today-list').addEventListener('click', (e) => { const p = e.target.closest('[data-tput]'); if (p) { sc().mdTodayPutBack(Number(p.dataset.tput)); render(); } });

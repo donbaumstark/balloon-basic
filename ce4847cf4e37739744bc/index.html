@@ -178,6 +178,11 @@
     .md-foot { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2e2a; }
     .md-foot .md-btn { flex: 1; }
     #md-clear { border-color: #e5484d; color: #e5484d; }
+    #md-feel { margin: 0 0 8px; padding: 0 0 6px; border-bottom: 1px solid #2a2e2a; }
+    .md-feel-row { display: grid; grid-template-columns: 62px auto 1fr auto; align-items: center; gap: 6px; font-size: 12px; margin: 0 0 2px; }
+    .md-feel-name { color: #eceae4; }
+    .md-feel-end { color: #9a9890; font-size: 11px; }
+    .md-feel-row input[type="range"] { width: 100%; min-width: 0; height: 28px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
     #md-today-load { display: block; width: 100%; margin: 0 0 8px; border-color: #38c7e0; color: #38c7e0; }
     #myday-panel.today [data-free] { display: none !important; }
     #md-today[hidden] { display: none; }
@@ -316,6 +321,10 @@
 
     <div id="myday-panel" hidden role="dialog" aria-label="My Day balloons">
       <button type="button" class="md-btn" id="md-today-load" data-free>Load my calendar day</button>
+      <div id="md-feel">
+        <label class="md-feel-row"><span class="md-feel-name">Fall speed</span><span class="md-feel-end">Easy</span><input id="md-fall" type="range" min="1" max="10" step="1" value="3" aria-label="Fall speed, easy to hard"><span class="md-feel-end">Hard</span></label>
+        <label class="md-feel-row"><span class="md-feel-name">Bounce</span><span class="md-feel-end">Soft</span><input id="md-bounce" type="range" min="1" max="10" step="1" value="5" aria-label="Bounce strength, soft to strong"><span class="md-feel-end">Strong</span></label>
+      </div>
       <h2 id="md-title" data-free>New balloon</h2>
       <input data-free id="md-name" type="text" maxlength="12" placeholder="Name (optional)" autocomplete="off" aria-label="Name (optional)">
       <div data-free id="md-swatches" role="group" aria-label="Color"></div>

@@ -148,6 +148,8 @@ export const TUNE_DEFAULTS = {
   touch: ROOM_TOUCH,
   drain: 4,         // walk drain %/s (run/sprint stay at 2x / 4x this)
   walkMul: 0.45,
+  dayFall: 3,       // 5.7.15 My Day only: Fall speed, 1 (easy) to 10 (hard); 3 keeps 3-4 balloons up
+  dayBounce: 5,     // 5.7.15 My Day only: bounce strength, 1 (soft) to 10 (strong)
   daySpeed: 4,      // 5.7.14 My Day > Today only: day minutes per real second (4 = the 16 awake hours take 4 min)
 };
 export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };
