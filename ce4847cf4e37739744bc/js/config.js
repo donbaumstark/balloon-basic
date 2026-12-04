@@ -71,27 +71,47 @@ export const GUY = {
   headRadius: 12,
   handRadius: 10,
 };
-// 5.7.19 CHARACTER: the big-head cartoon kid drawn over the guy's box (js/character.js). Every color lives here, so a different
-// look (Don, Max, ...) is just another set of values. It is draw-only: the hit boxes, arms' reach and walk speed stay in GUY above.
-export const CHARACTER = {
-  name: 'Big-head kid',
-  colors: {
-    hair: 0x6b3f1d,       // hair and the tuft
-    skin: 0xffcf9f,       // face, ears, legs
-    hands: 0xffcf9f,      // the mitten hands
-    shirt: 0xff5a5f,      // t-shirt and sleeves
-    shirtTrim: 0xffe066,  // the stripe on the shirt
-    shorts: 0x2f7bff,
-    shoes: 0xffffff,      // sneaker body
-    shoeTrim: 0xff5a5f,   // toe cap and sole stripe
-    eyes: 0x1a1a24,
-    cheeks: 0xff8f8f,
-    mouth: 0x8a2f2f,
-    outline: 0x141a22,
+// 5.7.21 CHARACTER: look presets for the big-head cartoon kid (js/character.js). Draw only: hit boxes, arms' reach and walk stay in GUY.
+// CHARACTER_PRESETS.don is the default (Don, from his photos). A later 'max' preset goes next to it; switch with CHARACTER = CHARACTER_PRESETS.max.
+export const CHARACTER_PRESETS = {
+  don: {
+    name: 'Don',
+    colors: {
+      hair: 0xb08958,        // light-brown buzz
+      hairTop: 0xc4a070,     // a little thinner / lighter on the crown
+      stubble: 0x8a6a4a,     // light jaw stubble
+      skin: 0xf0c4a8,        // fair, slightly ruddy
+      hands: 0xf0c4a8,
+      shirt: 0xa9b5a0,       // sage gray-green crew tee
+      shirtPrint: 0x6e8266,  // small faded green chest print
+      shirtTrim: 0xa9b5a0,   // no stripe on this tee; kept so older draw code is safe
+      shorts: 0x161616,      // black athletic shorts
+      shortsStripe: 0x3ad02a, // bright green side stripe
+      socks: 0xffffff,       // white ankle socks
+      shoes: 0x7a1f2b,       // maroon sneakers
+      shoeSole: 0xffffff,    // white soles
+      laces: 0xffffff,
+      shoeTrim: 0xffffff,
+      eyes: 0x3a7fc1,        // blue irises
+      pupil: 0x1a1a24,
+      cheeks: 0xe07a70,
+      mouth: 0x8a3a3a,
+      outline: 0x141a22,
+      earbuds: 0xffffff,
+    },
+    headFrac: 0.43,
+    outlineWidth: 2,
+    hairStyle: 'buzz',       // thin cap + stubble texture, no tuft
+    stubble: true,
+    earbuds: true,
+    shirtPrint: true,
+    shortsStripe: true,
+    socks: true,
+    laces: true,
   },
-  headFrac: 0.43,         // head height as a share of the body box (about 40-45 %)
-  outlineWidth: 2,
+  // max: { ... }   // later: another color set and hairStyle
 };
+export const CHARACTER = CHARACTER_PRESETS.don;
 // 5.7.20 PAY: real money for My Day (Today) balloons. Rates are in dollars here; js/pay.js turns them into whole cents.
 // A Today event opts in with "pay": "ref" | "spark" | "work" in today.json. A pay balloon pays only when it is WON. Lost / gone / put-back pays nothing.
 export const PAY = {
