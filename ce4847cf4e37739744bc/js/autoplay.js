@@ -4,7 +4,7 @@
 //     (walk time to the anchor + AUTO_RULES.anchorMarginSecs) >= the anchor's time to the floor, he drops what he is doing and goes to it.
 //  2. LIGHTS: once Lights is taken he is location-locked there until it ends (the game enforces it; lockException balloons still count).
 //  3. LOCATION: rivals come from buildToday (different spots, or two full/exclusive, overlapping in time).
-//  4. RIVAL PICK (one simple rule): higher pay, then higher focus (full > partial > background), then earlier start, then listed first.
+//  4. RIVAL PICK (one simple rule): higher pay, then higher focus (full > partial > background), then earlier start, then Field 1 (Don: he generally refs Field 1), then listed first.
 //     A balloon he already caught keeps its place. Every pick not settled by pay is logged as a DECISION for Don.
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
@@ -14,14 +14,17 @@ export const AUTO_KEY = 'balloon3.autoplay.v1';
 export const AUTO_RULES = {
   anchorMarginSecs: 1.5,   // the reserve: seconds of slack on top of the walk back to the anchor
   replanMs: 250,           // how often the plan is redone (real ms)
-  pickOrder: ['higher pay', 'higher focus', 'earlier start', 'listed first'],
+  pickOrder: ['higher pay', 'higher focus', 'earlier start', 'preferred spot (Field 1)', 'listed first'],
 };
 const FOCUS_RANK = { background: 0, partial: 1, full: 2 };
 export const fmtT = (min) => { if (!Number.isFinite(min)) return '-'; const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 export const payCents = (it) => { const p = payFor(it); return p ? p.cents : 0; };
 const name = (it) => (it ? `${it.title}${/field\s*\d/i.test(it.loc || '') ? ` (${/field\s*\d+/i.exec(it.loc)[0]})` : ''}` : '-');
 const span = (it) => `${fmtT(it.start)}\u2013${fmtT(it.end)}`;
-const rankSort = (a, b) => (payCents(b) - payCents(a)) || ((FOCUS_RANK[b.focus] || 0) - (FOCUS_RANK[a.focus] || 0)) || (a.start - b.start) || (a.idx - b.idx);
+// 5.7.23 (Don): on a same-pay, same-focus, same-start tie he prefers Field 1 (he generally refs Field 1)
+export const PREFER_SPOTS = [/\bfield\s*#?\s*1\b/i];
+const prefScore = (it) => (PREFER_SPOTS.some((re) => re.test(`${it.loc || ''} ${it.title || ''}`)) ? 1 : 0);
+const rankSort = (a, b) => (payCents(b) - payCents(a)) || ((FOCUS_RANK[b.focus] || 0) - (FOCUS_RANK[a.focus] || 0)) || (a.start - b.start) || (prefScore(b) - prefScore(a)) || (a.idx - b.idx);
 // which of two rivals wins, and by which step of the rule
 export function compareRank(a, b) {
   const pa = payCents(a), pb = payCents(b);
@@ -29,6 +32,7 @@ export function compareRank(a, b) {
   const fa = FOCUS_RANK[a.focus] || 0, fb = FOCUS_RANK[b.focus] || 0;
   if (fa !== fb) return { win: fa > fb ? a : b, rule: 'higher focus' };
   if (a.start !== b.start) return { win: a.start < b.start ? a : b, rule: 'earlier start' };
+  if (prefScore(a) !== prefScore(b)) return { win: prefScore(a) > prefScore(b) ? a : b, rule: 'preferred spot (Field 1)' };
   return { win: a.idx < b.idx ? a : b, rule: 'listed first' };
 }
 // Greedy plan over the balloons still to play: caught ones first, then by rank; each one is kept unless a kept rival blocks it.
@@ -85,7 +89,7 @@ export class AutoPilot {
       if (!prevS || prevS.by !== s.by || prevS.kind !== s.kind) {   // a new skip (the blocker getting caught later does not change why)
         this.skipSeen.set(idx, { ...s, at: fmtT(this.clock()) });
         this.ev('skip', it, { for: by ? name(by) : null, rule: s.rule });
-        if (s.kind === 'rival' && by && s.rule !== 'higher pay' && !s.caught) {
+        if (s.kind === 'rival' && by && s.rule !== 'higher pay' && s.rule !== 'preferred spot (Field 1)' && !s.caught) {   // Field 1 is Don's own rule: not a question
           this.decide(`${s.by}>${idx}`, { pick: `${name(by)} ${span(by)}`, over: `${name(it)} ${span(it)}`, rule: s.rule,
             why: s.rule === 'listed first' ? 'same pay, same focus, same start: the rule falls through to the calendar order. Your call.' :
               s.rule === 'higher focus' ? `same pay; ${by.short} needs more focus (${by.focus} vs ${it.focus}).` :
