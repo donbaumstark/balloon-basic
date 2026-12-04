@@ -13,7 +13,8 @@
    "allDay": false,
    "color": "#7986cb",
    "calendar": "primary",
-   "colorSource": "assumed: 1 Lavender"
+   "colorSource": "assumed: 1 Lavender",
+   "focus": "partial"
   },
   {
    "title": "Shopping",
@@ -23,7 +24,8 @@
    "allDay": false,
    "color": "#33b679",
    "calendar": "primary",
-   "colorSource": "assumed: 2 Sage"
+   "colorSource": "assumed: 2 Sage",
+   "focus": "partial"
   },
   {
    "title": "Project photo",
@@ -33,7 +35,8 @@
    "allDay": false,
    "color": "#8e24aa",
    "calendar": "primary",
-   "colorSource": "assumed: 3 Grape"
+   "colorSource": "assumed: 3 Grape",
+   "focus": "partial"
   },
   {
    "title": "Work",
@@ -43,7 +46,8 @@
    "allDay": false,
    "color": "#039be5",
    "calendar": "primary",
-   "colorSource": "assumed: 7 Peacock"
+   "colorSource": "assumed: 7 Peacock",
+   "focus": "background"
   },
   {
    "title": "Dashcam clips",
@@ -53,7 +57,8 @@
    "allDay": false,
    "color": "#616161",
    "calendar": "primary",
-   "colorSource": "assumed: 8 Graphite"
+   "colorSource": "assumed: 8 Graphite",
+   "focus": "partial"
   },
   {
    "title": "Team Ties",
@@ -63,7 +68,8 @@
    "allDay": false,
    "color": "#e67c73",
    "calendar": "primary",
-   "colorSource": "assumed: 4 Flamingo"
+   "colorSource": "assumed: 4 Flamingo",
+   "focus": "partial"
   },
   {
    "title": "Lunch",
@@ -73,7 +79,8 @@
    "allDay": false,
    "color": "#f6bf26",
    "calendar": "primary",
-   "colorSource": "assumed: 5 Banana"
+   "colorSource": "assumed: 5 Banana",
+   "focus": "partial"
   },
   {
    "title": "Ref: Purple v Coldwater",
@@ -83,7 +90,9 @@
    "allDay": false,
    "color": "#9575cd",
    "calendar": "refsix",
-   "colorSource": "assumed: team color"
+   "colorSource": "assumed: team color",
+   "focus": "full",
+   "exclusive": true
   },
   {
    "title": "Ref: Pink v Coldwater",
@@ -93,7 +102,9 @@
    "allDay": false,
    "color": "#f06292",
    "calendar": "refsix",
-   "colorSource": "assumed: team color"
+   "colorSource": "assumed: team color",
+   "focus": "full",
+   "exclusive": true
   },
   {
    "title": "Christmas Lights",
@@ -103,7 +114,8 @@
    "allDay": false,
    "color": "#0b8043",
    "calendar": "primary",
-   "colorSource": "assumed: 10 Basil"
+   "colorSource": "assumed: 10 Basil",
+   "focus": "background"
   },
   {
    "title": "Ref: Celina FC v Red",
@@ -113,7 +125,9 @@
    "allDay": false,
    "color": "#d50000",
    "calendar": "refsix",
-   "colorSource": "assumed: 11 Tomato / team color"
+   "colorSource": "assumed: 11 Tomato / team color",
+   "focus": "full",
+   "exclusive": true
   },
   {
    "title": "Ref: Blue v SM Huber",
@@ -123,7 +137,9 @@
    "allDay": false,
    "color": "#3f51b5",
    "calendar": "refsix",
-   "colorSource": "assumed: 9 Blueberry / team color"
+   "colorSource": "assumed: 9 Blueberry / team color",
+   "focus": "full",
+   "exclusive": true
   },
   {
    "title": "Ref: Purple v Coldwater",
@@ -133,7 +149,9 @@
    "allDay": false,
    "color": "#9575cd",
    "calendar": "refsix",
-   "colorSource": "assumed: team color"
+   "colorSource": "assumed: team color",
+   "focus": "full",
+   "exclusive": true
   },
   {
    "title": "Traitors",
@@ -143,7 +161,9 @@
    "allDay": false,
    "color": "#f4511e",
    "calendar": "primary",
-   "colorSource": "assumed: 6 Tangerine"
+   "colorSource": "assumed: 6 Tangerine",
+   "focus": "partial",
+   "exclusive": true
   },
   {
    "title": "Capitals @ Oilers",
@@ -153,7 +173,9 @@
    "allDay": false,
    "color": "#ff8f00",
    "calendar": "oilers",
-   "colorSource": "assumed: orange"
+   "colorSource": "assumed: orange",
+   "focus": "partial",
+   "exclusive": true
   },
   {
    "title": "Impractical Jokers",
@@ -163,7 +185,12 @@
    "allDay": false,
    "color": "#26c6da",
    "calendar": "primary",
-   "colorSource": "assumed: cyan"
+   "colorSource": "assumed: cyan",
+   "focus": "partial",
+   "exclusive": true
   }
- ]
+ ],
+ "focusNote": "focus = how much attention the event needs: background | partial | full. Every touch sends any balloon to the ceiling; the focus sets how long the balloon then takes to fall from the ceiling to the floor (its time between hits, real seconds at Day speed 4, scaled with Day speed): background 100 s (Work, Lights), partial 30 s (short event) to 60 s (3 h or longer), full 4 s (ref games). Optional per-event hitSecs overrides it. Default when missing: 4 h or longer = background, exclusive = full, else partial.",
+ "conflictNote": "exclusive: true = a place or game he has to be at. Two overlapping exclusive events can't both be done: their balloons drop on opposite sides of the room and the first one he touches skips the other. Optional \"conflict\": \"<name>\" puts any events in one conflict group. Default (no flag) = overlapping events can be done together and drop close to each other.",
+ "typeNote": "reserved: an optional per-event \"type\": \"movable\" | \"fixed\" (Don's idea: some events can move, some can't). Read but not used yet."
 }
