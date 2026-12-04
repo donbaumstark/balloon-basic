@@ -90,6 +90,7 @@ export const MD_PLACE = {
   minCompat: 36,        // a little offset so they do not sit on top of Work
   compatGap: 44,        // spacing between compatible balloons around the center
 };
+  innerGap: 95,         // 5.7.22: a third or fourth overlapping rival drops this far in from a wall, so he never touches it while he keeps the one at the wall
 export const MD_X_MIN = MD_PLACE.wallLo, MD_X_MAX = MD_PLACE.wallHi;
 export const MD_NEAR = 84;   // kept for custom-balloon slots; Today placement uses MD_PLACE
 const SLOT_X = [62, 124, 266, 328];
@@ -627,6 +628,12 @@ export function makeMyDayScene(GameScene) {
       const taken = upOf((o) => !side(o));
       if (!taken.includes(C)) taken.unshift(C);
       const allowed = Math.min(this.mdCompatReach(it), ...((t.items || []).filter((o) => o !== it && o.state === 'up' && !side(o)).map((o) => this.mdCompatReach(o))));
+        if (!it.slowFall) {   // 5.7.22: two walls plus two inner spots; the spot farthest from every side balloon in the air (walls win a tie)
+          const spots = [lo, hi, lo + MD_PLACE.innerGap, hi - MD_PLACE.innerGap];
+          let best = spots[0], bd = -1;
+          for (const x of spots) { const d = Math.min(...xs.map((p) => Math.abs(p - x))); if (d > bd + 0.5) { bd = d; best = x; } }
+          return best;
+        }
       const gap = MD_PLACE.compatGap, cands = [];
       for (let k = 1; k <= 6; k++) cands.push(C + k * gap, C - k * gap);
       const ok = cands.filter((x) => Math.abs(x - C) <= allowed + 1 && x > lo + 40 && x < hi - 40);
