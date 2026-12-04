@@ -248,7 +248,7 @@ export function makeMyDayScene(GameScene) {
     }
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
-      if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.17 Lights: while locked, other touches do not count
+      if (this.mdLockedTo && b.mdToday !== this.mdLockedTo && !(b.mdToday && b.mdToday.lockException)) return false;   // 5.7.22 Lights: once taken he is location-locked there until it ends; other touches do not count (unless flagged lockException)
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
@@ -460,6 +460,7 @@ export function makeMyDayScene(GameScene) {
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
       this.balloons = [];
       const day = buildToday(data);
+      this.mdLockedTo = null;
       this.mdMode = 'today';
       this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
@@ -571,7 +572,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdTodayStop(restore = true) {
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
-      this.balloons = [];
+      this.balloons = []; this.mdLockedTo = null;
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
@@ -692,10 +693,10 @@ export function makeMyDayScene(GameScene) {
     mdFinishLockRise(b) {
       if (!b || !b.body || !b.mdToday) return;
       const it = b.mdToday, t = this.today;
-      b.mdLockRise = false; b.mdSafe = true;   // 5.7.18: after the 10 game-min rise he is free; Lights stays in play and falls on its timer, never parks
+      b.mdLockRise = false; b.mdSafe = true;   // 5.7.18: after the 10 game-min rise Lights stays in play and falls on its timer, never parks
       b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r); b.body.setVelocity(0, 0);
       b.pinned = false; b.mdParked = false; b.mdFloat = false; b.peakY = null;
-      if (this.mdLockedTo === it) this.mdLockedTo = null;
+      // 5.7.22: he stays location-locked at Lights until it ends (mdTodayStep frees him when it leaves play)
       if (t && t.clock >= it.end) { this.mdTodayEnd(it); return; }   // the window already closed during the rise: it is won now
       this.mdSetFall(b, b.body.center.y, 0);
     }
@@ -716,6 +717,7 @@ export function makeMyDayScene(GameScene) {
     mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); } }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
+      if (this.mdLockedTo && (this.mdLockedTo.state !== 'up' || !t.items.includes(this.mdLockedTo))) this.mdLockedTo = null;   // 5.7.22: Lights ended (won, gone or lost): the location lock lifts
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (!t.over) {
         t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
