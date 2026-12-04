@@ -201,8 +201,8 @@ export function makeMyDayScene(GameScene) {
       return b.mdRise;
     }
     mdGroundSecs(b) {   // display only: seconds until this balloon would reach the floor if he does not touch it again
-      if (!b.body || b.locked || b.mdWorkPaused || b.mdLegWait) return Infinity;
-      if (b.mdLegFall && this.today && b.mdToday && b.mdToday.legs) return Math.max(0, (this.mdLegDeadline(b.mdToday) - this.today.clock) / daySpeed());   // Spark: seconds left on this leg
+      if (!b.body || b.locked || b.mdWorkPaused) return Infinity;
+      if (b.mdLegFall && this.today && b.mdToday && b.mdToday.legs) return Math.max(0, ((b.mdLegDue != null ? b.mdLegDue : this.mdLegDeadline(b.mdToday)) - this.today.clock) / daySpeed());   // Spark: seconds left on this leg
       const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
       if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
       const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
@@ -225,7 +225,7 @@ export function makeMyDayScene(GameScene) {
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
-        if (b.mdToday && b.mdToday.legs) this.mdLegHit(b, time);   // 5.7.20 Spark: a hit completes this leg, the balloon goes to the top and waits for the next stop
+        if (b.mdToday && b.mdToday.legs) this.mdLegHit(b, time);   // 5.7.21 Spark: a hit completes this leg; the next leg starts falling right away (no ceiling wait)
         else if (b.mdToday) {
           if (b.mdWorkPaused) { /* Work stays frozen at the top while an orange balloon is up */ }
           else {
@@ -495,28 +495,34 @@ export function makeMyDayScene(GameScene) {
     mdLegDeadline(it) { return it.legs[Math.min(it.legsDone || 0, it.legs.length - 1)].at; }
     mdLegHit(b, time) {
       const it = b.mdToday, n = it.legs.length;
-      if (b.mdLegWait || (it.legsDone || 0) >= n) return;
+      if ((it.legsDone || 0) >= n) return;
       it.legsDone = (it.legsDone || 0) + 1;
-      b.mdLegFall = false; b.mdLegWait = true; b.mdFalling = false; b.mdLegOpenAt = it.legs[it.legsDone - 1].at; b.mdSafe = false;
+      b.mdLegWait = false; b.mdFalling = false; b.mdParked = false; b.pinned = false; b.mdLegDue = null;
       b.mdText = `${it.short}\n${it.legsDone}/${n}`;
+      if (it.legsDone >= n) {   // every stop is done: keep falling and bouncing (safe) until the window ends, then it is WON
+        b.mdSafe = true; b.mdLegFall = false;
+        this.mdSetFall(b, b.body ? b.body.center.y : 200, b.mdRise || 0);
+      } else {
+        b.mdSafe = false; b.mdLegFall = true;   // the next leg starts at the apex, with that leg's own duration (no ceiling wait)
+      }
       const lt = this.add.text(b.body.center.x, Math.max(96, b.body.center.y - b.r - 10), it.legsDone >= n ? 'LAST STOP!' : `stop ${it.legsDone}/${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffb74d', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
       this.tweens.add({ targets: lt, y: lt.y - 36, alpha: 0, duration: 900, onComplete: () => lt.destroy() });
       Rec.event(time, 'myday-leg', { n: it.legsDone, of: n });
     }
-    mdLegStep(b) {   // returns true while the leg logic is driving this balloon (it parks / falls on a schedule), false while the normal rise runs
+    mdLegDur(it, done) {   // day minutes for one Spark leg (pickup→stop 1, or stop n→stop n+1)
+      if (!it.legs || done >= it.legs.length) return 8;
+      const a = done <= 0 ? (it.start || 0) : it.legs[done - 1].at;
+      return Math.max(1, it.legs[done].at - a);
+    }
+    mdLegStep(b) {   // returns true while a Spark leg is falling; false while the bounce rise or a safe post-route fall runs. Never parks.
       const it = b.mdToday, t = this.today, n = it.legs.length;
-      if (b.mdLegWait) {
-        if (!b.pinned) {   // rising after the hit: park at the top of the bounce
-          if (b.body.velocity.y < 0) return false;
-          b.body.setVelocity(0, 0); b.body.setGravityY(0); b.pinned = true; b.mdParked = true; b.mdFloat = false; b.peakY = null;
-        }
-        if ((it.legsDone || 0) < n && t.clock >= b.mdLegOpenAt) {   // the next leg starts: fall so that the floor is reached exactly at its stop
-          b.pinned = false; b.mdParked = false; b.mdLegWait = false; b.mdLegFall = true; b.mdFloat = false; b.peakY = null;
-        } else return true;
-      }
+      if ((it.legsDone || 0) >= n) return false;   // last stop is done: the normal safe fall / rebound takes over
       if (b.mdLegFall && !b.pinned) {
-        const left = Math.max(0.05, (this.mdLegDeadline(it) - t.clock) / daySpeed()), d = (FLOOR_Y - b.r) - b.body.center.y;
+        if (b.body.velocity.y < 0) return false;   // still on the way up from the hit; start this leg's fall at the apex
+        if (b.mdLegDue == null) b.mdLegDue = t.clock + this.mdLegDur(it, it.legsDone || 0);
+        const left = Math.max(0.05, (b.mdLegDue - t.clock) / daySpeed()), d = (FLOOR_Y - b.r) - b.body.center.y;
         b.body.setGravityY(0); b.body.setVelocityY(d > 0 ? Math.min(900, d / left) : 60);
+        b.mdParked = false;
         return true;
       }
       return false;
@@ -549,7 +555,7 @@ export function makeMyDayScene(GameScene) {
       b.mdText = it.short; b.mdName = it.short;
       if (it.legs) {   // 5.7.20 Spark: the first leg runs from pickup to stop 1; he falls so that he reaches the floor exactly at that stop
         if (it.putBack) it.legsDone = it.legs.filter((l) => l.at <= this.today.clock).length;
-        b.mdLegFall = true; b.mdLegWait = false; b.mdFalling = true; b.mdDropV = 0; b.mdText = `${it.short}\n${it.legsDone}/${it.legs.length}`;
+        b.mdLegFall = true; b.mdLegWait = false; b.mdFalling = true; b.mdDropV = 0; b.mdLegDue = this.today.clock + this.mdLegDur(it, it.legsDone || 0); b.mdParked = false; b.mdText = `${it.short}\n${it.legsDone}/${it.legs.length}`;
       }
       this.balloons.push(b); this.syncAlias();
       it.state = 'up';
