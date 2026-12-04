@@ -209,3 +209,81 @@ export function makeMyDayScene(GameScene) {
     }
   };
 }
+
+// ---- the page side: entry / Back buttons everywhere, the "+ Balloon" panel only on the My Day board ----
+export function bindMyDay(getScene) {
+  const $ = (id) => document.getElementById(id);
+  const on = isMyDay();
+  const go = (fn) => () => { const u = new URL(location.href); fn(u.searchParams); location.href = u.toString(); };
+  const entry = $('myday-btn'), back = $('myday-back'), addBtn = $('myday-add-btn');
+  if (entry) { entry.hidden = on; entry.onclick = go((q) => q.set('board', 'myday')); }
+  if (!on) return;
+  if (back) { back.hidden = false; back.onclick = go((q) => q.delete('board')); }
+  if (addBtn) addBtn.hidden = false;
+  const panel = $('myday-panel');
+  if (!panel || !addBtn) return;
+
+  const form = { color: 0, hours: MYDAY_HOURS_DEFAULT, name: '' };
+  let editId = null, clearArmed = 0;
+  const sw = $('md-swatches'), list = $('md-list'), nameIn = $('md-name'), hoursIn = $('md-hours');
+  MYDAY_COLORS.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'md-sw'; b.style.background = c.color; b.dataset.i = String(i); b.setAttribute('aria-label', c.label); b.setAttribute('aria-pressed', 'false');
+    sw.appendChild(b);
+  });
+  const sc = () => getScene();
+  const label = (it) => (it.name ? `${it.name} \u00b7 ${it.hours} h` : `${MYDAY_COLORS[it.color].label} \u00b7 ${it.hours} h`);
+  const render = () => {
+    const s = sc(); const items = s && s.mdItems ? s.mdItems : [];
+    if (editId != null && !items.some((x) => x.id === editId)) editId = null;
+    const full = items.length >= MYDAY_MAX;
+    $('md-title').textContent = editId != null ? 'Edit balloon' : 'New balloon';
+    $('md-add').hidden = editId != null; $('md-done').hidden = editId == null; $('md-delete').hidden = editId == null;
+    $('md-add').disabled = full; $('md-add').textContent = full ? `Full (${MYDAY_MAX})` : 'Add balloon';
+    sw.querySelectorAll('.md-sw').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.i) === form.color)));
+    hoursIn.value = String(form.hours); $('md-hours-val').textContent = `${form.hours} h`;
+    if (document.activeElement !== nameIn) nameIn.value = form.name;
+    $('md-count').textContent = `${items.length} of ${MYDAY_MAX}` + (s ? ` \u00b7 ${s.mdUpCount()} up` : '');
+    $('md-clear').textContent = clearArmed ? 'Tap again to clear' : 'Clear all';
+    list.textContent = '';
+    for (const it of items) {
+      const up = s && s.mdIsUp(it.id);
+      const li = document.createElement('li'); li.dataset.id = String(it.id); li.setAttribute('aria-selected', String(it.id === editId));
+      const dot = document.createElement('span'); dot.className = 'md-dot'; dot.style.background = MYDAY_COLORS[it.color].color;
+      const nm = document.createElement('span'); nm.className = 'md-row-name'; nm.textContent = label(it);
+      li.append(dot, nm);
+      if (up) { const st = document.createElement('span'); st.className = 'md-row-state'; st.textContent = 'up'; li.append(st); }
+      else { const put = document.createElement('button'); put.type = 'button'; put.className = 'md-btn md-row-put'; put.dataset.put = String(it.id); put.textContent = 'Put back'; li.append(put); }
+      list.appendChild(li);
+    }
+  };
+  onDayChange(render);
+  const setOpen = (open) => {
+    panel.hidden = !open; addBtn.setAttribute('aria-expanded', String(open));
+    if (open) { const t = $('tune-panel'); if (t && !t.hidden) { const g = $('tune-close'); if (g) g.click(); } render(); }
+  };
+  addBtn.addEventListener('click', () => setOpen(panel.hidden));
+  $('md-close').addEventListener('click', () => setOpen(false));
+  document.addEventListener('click', (e) => { if (!panel.hidden && e.target.closest && e.target.closest('#settings-btn')) setOpen(false); }, true); // the gear closes this panel; the tune panel opens as usual
+  sw.addEventListener('click', (e) => { const b = e.target.closest('.md-sw'); if (!b) return; form.color = Number(b.dataset.i); if (editId != null) sc().mdUpdate(editId, { color: form.color }); render(); });
+  const setHours = (h) => { form.hours = clampHours(h); if (editId != null) sc().mdUpdate(editId, { hours: form.hours }); render(); };
+  hoursIn.addEventListener('input', () => setHours(hoursIn.value));
+  $('md-minus').addEventListener('click', () => setHours(form.hours - 1));
+  $('md-plus').addEventListener('click', () => setHours(form.hours + 1));
+  nameIn.addEventListener('input', () => { form.name = nameIn.value; if (editId != null) sc().mdUpdate(editId, { name: form.name }); });
+  $('md-add').addEventListener('click', () => { if (sc().mdAdd(form)) { form.name = ''; nameIn.value = ''; } render(); });
+  $('md-done').addEventListener('click', () => { editId = null; form.name = ''; nameIn.value = ''; render(); });
+  $('md-delete').addEventListener('click', () => { if (editId != null) sc().mdDelete(editId); editId = null; form.name = ''; nameIn.value = ''; render(); });
+  $('md-clear').addEventListener('click', () => {
+    if (!clearArmed) { clearArmed = setTimeout(() => { clearArmed = 0; render(); }, 3000); render(); return; }
+    clearTimeout(clearArmed); clearArmed = 0; editId = null; sc().mdClear(); render();
+  });
+  list.addEventListener('click', (e) => {
+    const put = e.target.closest('[data-put]');
+    if (put) { sc().mdRespawn(Number(put.dataset.put)); return; }
+    const li = e.target.closest('li'); if (!li) return;
+    const it = sc().mdItems.find((x) => x.id === Number(li.dataset.id)); if (!it) return;
+    editId = it.id; form.color = it.color; form.hours = it.hours; form.name = it.name; nameIn.value = it.name; render();
+  });
+  render();
+}

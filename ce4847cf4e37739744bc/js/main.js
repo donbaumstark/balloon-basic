@@ -23,7 +23,7 @@ import { openBadges, badgeCountText } from './badges.js?v=20261201v5chq';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chq';
 import { installChapter1 } from './chapter1.js?v=20261201v5chq'; // 5.8+: player boards 5-8
 import { installRoom, ROOM } from './room.js?v=20261201v5chq'; // 5.7.6: player boards 1-4 are one connected room
-import { isMyDay, makeMyDayScene } from './myday.js?v=20261201v5chq'; // 5.7.13: the separate My Day bonus board (?board=myday only)
+import { isMyDay, makeMyDayScene, bindMyDay } from './myday.js?v=20261201v5chq'; // 5.7.13: the separate My Day bonus board (?board=myday only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -3260,7 +3260,7 @@ function preventPageGestures() {
   document.addEventListener('dblclick', block, { passive: false });
   document.addEventListener('contextmenu', block);
   const outsideSettings = (e) => {
-    if (!e.target.closest || !e.target.closest('#settings, #tune-panel, #settings-btn')) e.preventDefault();
+    if (!e.target.closest || !e.target.closest('#settings, #tune-panel, #settings-btn, #myday-panel')) e.preventDefault();
   };
   document.addEventListener('touchmove', outsideSettings, { passive: false });
 }
@@ -3304,6 +3304,7 @@ const game = new Phaser.Game({
 const sceneRef = () => game.scene.getScene('game');
 buildSettingsPanel(sceneRef);
 bindTunePanel(sceneRef);
+bindMyDay(sceneRef); // 5.7.13: My Day entry / Back buttons (and the + Balloon panel on ?board=myday)
 Rec.bindLogView(); // recorder hook: 'Log' button in the gear panel
 
 if (debugEnabled()) {

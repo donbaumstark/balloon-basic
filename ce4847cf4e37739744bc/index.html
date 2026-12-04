@@ -133,6 +133,51 @@
     }
     #tune-reset { border-color: #c9a227; color: #c9a227; }
     #chrome { position: relative; }
+
+    /* 5.7.13: My Day bonus board (?board=myday). Chrome buttons and a small panel that hangs under the top bar. */
+    .md-btn {
+      appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: 0 0 auto;
+      height: 34px; padding: 0 12px; border: 1px solid #3a3e3a; border-radius: 8px;
+      background: #2a2e2a; color: #eceae4; font: 600 13px ui-sans-serif, system-ui, sans-serif;
+      touch-action: manipulation; cursor: pointer;
+    }
+    .md-btn[hidden] { display: none; }
+    #myday-btn, #myday-add-btn { border-color: #c9a227; color: #c9a227; }
+    #myday-panel {
+      position: absolute; top: 100%; left: 8px; z-index: 9; box-sizing: border-box;
+      width: min(340px, calc(100vw - 16px)); max-height: min(66dvh, 520px);
+      overflow: auto; -webkit-overflow-scrolling: touch; margin-top: 6px;
+      background: #0f1210; border: 1px solid #3a3e3a; border-radius: 10px; padding: 10px 12px 8px;
+      color: #eceae4; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); touch-action: auto;
+    }
+    #myday-panel[hidden] { display: none; }
+    #myday-panel, #myday-panel * { touch-action: auto; }
+    #myday-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #c9a227; }
+    #md-name { box-sizing: border-box; width: 100%; height: 34px; margin: 0 0 8px; padding: 0 10px; border: 1px solid #3a3e3a; border-radius: 8px; background: #1a1d1a; color: #eceae4; font: 14px ui-sans-serif, system-ui, sans-serif; }
+    #md-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 8px; }
+    .md-sw { appearance: none; -webkit-appearance: none; height: 34px; border: 2px solid transparent; border-radius: 8px; padding: 0; cursor: pointer; touch-action: manipulation; }
+    .md-sw[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px #0f1210 inset; }
+    .md-hours { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+    .md-hours input[type="range"] { flex: 1 1 auto; min-width: 0; height: 30px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    .md-hours .md-btn { width: 36px; padding: 0; font-size: 18px; }
+    #md-hours-val { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: #eceae4; }
+    .md-actions { display: flex; gap: 6px; margin: 0 0 8px; }
+    .md-actions .md-btn { flex: 1; }
+    #md-add { border-color: #c9a227; color: #c9a227; }
+    #md-add:disabled { opacity: 0.4; }
+    #md-delete { border-color: #e5484d; color: #e5484d; }
+    #md-count { color: #9a9890; margin: 0 0 4px; }
+    #md-list { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow: auto; border-top: 1px solid #2a2e2a; }
+    #md-list li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 4px; border-bottom: 1px solid #1f231f; cursor: pointer; }
+    #md-list li[aria-selected="true"] { background: #1c1810; }
+    .md-dot { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; }
+    .md-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .md-row-state { flex: 0 0 auto; color: #9a9890; font-size: 11px; }
+    .md-row-put { flex: 0 0 auto; height: 28px; padding: 0 8px; font-size: 12px; }
+    .md-foot { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2e2a; }
+    .md-foot .md-btn { flex: 1; }
+    #md-clear { border-color: #e5484d; color: #e5484d; }
     #game {
       box-sizing: border-box; flex: 1 1 auto; min-height: 0; width: 100%;
       overflow: hidden;
@@ -241,6 +286,9 @@
   <div id="chrome">
     <div id="chrome-left">
       <span id="version-label">5.7.12</span>
+      <button type="button" class="md-btn" id="myday-btn" hidden>My Day</button>
+      <button type="button" class="md-btn" id="myday-back" hidden>Back</button>
+      <button type="button" class="md-btn" id="myday-add-btn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="myday-panel">+ Balloon</button>
       <span id="admin-banner" hidden role="status" aria-live="polite">ADMIN</span>
     </div>
     <button type="button" id="settings-btn" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings">
@@ -256,6 +304,29 @@
       <div class="tune-actions">
         <button type="button" id="tune-reset">Reset to defaults</button>
         <button type="button" id="tune-close">Close</button>
+      </div>
+    </div>
+
+    <div id="myday-panel" hidden role="dialog" aria-label="My Day balloons">
+      <h2 id="md-title">New balloon</h2>
+      <input id="md-name" type="text" maxlength="12" placeholder="Name (optional)" autocomplete="off" aria-label="Name (optional)">
+      <div id="md-swatches" role="group" aria-label="Color"></div>
+      <div class="md-hours">
+        <button type="button" class="md-btn" id="md-minus" aria-label="Fewer hours">&minus;</button>
+        <input id="md-hours" type="range" min="1" max="16" step="1" value="5" aria-label="Hours">
+        <button type="button" class="md-btn" id="md-plus" aria-label="More hours">+</button>
+        <span id="md-hours-val">5 h</span>
+      </div>
+      <div class="md-actions">
+        <button type="button" class="md-btn" id="md-add">Add balloon</button>
+        <button type="button" class="md-btn" id="md-done" hidden>Done</button>
+        <button type="button" class="md-btn" id="md-delete" hidden>Delete</button>
+      </div>
+      <div id="md-count">0 of 16</div>
+      <ul id="md-list"></ul>
+      <div class="md-foot">
+        <button type="button" class="md-btn" id="md-clear">Clear all</button>
+        <button type="button" class="md-btn" id="md-close">Close</button>
       </div>
     </div>
   </div>
