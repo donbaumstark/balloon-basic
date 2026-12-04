@@ -23,6 +23,7 @@ import { openBadges, badgeCountText } from './badges.js?v=20261201v5chq';
 import { loadWalls, saveWall, clearWalls, loadProgress, saveProgress, markCleared, clearedBoards, hasJump, markJump, hasRun, markRun, hasDive } from './progress.js?v=20261201v5chq';
 import { installChapter1 } from './chapter1.js?v=20261201v5chq'; // 5.8+: player boards 5-8
 import { installRoom, ROOM } from './room.js?v=20261201v5chq'; // 5.7.6: player boards 1-4 are one connected room
+import { isMyDay, makeMyDayScene } from './myday.js?v=20261201v5chq'; // 5.7.13: the separate My Day bonus board (?board=myday only)
 
 const HINT = { x: WIDTH / 2, y: FLOOR_Y + 80 };
 const TEXT_RES = 2;
@@ -3280,7 +3281,7 @@ const game = new Phaser.Game({
   physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 }, debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, parent: 'game', expandParent: false },
   input: { activePointers: 3 },
-  scene: GameScene,
+  scene: isMyDay() ? makeMyDayScene(GameScene) : GameScene, // 5.7.13: ?board=myday loads the My Day scene; every other URL loads the unchanged game
 });
 
 // Keep FIT sized to the flex region below the top bar (safe-area padding can land after the first measure).
