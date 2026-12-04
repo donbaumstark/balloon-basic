@@ -445,8 +445,8 @@ export function makeMyDayScene(GameScene) {
     mdMoneyInit() {
       this.wallet = loadWallet(); this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.moneyHoldUntil = 0;
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal', stroke: '#0f1210', strokeThickness: 3 });
-      this.moneyText = mk('16px', '#f2c94c', 'bold').setOrigin(0, 0.5).setPosition(14, 41).setDepth(9);
-      this.walletText = mk('10px', '#9a9e98').setOrigin(0, 0.5).setPosition(14, 55).setDepth(9);
+      this.moneyText = mk('16px', '#f2c94c', 'bold').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, 55).setDepth(9);   // centered under the clock and the won/lost line: clear of the "N up" count and the legend
+      this.walletText = mk('10px', '#9a9e98').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, 68).setDepth(9);
       this.mdMoneyText();
     }
     mdMoneyText() {
@@ -480,7 +480,7 @@ export function makeMyDayScene(GameScene) {
       this.mdMoneyText();
     }
     mdCoinBurst(x, y, c, placeholder) {
-      const n = Math.max(6, Math.min(18, Math.round(6 + c / 700))), tx = 24, ty = 41, fill = placeholder ? 0xc8ccd0 : 0xf2c94c, edge = placeholder ? 0x7d8590 : 0xa67c00;
+      const n = Math.max(6, Math.min(18, Math.round(6 + c / 700))), tx = WIDTH / 2, ty = 55, fill = placeholder ? 0xc8ccd0 : 0xf2c94c, edge = placeholder ? 0x7d8590 : 0xa67c00;
       for (let i = 0; i < n; i++) {
         const ang = -Math.PI / 2 + ((i + 0.5) / n - 0.5) * Math.PI * 1.7, dist = 44 + (i % 3) * 20;
         const coin = this.add.circle(x, y, 6.5, fill).setStrokeStyle(2, edge).setDepth(9.5);
