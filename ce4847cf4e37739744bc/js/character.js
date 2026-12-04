@@ -1,7 +1,7 @@
 // 5.7.19: the big-head cartoon kid (replaces the stick figure for the player). One shared draw function for My Day and boards 1-10.
 // Draw only: it is painted over the guy's invisible physics box (GUY: 28 x 84), so hit boxes, arm reach, walk speed and fatigue are unchanged.
 // All colors come from CHARACTER in config.js.
-import { GUY, CHARACTER } from './config.js?v=20261201v5chw';
+import { GUY, CHARACTER } from './config.js?v=20261201v5chx';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;

@@ -1,5 +1,5 @@
 // Balloon 4.0 config. Scroller: one guy, balloons, a world ~4 screens wide.
-export const VERSION = '5.7.18';
+export const VERSION = '5.7.19';
 export const WIDTH = 390;
 export const HEIGHT = 844;
 export const BACKGROUND = '#0f1210';

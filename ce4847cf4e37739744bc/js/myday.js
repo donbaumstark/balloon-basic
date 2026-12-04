@@ -1,11 +1,11 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY } from './config.js?v=20261201v5chw';
-import * as Rec from './recorder.js?v=20261201v5chw';
-import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5chw';
-import { getSettings } from './settings.js?v=20261201v5chw';
-import { playChime } from './sound.js?v=20261201v5chw';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY } from './config.js?v=20261201v5chx';
+import * as Rec from './recorder.js?v=20261201v5chx';
+import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5chx';
+import { getSettings } from './settings.js?v=20261201v5chx';
+import { playChime } from './sound.js?v=20261201v5chx';
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -102,7 +102,7 @@ export function saveDay(items) {
 
 
 // ---- 5.7.14 "Today": a static calendar day (today.json) played as a day clock ----
-export const TODAY_URL = 'today.json?v=20261201v5chw';
+export const TODAY_URL = 'today.json?v=20261201v5chx';
 export const TODAY_MAX = MYDAY_MAX;     // the 16-balloon limit still holds; more events: the first 16 by start
 export const TODAY_BED_MIN = 22 * 60;   // bedtime; the day runs longer only if an event ends later
 export const TODAY_WAKE_MIN = 6 * 60;   // wake, unless an event starts earlier (then 1 h before the first one)
