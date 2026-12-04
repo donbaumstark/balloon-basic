@@ -71,6 +71,27 @@ export const GUY = {
   headRadius: 12,
   handRadius: 10,
 };
+// 5.7.19 CHARACTER: the big-head cartoon kid drawn over the guy's box (js/character.js). Every color lives here, so a different
+// look (Don, Max, ...) is just another set of values. It is draw-only: the hit boxes, arms' reach and walk speed stay in GUY above.
+export const CHARACTER = {
+  name: 'Big-head kid',
+  colors: {
+    hair: 0x6b3f1d,       // hair and the tuft
+    skin: 0xffcf9f,       // face, ears, legs
+    hands: 0xffcf9f,      // the mitten hands
+    shirt: 0xff5a5f,      // t-shirt and sleeves
+    shirtTrim: 0xffe066,  // the stripe on the shirt
+    shorts: 0x2f7bff,
+    shoes: 0xffffff,      // sneaker body
+    shoeTrim: 0xff5a5f,   // toe cap and sole stripe
+    eyes: 0x1a1a24,
+    cheeks: 0xff8f8f,
+    mouth: 0x8a2f2f,
+    outline: 0x141a22,
+  },
+  headFrac: 0.43,         // head height as a share of the body box (about 40-45 %)
+  outlineWidth: 2,
+};
 // Board 1 (5.2): green starter at walk-in head height, offset to the side.
 // Launch height and fall gravity are capped/sped so five hits come fast and
 // the side walls cannot be reached while the balloon is in the air.
