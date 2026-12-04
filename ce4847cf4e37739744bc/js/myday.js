@@ -389,7 +389,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdTodayShowSummary() {   // the day is over: "You won X of N" with every balloon, won ones in color
       const t = this.today, c = this.mdTodayCounts(), objs = [];
-      const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.88).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
+      const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold) => this.add.text(WIDTH / 2, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       objs.push(dim, tx(158, `${t.label} is over`, '14px', '#9a9e98'), tx(192, `You won ${c.won} of ${c.total}`, '28px', '#f2c94c', true));
       const g = this.add.graphics().setDepth(21); objs.push(g);
