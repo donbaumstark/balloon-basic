@@ -9,6 +9,7 @@
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
 import { payFor, fmtMoney } from './pay.js?v=20261201v5cia';
+import { colorTable } from './rules.js?v=20261201v5cia';   // 5.7.23
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
 export const AUTO_RULES = {
@@ -136,6 +137,13 @@ export class AutoPilot {
       return;
     }
     const sk = seen || s;
+    if (it.flexible) {   // 5.7.23: info-only / optional: skipping it is fine, low priority
+      const gx2 = Math.round(sc.guy.body.center.x), tgt2 = this.target && this.target.mdToday;
+      const why2 = sc.mdLockedTo && !it.lockException ? `locked at ${sc.mdLockedTo.short} (location lock)` : !this.drive ? 'manual play: it reached the floor' : tgt2 ? `he was busy with ${tgt2.short} (x ${gx2}); flexible balloons only get a detour that is safe for the others` : 'reached the floor while he was idle';
+      this.outcomes.push({ ...base, kind: 'missed-flexible', state: it.state, reason: why2 });
+      this.ev(it.state, it, { expected: true, flexible: true });
+      return;
+    }
     if (sk && (sk.kind === 'rival' || sk.kind === 'lock' || sk.kind === 'late')) {
       const by = sk.by != null ? sc.today.items[sk.by] : null;
       this.outcomes.push({ ...base, kind: 'missed-rival', state: it.state, reason: sk.kind === 'rival' && by ? `rival of ${name(by)} (picked by ${sk.rule})` : sk.rule });
@@ -175,17 +183,25 @@ export class AutoPilot {
       }
     } else if (this.mode === 'anchor') this.mode = 'roam';
     if (!target) {   // roam: the kept balloon that lands soonest and that he can still reach (else the soonest one anyway)
-      let best = null, bd = Infinity, any = null, ad = Infinity;
+      let best = null, bd = Infinity, any = null, ad = Infinity, flex = null, fd = Infinity;
       for (const it of items) {
         if (it.state !== 'up' || it.anchor || !this.plan.keep.has(it.idx)) continue;
         if (sc.mdLockedTo && sc.mdLockedTo !== it && !it.lockException) continue;
         const b = sc.mdTodayBalloon(it); if (!b || !b.body || b.mdSafe || b.mdLockRise || b.mdWorkPaused) continue;
         const left = sc.mdGroundSecs(b); if (!Number.isFinite(left)) continue;
         const reach = Math.abs(b.body.center.x - g) / v;
+        if (it.flexible) { if (reach < left && left < fd) { fd = left; flex = b; } continue; }   // 5.7.23: flexible balloons are low priority, handled below
         if (reach < left && left < bd) { bd = left; best = b; }
         if (left < ad) { ad = left; any = b; }
       }
       target = best || any; why = target ? 'soonest' : 'idle';
+      if (flex) {   // a flexible balloon only when nothing else needs him, or when the detour still leaves the safe margin for the soonest other balloon
+        if (!target) { target = flex; why = 'flexible'; }
+        else {
+          const lt = sc.mdGroundSecs(target), detour = Math.abs(flex.body.center.x - g) / v + Math.abs(flex.body.center.x - target.body.center.x) / v + 0.6;
+          if (Number.isFinite(lt) && detour + AUTO_RULES.anchorMarginSecs < lt) { target = flex; why = 'flexible'; }
+        }
+      }
     }
     if (this.target !== target) { this.target = target; if (target) this.ev('go', target.mdToday, { why }); }
     this.steerTo(target ? target.body.center.x : g);
@@ -203,8 +219,9 @@ export class AutoPilot {
       version: build.version || null, cache: build.cache || null, day: t.label, date: t.date, mode: this.drive ? 'autoplay' : 'manual',
       daySpeed: sc.mdDaySpeed ? sc.mdDaySpeed() : null, from: fmtT(this.startedAt), to: fmtT(t.clock), savedAt: new Date().toISOString(),
       rules: { anchor: (t.items.find((i) => i.anchor) || {}).title || null, anchorMarginSecs: AUTO_RULES.anchorMarginSecs, pickOrder: AUTO_RULES.pickOrder },
-      totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.dayCents || 0), estPlaceholder: fmtMoney(sc.estCents || 0) },
-      caught: by('caught'), missedRival: by('missed-rival'), missedUnexpected: by('missed-unexpected'),
+      totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedFlexible: by('missed-flexible').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.dayCents || 0), estPlaceholder: fmtMoney(sc.estCents || 0) },
+      caught: by('caught'), missedRival: by('missed-rival'), missedFlexible: by('missed-flexible'), missedUnexpected: by('missed-unexpected'),
+      colorTable: colorTable(new Set(t.items.map((i) => i.colorId))), rules: t.items.map((i) => ruleRow(i)), unclear: t.items.filter((i) => !i.colorClear).map((i) => unclearRow(i)),
       decisions: this.decisions, flags: this.flags, log: this.log,
     };
     try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.report)); } catch (e) { /* storage blocked */ }
@@ -213,14 +230,22 @@ export class AutoPilot {
   }
 }
 
+const spotOf = (it) => (it.locKey && it.locKey !== 'home' ? (it.loc || it.locKey) : 'home / none');
+export const ruleRow = (it) => ({ balloon: name(it), time: span(it), color: `${it.colorId || '-'} ${it.colorName || ''}`.trim(), category: it.category, spot: spotOf(it), focus: it.focus, kind: it.flexible ? 'flexible' : 'placed', movable: it.movable ? 'movable' : 'fixed', anchor: !!it.anchor, overrides: it.overrides || [], overrideNote: it.overrideNote || '' });
+export const unclearRow = (it) => ({ balloon: name(it), time: span(it), color: `${it.colorId || '-'} ${it.colorName || ''}`.trim(), assumed: `${it.category}, ${it.flexible ? 'flexible' : 'placed'}, ${it.movable ? 'movable' : 'fixed'}, ${it.focus} focus, ${spotOf(it)}`,
+  why: it.overrideNote || it.colorNote || 'the color does not settle the category',
+  ask: `${it.title}: is it flexible (optional, no place, never a rival), or placed? Fixed or movable? Full focus or partial?` });
 export function reportText(r) {
   const L = [];
   L.push(`${r.day} \u00b7 ${r.mode} \u00b7 ${r.version || ''} \u00b7 Day speed ${r.daySpeed}`);
-  L.push(`Caught ${r.totals.caught} of ${r.totals.of} \u00b7 missed rival ${r.totals.missedRival} \u00b7 missed unexpected ${r.totals.missedUnexpected} \u00b7 earned ${r.totals.earned}`);
+  L.push(`Caught ${r.totals.caught} of ${r.totals.of} \u00b7 missed rival ${r.totals.missedRival} \u00b7 skipped flexible ${r.totals.missedFlexible} \u00b7 missed unexpected ${r.totals.missedUnexpected} \u00b7 earned ${r.totals.earned}`);
   L.push('', 'CAUGHT'); for (const o of r.caught) L.push(`+ ${o.time}  ${o.balloon}  (first touch ${o.firstTouch}${o.paid ? `, ${o.paid}` : ''})`);
   L.push('', 'MISSED, RIVAL (expected)'); for (const o of r.missedRival) L.push(`- ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
+  L.push('', 'SKIPPED, FLEXIBLE (optional, low priority)'); if (!(r.missedFlexible || []).length) L.push('none'); for (const o of r.missedFlexible || []) L.push(`~ ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
+  L.push('', 'UNCLEAR FROM COLOR (ask Don one by one)'); if (!(r.unclear || []).length) L.push('none'); for (const u of r.unclear || []) L.push(`? ${u.balloon} ${u.time} [${u.color}] assumed: ${u.assumed}. ${u.why}`);
+  L.push('', 'COLOR RULES (colorId from Don\'s key, not a live read)'); for (const c of r.colorTable || []) L.push(`${c.colorId.padEnd(7)} ${c.color}: ${c.category}, ${c.kind}, ${c.movable}, ${c.focus} focus${c.clear ? '' : ' (not clear)'}`);
   L.push('', 'FLAGS'); if (!r.flags.length) L.push('none'); for (const f of r.flags) L.push(`FLAG ${f.at} ${f.balloon || ''}: ${f.why}`);
   return L.join('\n');
 }
