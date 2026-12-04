@@ -37,16 +37,23 @@ export const dayLiftFrac = () => 0.35 + 0.65 * (clampN(getTune().dayLift, DAY_LI
 export const dayTimersOn = () => Number(getTune().dayTimers) !== 0;
 export const daySpeed = () => clampN(getTune().daySpeed, DAY_SPEED.min, DAY_SPEED.max, DAY_SPEED.def);
 // 5.7.16 focus: how much of his attention an event needs. Every touch sends any balloon to the ceiling; the focus level only sets how long the
-// balloon then takes to fall back to the floor: its "time between hits". secs = real seconds from the ceiling to the floor at the default
-// Day speed (4); at another Day speed it scales so it stays the same number of game minutes. The Fall speed slider then scales the fall.
+// balloon then takes to fall back to the floor: its "time between hits". For background (Work), secs is real seconds, fixed, not scaled by
+// Day speed. For partial and full, secs is real seconds at Day speed 4 and scales with Day speed so it stays the same number of game minutes.
 export const FOCUS_LEVELS = ['background', 'partial', 'full'];
 export const FOCUS = {
-  background: { secs: 100 },        // Work, Christmas Lights: he is free to keep others up
+  background: { secs: 105 },        // 5.7.17: Work (and other background) fall is 105 s real time (1:45), not scaled by Day speed
   partial: { secs: [30, 60] },      // 30 s for a short event up to 60 s for a long one (3 h and more)
   full: { secs: 4 },                // ref games: a touch every few seconds, he stays near it
 };
 export const FOCUS_DAY_SPEED = 4;
 export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.partial; return Array.isArray(f.secs) ? f.secs[0] + (f.secs[1] - f.secs[0]) * Math.min(1, Math.max(0, (mins - 30) / 150)) : f.secs; };
+// real seconds for a ceiling-to-floor fall. background (Work) and hitFixed events stay at hitSecs no matter the Day speed; the rest scale.
+export const hitFallSecs = (it) => {
+  const secs = Math.max(1, it.hitSecs || focusSecs(it.focus, (it.end - it.start) || 60));
+  if (it.hitFixed || it.focus === 'background') return secs;
+  return Math.max(1, secs * FOCUS_DAY_SPEED / daySpeed());
+};
+
 export const MYDAY_CEIL_Y = MYDAY_SCALE_TOP_Y + 4;   // top of the room: the only thing that ever stops a rising balloon
 const BOUNCE_G = 1500;   // px/s^2 while a bounced balloon rises: a quick springy pop, then the slow float starts at the peak
 export const EXCL_DROP_V = 130;   // px/s for a balloon with a conflicting rival (tuned by the reach test)
@@ -60,8 +67,18 @@ const clampColor = (c) => { const n = Math.round(Number(c)); return Number.isFin
 const cleanName = (n) => String(n == null ? '' : n).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, MYDAY_NAME_MAX);
 
 // 16 spots spread across the room: four columns (two each side of the guy in the middle) by four rows.
-export const MD_X_MIN = 50, MD_X_MAX = 340;   // the far spots on each side (a balloon is 72 px wide; the walls are 10 px thick)
-export const MD_NEAR = 84;                      // one easy reach apart: overlapping events that can be done together
+// 5.7.17 placement (one block, easy to tune). Distance-from-center and reachFrac may need a later pass; hop can still cross the room.
+export const MD_PLACE = {
+  centerX: WIDTH / 2,   // Work is always the anchor in the middle
+  wallLo: 50,           // exclusive balloons (ref games, Lights, and the like)
+  wallHi: 340,
+  reachFrac: 0.35,      // walk speed x this x the balloon's between-hits time = how far a compatible balloon may sit from the cluster
+  maxCompat: 110,       // clamp: compatible balloons stay near the center
+  minCompat: 36,        // a little offset so they do not sit on top of Work
+  compatGap: 44,        // spacing between compatible balloons around the center
+};
+export const MD_X_MIN = MD_PLACE.wallLo, MD_X_MAX = MD_PLACE.wallHi;
+export const MD_NEAR = 84;   // kept for custom-balloon slots; Today placement uses MD_PLACE
 const SLOT_X = [62, 124, 266, 328];
 const SLOT_Y = [612, 556, 500, 444];
 export const slotPos = (i) => ({ x: SLOT_X[i % 4], y: SLOT_Y[Math.floor(i / 4) % 4] });
@@ -107,6 +124,9 @@ export function buildToday(data) {
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
       exclusive: e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null, hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
+      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true,
+      slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
+      gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
   rows.sort((a, b) => a.start - b.start || a.n - b.n);
@@ -175,7 +195,7 @@ export function makeMyDayScene(GameScene) {
       return b.mdRise;
     }
     mdGroundSecs(b) {   // display only: seconds until this balloon would reach the floor if he does not touch it again
-      if (!b.body || b.locked) return Infinity;
+      if (!b.body || b.locked || b.mdFloat) return Infinity;
       const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
       if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
       const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
@@ -184,7 +204,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdSetFall(b, by, R) {   // Today: the fall from the top of the bounce to the floor takes this event's time between hits (the Fall slider then scales it)
       const it = b.mdToday, p0 = b.mdPhys0; if (!it || !p0) return;
-      const T = Math.max(1, it.hitSecs * FOCUS_DAY_SPEED / daySpeed()), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
+      const T = hitFallSecs(it), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
       const v = Math.min(600, Math.max(3, D / T));
       const vDef = p0.vmax * super.board1GravityMul(getSettings()) * dayFallMulN(DAY_FALL.def) * roomBlueFall();   // this balloon's terminal speed at the default slider and k = 1
       const k = v / vDef;
@@ -193,10 +213,21 @@ export function makeMyDayScene(GameScene) {
     }
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
+      if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.17 Lights: while locked, other touches do not count
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
-        if (b.mdToday) { this.mdSetFall(b, by0, b.mdRise); this.mdTodayCommit(b.mdToday); }   // bounce: a fast pop up to the peak (then the slow float-and-fall takes over)
+        if (b.mdToday && b.mdToday.lockMins) { this.mdStartLockRise(b, time); return hit; }
+        if (b.mdToday) {
+          if (b.mdWorkPaused) { /* Work stays frozen at the top while an orange balloon is up */ }
+          else if (b.mdToday.oneHit) {
+            b.mdFloat = true;   // 5.7.17: one-hit (To Do, Shopping, Photo, Lunch) rise once, then float until the event ends
+            if (b.mdToday.pausesWork) this.mdPauseWork();
+          } else {
+            this.mdSetFall(b, by0, b.mdRise);
+            if (b.mdToday.pausesWork) this.mdPauseWork();   // Team Ties: full-focus, keep it up; Work is frozen while it is still in play
+          }
+        }
         const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
         b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
         b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
@@ -292,11 +323,16 @@ export function makeMyDayScene(GameScene) {
     mdChanged() { saveDay(this.mdItems); this.applyUi(); for (const fn of listeners) fn(this); }
     roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
       super.roomPop(b);
-      if (b.mdToday && b.mdToday.state === 'up') {   // a floor pop = lost: no game over; it can be put back (but a put-back balloon can no longer be won)
-        b.mdToday.state = 'lost'; b.mdToday.lostEver = true;
-        const lt = this.add.text(b.body.center.x, Math.min(FLOOR_Y - 30, b.body.center.y), 'LOST', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff6b6b', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
-        this.tweens.add({ targets: lt, y: lt.y - 40, alpha: 0, duration: 1200, onComplete: () => lt.destroy() });
-        this.mdTodayUi();
+      if (b.mdToday && b.mdToday.state === 'up') {
+        if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone
+          b.mdToday.state = 'gone'; this.mdTodayUi();
+        } else {
+          b.mdToday.state = 'lost'; b.mdToday.lostEver = true;
+          const lt = this.add.text(b.body.center.x, Math.min(FLOOR_Y - 30, b.body.center.y), 'LOST', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff6b6b', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+          this.tweens.add({ targets: lt, y: lt.y - 40, alpha: 0, duration: 1200, onComplete: () => lt.destroy() });
+          this.mdTodayUi();
+          if (b.mdToday.pausesWork) this.mdResumeWork();
+        }
       }
       for (const fn of listeners) fn(this);
     }
@@ -333,7 +369,29 @@ export function makeMyDayScene(GameScene) {
     }
     update(time, delta) {
       super.update(time, delta);
-      for (const b of this.balloons) if (b.mdFalling && !b.pinned && b.body) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || DROP_V));
+      for (const b of this.balloons) {
+        if (!b.body) continue;
+        if (b.mdSlowFall && !b.mdLockRise && this.today && b.mdToday) {   // Lights: drift so the floor is reached at the event's end
+          const left = Math.max(0.15, (b.mdToday.end - this.today.clock) / daySpeed());
+          const d = (FLOOR_Y - b.r) - b.body.center.y;
+          b.body.setGravityY(0); b.body.setVelocityY(d > 0 ? d / left : 40);
+        } else if (b.mdLockRise && this.today && b.mdToday) {   // Lights: a slow rise lasting lockMins game minutes, then it is won
+          const dest = MYDAY_CEIL_Y + b.r, leftMin = (b.mdToday.lockUntil || this.today.clock) - this.today.clock;
+          const left = Math.max(0.05, leftMin / daySpeed()), d = b.body.center.y - dest;
+          b.body.setGravityY(0);
+          if (d <= 3 || leftMin <= 0) this.mdFinishLockRise(b);
+          else b.body.setVelocityY(-d / left);
+        } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || DROP_V));
+        if (b.mdFloat && !b.mdParked) {   // after the pop reaches its peak, a one-hit balloon parks at the ceiling and stays there
+          const atPeak = (b.peakY != null && b.body.center.y <= b.peakY + 2) || b.body.velocity.y >= 0 || b.body.y <= MYDAY_CEIL_Y + 2;
+          if (b.mdHitAt && atPeak) {
+            b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r);
+            b.body.setVelocity(0, 0); b.body.setGravityY(0);
+            b.pinned = true; b.mdParked = true; b.peakY = null;
+          }
+        }
+      }
+
       this.mdTodayStep(time, delta);
       this.mdFrame();
     }
@@ -384,52 +442,80 @@ export function makeMyDayScene(GameScene) {
     mdTodayCounts() {
       const it = this.today ? this.today.items : [];
       const n = (st) => it.filter((x) => x.state === st).length;
-      return { won: n('won'), lost: n('lost'), up: n('up'), waiting: n('waiting'), total: it.length };
+      return { won: n('won'), lost: n('lost'), gone: n('gone'), up: n('up'), waiting: n('waiting'), total: it.length };
     }
     mdTodayDrop(it) {
       const kind = { id: `td${it.idx}`, label: it.short, color: it.color, fallTime: 60, rise: 500 };
       const x = this.mdTodayX(it);
-      const b = this.makeOneBalloon(kind, x, 52);
+      const r = this.earlyRadius();
+      const y = it.slowFall ? MYDAY_CEIL_Y + r : 52;   // 5.7.17 Lights: starts at the ceiling and drifts down for the whole event
+      const b = this.makeOneBalloon(kind, x, y);
       b.phys = { ...b.phys, riseG: BOUNCE_G }; b.mdPhys0 = b.phys;
-      b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true; b.mdFalling = true; b.mdDropV = it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V;
+      b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true;
+      b.mdSlowFall = !!it.slowFall; b.mdFalling = !it.slowFall; b.mdDropV = it.slowFall ? 0 : (it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V);
       b.mdText = it.short; b.mdName = it.short;
       this.balloons.push(b); this.syncAlias();
       it.state = 'up';
       return b;
     }
-    // 5.7.16 placement. Conflicting events (can't do both) drop as far apart as the room allows; overlapping events that can be done together drop
-    // close (one easy reach); the rest spread out as before.
+    // 5.7.16/5.7.17 placement. Exclusive types (ref games, Lights, and the like) always drop on a side wall, never in the middle next to compatible balloons.
+    // Overlapping events that can be done together drop close (one easy reach); the rest spread out as before.
+    mdWalkSpeed() { const s = getSettings(); return (s.runSpeed || 280) * (s.walkMul || 0.45); }   // default 126 px/s
+    mdCompatReach(it) {
+      const T = hitFallSecs(it), d = this.mdWalkSpeed() * MD_PLACE.reachFrac * T;
+      return Math.min(MD_PLACE.maxCompat, Math.max(MD_PLACE.minCompat, d));
+    }
     mdTodayX(it) {
-      const t = this.today, lo = MD_X_MIN, hi = MD_X_MAX;
-      const upX = (idxs) => idxs.map((i) => t.items[i]).filter((o) => o && o.state === 'up').map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
-      const rv = upX(it.rivals || []);
-      if (it.rivals && it.rivals.length) {
-        if (!rv.length) return it.idx % 2 ? hi : lo;   // the first of a pair picks a wall; the next one takes the other
-        let best = lo, bd = -1;
-        for (let x = lo; x <= hi; x += 5) { const d = Math.min(...rv.map((r) => Math.abs(r - x))); if (d > bd + 1e-6) { bd = d; best = x; } }
-        return best;
+      const t = this.today, C = MD_PLACE.centerX, lo = MD_PLACE.wallLo, hi = MD_PLACE.wallHi;
+      if (it.short === 'Work') return C;   // (1) Work is always the center anchor
+      const upOf = (pred) => (t.items || []).filter((o) => o !== it && o.state === 'up' && pred(o)).map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
+      if (it.exclusive) {   // (3) mutually exclusive balloons go to the far side walls; two that overlap get opposite walls
+        const xs = upOf((o) => o.exclusive);
+        if (!xs.length) return it.idx % 2 ? hi : lo;
+        const nLo = xs.filter((x) => Math.abs(x - lo) <= Math.abs(x - hi)).length, nHi = xs.length - nLo;
+        if (nLo !== nHi) return nLo < nHi ? lo : hi;
+        return Math.abs(xs[0] - lo) <= Math.abs(xs[0] - hi) ? hi : lo;
       }
-      const tg = upX(it.together || []);
-      if (tg.length) {
-        const a = tg[0], side = it.idx % 2 ? 1 : -1;
-        const cands = [a + side * MD_NEAR, a - side * MD_NEAR].filter((x) => x >= lo && x <= hi);
-        return cands.length ? cands[0] : Math.min(hi, Math.max(lo, a + side * MD_NEAR));
+      // (2) compatible balloons drop near the center, within a walk of Work and of each other (reach = walk speed x reachFrac x between-hits time, clamped)
+      const taken = upOf((o) => !o.exclusive);
+      if (!taken.includes(C)) taken.unshift(C);
+      const allowed = Math.min(this.mdCompatReach(it), ...((t.items || []).filter((o) => o !== it && o.state === 'up' && !o.exclusive).map((o) => this.mdCompatReach(o))));
+      const gap = MD_PLACE.compatGap, cands = [];
+      for (let k = 1; k <= 6; k++) cands.push(C + k * gap, C - k * gap);
+      const ok = cands.filter((x) => Math.abs(x - C) <= allowed + 1 && x > lo + 40 && x < hi - 40);
+      let best = C + (it.idx % 2 ? gap : -gap), bestD = -1;
+      for (const x of (ok.length ? ok : [C + gap, C - gap])) {
+        const d = Math.min(...taken.map((p) => Math.abs(p - x)));
+        if (d > bestD) { bestD = d; best = x; }
       }
-      return Math.min(WIDTH - 48, Math.max(48, SLOT_X[it.idx % 4] + ((it.idx * 53) % 50) - 25));
+      return Math.round(best);
     }
-    mdTodayCommit(it) {   // the first touch is a choice: the balloons he can't do at the same time that he has not touched yet are skipped (lost; he can still put them back)
-      if (!it || it.putBack || !it.rivals || !it.rivals.length) return;
-      for (const ri of it.rivals) {
-        const r = this.today.items[ri], rb = r && r.state === 'up' ? this.mdTodayBalloon(r) : null;
-        if (!rb || r.putBack || (rb.hits || 0) > 0) continue;
-        r.state = 'lost'; r.lostEver = true; r.skipped = true;
-        const g = this.add.text(rb.body.center.x, rb.body.center.y, 'SKIPPED', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#c9a227', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
-        this.tweens.add({ targets: g, y: g.y - 40, alpha: 0, duration: 1400, onComplete: () => g.destroy() });
-        this.mdTodayLeave(r, false);
-      }
-      this.mdTodayUi();
-    }
+    // 5.7.17: a first touch no longer skips the rival. Conflicting balloons stay on opposite walls; the other one keeps falling and only pops if it hits the floor.
     mdTodayBalloon(it) { return this.balloons.find((b) => b.mdToday === it) || null; }
+    mdWorkBalloon() {
+      const t = this.today; if (!t) return null;
+      const it = t.items.find((x) => x.short === 'Work' && x.state === 'up');
+      return it ? this.mdTodayBalloon(it) : null;
+    }
+    mdPauseWork() {   // 5.7.17: touching Lunch or Team Ties sends Work to the ceiling and holds it there while the orange balloon is up
+      const b = this.mdWorkBalloon(); if (!b || !b.body) return;
+      b.mdFalling = false; b.mdFloat = false; b.mdWorkPaused = true;
+      b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r);
+      b.body.setVelocity(0, 0); b.body.setGravityY(0);
+      b.pinned = true; b.mdParked = true; b.peakY = null;
+    }
+    mdResumeWork() {   // when the orange balloon ends or pops, Work starts its normal ceiling-to-floor fall again (105 s)
+      const still = this.today && this.today.items.some((x) => {
+        if (!x.pausesWork || x.state !== 'up') return false;
+        const ob = this.mdTodayBalloon(x);
+        return !!(ob && (ob.hits || 0) > 0);   // still in play after a touch (Lunch floating, or Team Ties being kept up)
+      });
+      if (still) return;
+      const b = this.mdWorkBalloon(); if (!b || !b.mdWorkPaused || !b.body) return;
+      b.mdWorkPaused = false; b.pinned = false; b.mdParked = false; b.mdFloat = false;
+      this.mdSetFall(b, b.body.center.y, 0);
+      b.body.setVelocity(0, 0);
+    }
     mdTodayPutBack(idx) {   // allowed while the window is still open; a put-back balloon can only be lost, never won
       const t = this.today; const it = t && t.items[idx];
       if (!it || it.state !== 'lost' || t.clock >= it.end || t.over) return false;
@@ -438,6 +524,7 @@ export function makeMyDayScene(GameScene) {
       return true;
     }
     mdTodayLeave(it, cheer) {   // the balloon floats away (a fading copy rises) and leaves play
+      const pause = !!(it && it.pausesWork);
       const b = this.mdTodayBalloon(it); if (!b) return;
       const g = this.add.graphics().setDepth(6.5);
       this.today.leavers.push({ g, x: b.body.center.x, y: b.body.center.y, r: b.r, kind: b.kind, vy: -150, age: 0 });
@@ -446,8 +533,27 @@ export function makeMyDayScene(GameScene) {
         const c = this.add.text(b.body.center.x, b.body.center.y - 50, 'WON!', { fontFamily: 'system-ui, sans-serif', fontSize: '18px', fontStyle: 'bold', color: '#f2c94c', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
         this.tweens.add({ targets: c, y: c.y - 70, alpha: 0, duration: 1500, onComplete: () => c.destroy() });
       }
+      if (pause) this.mdResumeWork();
+    }
+    mdStartLockRise(b, time) {   // 5.7.17 Lights: after a touch it rises for lockMins game minutes; he is locked to it and other hits do not count
+      const it = b.mdToday, t = this.today; if (!it || !t || !b.body) return;
+      b.mdFalling = false; b.mdSlowFall = false; b.mdLockRise = true;
+      it.lockUntil = t.clock + it.lockMins; this.mdLockedTo = it;
+      const dest = MYDAY_CEIL_Y + b.r, T = Math.max(0.2, it.lockMins / daySpeed()), d = Math.max(8, b.body.center.y - dest);
+      b.body.setGravityY(0); b.body.setVelocity(0, -d / T);
+      b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.hits = (b.hits || 0) + 1;
+    }
+    mdFinishLockRise(b) {
+      if (!b || !b.body || !b.mdToday) return;
+      b.mdLockRise = false; b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r); b.body.setVelocity(0, 0); b.body.setGravityY(0);
+      if (this.mdLockedTo === b.mdToday) this.mdLockedTo = null;
+      this.mdTodayEnd(b.mdToday);   // choice: once the 10 game-minute rise reaches the ceiling, Lights is won and he is free to catch other balloons
     }
     mdTodayEnd(it) {   // the window closed with the balloon still up
+      const b = this.mdTodayBalloon(it);
+      if ((it.slowFall || it.lockMins) && !(b && (b.hits || it.lockUntil))) {   // never touched: just gone, no penalty
+        it.state = 'gone'; this.mdTodayLeave(it, false); this.mdTodayUi(); return;
+      }
       if (it.putBack || it.lostEver) { this.mdTodayLeave(it, false); it.state = 'lost'; this.mdTodayUi(); return; }   // a put-back balloon cannot be won
       it.state = 'won'; this.today.wonOrder.push(it.idx);
       this.mdTodayLeave(it, true);
@@ -465,8 +571,12 @@ export function makeMyDayScene(GameScene) {
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
       for (const it of t.items) {
-        if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
-        else if (it.state === 'up' && t.clock >= it.end) this.mdTodayEnd(it);
+        if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
+        else if (it.state === 'up' && t.clock >= it.end) {
+          const b = this.mdTodayBalloon(it);
+          if (b && b.mdLockRise) { /* Lights is still rising through its lock; it wins when the rise finishes */ }
+          else this.mdTodayEnd(it);
+        }
         else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) { b.mdText = `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
       }
       for (const l of [...t.leavers]) {
