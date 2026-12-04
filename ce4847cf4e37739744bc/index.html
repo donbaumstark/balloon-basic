@@ -19,7 +19,8 @@
       var KEY = 'balloon.updatedTo';
       var check = function () {
         if (document.visibilityState && document.visibilityState !== 'visible') return;
-        var url = new URL('version.json', location.href);
+        var root = (document.querySelector('base') && document.querySelector('base').href) || location.href;
+        var url = new URL('version.json', root);
         url.searchParams.set('t', String(Date.now()));
         fetch(url.toString(), { cache: 'no-store' }).then(function (res) {
           if (!res.ok) return null;

@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Balloon 5.7.20 · My Day</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0f1210">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Balloon">
+  <script>
+    // Self-update: GitHub Pages caches index.html (max-age=600) and a home-screen icon can keep an old copy.
+    // Fetch version.json with cache:no-store; if it names a newer build, replace this URL with ?v=<that version> once.
+    window.BALLOON_BUILD = { version: '5.7.20', cache: '20261201v5chy' };
+    (function () {
+      var RUNNING = window.BALLOON_BUILD.version;
+      var KEY = 'balloon.updatedTo';
+      var check = function () {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        var root = (document.querySelector('base') && document.querySelector('base').href) || location.href;
+        var url = new URL('version.json', root);
+        url.searchParams.set('t', String(Date.now()));
+        fetch(url.toString(), { cache: 'no-store' }).then(function (res) {
+          if (!res.ok) return null;
+          return res.json();
+        }).then(function (data) {
+          if (!data) return;
+          var next = String(data.version || '');
+          if (!next || next === RUNNING) return;
+          var here = new URL(location.href);
+          if (here.searchParams.get('v') === next) return;
+          try { if (sessionStorage.getItem(KEY) === next) return; sessionStorage.setItem(KEY, next); } catch (e) {}
+          here.searchParams.set('v', next);
+          location.replace(here.toString());
+        }).catch(function () {});
+      };
+      check();
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') check();
+      });
+    })();
+  </script>
+  <link rel="manifest" href="manifest.webmanifest?v=20261201v5chy">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=20261201v5chy">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png?v=20261201v5chy">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=20261201v5chy">
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+      background: #0f1210; overflow: hidden; touch-action: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+      overscroll-behavior: none;
+    }
+    body { display: flex; flex-direction: column; }
+    #chrome {
+      flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+      box-sizing: border-box; width: 100%;
+      padding-top: max(8px, env(safe-area-inset-top, 0px));
+      padding-right: max(12px, env(safe-area-inset-right, 0px));
+      padding-bottom: 8px;
+      padding-left: max(12px, env(safe-area-inset-left, 0px));
+      background: #0f1210; z-index: 2;
+    }
+    #chrome-left {
+      display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto;
+    }
+    /* 5.2: always-visible ADMIN marker. In the chrome row (not over the canvas
+       HUD) and again at the top of the gear panel, so it stays obvious when the
+       overlay is open. Hidden entirely in player view. */
+    #admin-banner {
+      flex: 0 0 auto; display: none; box-sizing: border-box; margin: 0; padding: 3px 8px;
+      border-radius: 4px; background: #c9a227; color: #14110a;
+      font: 700 11px/1.2 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.14em; text-transform: uppercase;
+    }
+    #admin-banner:not([hidden]) { display: inline-block; }
+    #admin-panel-banner {
+      flex: 0 0 auto; display: none; box-sizing: border-box; width: 100%;
+      margin: 0 0 12px; padding: 6px 8px; border-radius: 6px; text-align: center;
+      background: #c9a227; color: #14110a;
+      font: 700 13px/1.2 ui-sans-serif, system-ui, sans-serif;
+      letter-spacing: 0.16em; text-transform: uppercase;
+    }
+    #admin-panel-banner:not([hidden]) { display: block; }
+    html.admin-view #chrome, body.admin-view #chrome {
+      background: #1c1810; box-shadow: inset 0 -2px 0 #c9a227;
+    }
+    html.admin-view .settings-panel, body.admin-view .settings-panel {
+      border-color: #c9a227;
+    }
+    #version-label {
+      font: 12px ui-sans-serif, system-ui, sans-serif; color: #6f6d66; letter-spacing: 0.04em;
+      flex: 0 0 auto;
+    }
+    #version-label.off { visibility: hidden; }
+    #settings-btn {
+      appearance: none; -webkit-appearance: none; box-sizing: border-box;
+      width: 44px; height: 44px; padding: 0; border: 1px solid #3a3e3a; border-radius: 8px;
+      background: #2a2e2a; color: #eceae4; display: grid; place-items: center;
+      touch-action: manipulation; cursor: pointer;
+    }
+    #settings-btn[aria-expanded="true"] { border-color: #c9a227; color: #c9a227; }
+    #settings-btn svg { width: 22px; height: 22px; display: block; }
+
+    /* 5.7.12: small player tune panel (SHOW_TUNE). It hangs off the gear and does not cover the play field. */
+    #tune-panel {
+      position: absolute; top: 100%; right: 0; z-index: 8;
+      width: min(280px, calc(100vw - 24px)); max-height: min(52dvh, 420px);
+      overflow: auto; -webkit-overflow-scrolling: touch;
+      box-sizing: border-box; margin-top: 6px;
+      background: #0f1210; border: 1px solid #3a3e3a; border-radius: 10px;
+      padding: 10px 12px 8px; color: #eceae4;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      touch-action: auto;
+    }
+    #tune-panel[hidden] { display: none; }
+    #tune-panel, #tune-panel * { touch-action: auto; }
+    #tune-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #c9a227; }
+    .tune-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center;
+      margin: 0 0 6px; font-size: 12px;
+    }
+    .tune-name { color: #eceae4; }
+    .tune-value { color: #9a9890; font-variant-numeric: tabular-nums; }
+    .tune-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    .tune-actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2e2a; }
+    .tune-actions button {
+      appearance: none; -webkit-appearance: none; flex: 1; min-height: 36px; padding: 6px 8px;
+      border: 1px solid #3a3e3a; border-radius: 8px; background: #2a2e2a; color: #eceae4;
+      font: 13px ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; cursor: pointer;
+    }
+    #tune-reset { border-color: #c9a227; color: #c9a227; }
+    #chrome { position: relative; }
+
+    /* 5.7.13: My Day bonus board (?board=myday). Chrome buttons and a small panel that hangs under the top bar. */
+    .md-btn {
+      appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: 0 0 auto;
+      height: 34px; padding: 0 12px; border: 1px solid #3a3e3a; border-radius: 8px;
+      background: #2a2e2a; color: #eceae4; font: 600 13px ui-sans-serif, system-ui, sans-serif;
+      touch-action: manipulation; cursor: pointer;
+    }
+    .md-btn[hidden] { display: none; }
+    #myday-btn, #myday-add-btn { border-color: #c9a227; color: #c9a227; }
+    #myday-panel {
+      position: absolute; top: 100%; left: 8px; z-index: 9; box-sizing: border-box;
+      width: min(340px, calc(100vw - 16px)); max-height: min(66dvh, 520px);
+      overflow: auto; -webkit-overflow-scrolling: touch; margin-top: 6px;
+      background: #0f1210; border: 1px solid #3a3e3a; border-radius: 10px; padding: 10px 12px 8px;
+      color: #eceae4; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); touch-action: auto;
+    }
+    #myday-panel[hidden] { display: none; }
+    #myday-panel, #myday-panel * { touch-action: auto; }
+    #myday-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #c9a227; }
+    #md-name { box-sizing: border-box; width: 100%; height: 34px; margin: 0 0 8px; padding: 0 10px; border: 1px solid #3a3e3a; border-radius: 8px; background: #1a1d1a; color: #eceae4; font: 14px ui-sans-serif, system-ui, sans-serif; }
+    #md-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 8px; }
+    .md-sw { appearance: none; -webkit-appearance: none; height: 34px; border: 2px solid transparent; border-radius: 8px; padding: 0; cursor: pointer; touch-action: manipulation; }
+    .md-sw[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px #0f1210 inset; }
+    .md-hours { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+    .md-hours input[type="range"] { flex: 1 1 auto; min-width: 0; height: 30px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    .md-hours .md-btn { width: 36px; padding: 0; font-size: 18px; }
+    #md-hours-val { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: #eceae4; }
+    .md-actions { display: flex; gap: 6px; margin: 0 0 8px; }
+    .md-actions .md-btn { flex: 1; }
+    #md-add { border-color: #c9a227; color: #c9a227; }
+    #md-add:disabled { opacity: 0.4; }
+    #md-delete { border-color: #e5484d; color: #e5484d; }
+    #md-count { color: #9a9890; margin: 0 0 4px; }
+    #md-list { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow: auto; border-top: 1px solid #2a2e2a; }
+    #md-list li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 4px; border-bottom: 1px solid #1f231f; cursor: pointer; }
+    #md-list li[aria-selected="true"] { background: #1c1810; }
+    .md-dot { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; }
+    .md-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .md-row-state { flex: 0 0 auto; color: #9a9890; font-size: 11px; }
+    .md-row-put { flex: 0 0 auto; height: 28px; padding: 0 8px; font-size: 12px; }
+    .md-foot { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a2e2a; }
+    .md-foot .md-btn { flex: 1; }
+    #md-clear { border-color: #e5484d; color: #e5484d; }
+    #md-feel { margin: 0 0 8px; padding: 0 0 6px; border-bottom: 1px solid #2a2e2a; }
+    .md-feel-row { display: grid; grid-template-columns: 62px auto 1fr auto; align-items: center; gap: 6px; font-size: 12px; margin: 0 0 2px; }
+    .md-feel-name { color: #eceae4; }
+    .md-feel-end { color: #9a9890; font-size: 11px; }
+    .md-feel-row input[type="range"] { width: 100%; min-width: 0; height: 28px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    #md-today-load { display: block; width: 100%; margin: 0 0 8px; border-color: #38c7e0; color: #38c7e0; }
+    #md-spark-load { display: block; width: 100%; margin: 0 0 8px; border-color: #ffb74d; color: #ffb74d; }
+    #myday-panel.today [data-free] { display: none !important; }
+    #md-today[hidden] { display: none; }
+    #md-today-sum { color: #9a9890; margin: 0 0 4px; }
+    #md-today-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 220px; overflow: auto; border-top: 1px solid #2a2e2a; }
+    #md-today-list li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 1px 4px; border-bottom: 1px solid #1f231f; font-size: 12px; }
+    #md-today-stop { width: 100%; }
+    #game {
+      box-sizing: border-box; flex: 1 1 auto; min-height: 0; width: 100%;
+      overflow: hidden;
+      padding-right: env(safe-area-inset-right, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+    }
+    #game canvas { display: block; touch-action: none; }
+    #settings {
+      position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(15, 18, 16, 0.72);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+      -webkit-user-select: auto; user-select: auto;
+    }
+    #settings, #settings * { touch-action: auto; }
+    #settings[hidden] { display: none; }
+    .settings-panel {
+      width: 100%; max-width: 390px; max-height: min(82dvh, 720px); overflow: hidden; box-sizing: border-box;
+      background: #0f1210; border: 1px solid #2a2e2a; border-radius: 12px; padding: 16px 16px 12px;
+      color: #eceae4; font-family: ui-sans-serif, system-ui, sans-serif;
+      display: flex; flex-direction: column;
+    }
+    .settings-panel h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; color: #c9a227; flex: 0 0 auto; }
+    #settings-body, #log-list { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .settings-group { margin: 16px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #c9a227; }
+    .settings-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center;
+      margin: 0 0 10px; font-size: 14px;
+    }
+    .settings-value { color: #9a9890; font-variant-numeric: tabular-nums; }
+    .settings-row input[type="range"] { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: #c9a227; touch-action: pan-x; }
+    .settings-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: #c9a227; }
+    .settings-row select {
+      min-height: 36px; font-size: 15px; background: #2a2e2a; color: #eceae4;
+      border: 1px solid #3a3e3a; border-radius: 6px;
+    }
+    .settings-help { margin: -6px 0 10px; font-size: 12px; color: #9a9890; }
+    .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; flex: 0 0 auto; background: #0f1210; padding-top: 12px; border-top: 1px solid #2a2e2a; }
+    #admin-exit { border-color: #c9a227; color: #c9a227; }
+    #version-label { cursor: default; }
+    .settings-actions button {
+      appearance: none; -webkit-appearance: none; flex: 1 1 40%; min-height: 44px; padding: 8px 12px;
+      border: 1px solid #3a3e3a; border-radius: 8px; background: #2a2e2a; color: #eceae4;
+      font: 15px ui-sans-serif, system-ui, sans-serif; touch-action: manipulation; cursor: pointer;
+    }
+    #settings-close { border-color: #c9a227; color: #c9a227; }
+    #log-view {
+      position: fixed; inset: 0; z-index: 11; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(15, 18, 16, 0.72);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+      -webkit-user-select: auto; user-select: auto;
+    }
+    #log-view, #log-view * { touch-action: auto; }
+    #log-view[hidden] { display: none; }
+    #log-list { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.45; color: #eceae4; }
+    #log-list li { margin-bottom: 6px; }
+    #log-status { font-size: 12px; color: #9a9890; margin: 4px 0 0; }
+    #log-text {
+      width: 100%; height: 180px; box-sizing: border-box; margin-top: 10px; font: 11px ui-monospace, Menlo, monospace;
+      background: #161a17; color: #eceae4; border: 1px solid #3a3e3a; border-radius: 6px; -webkit-user-select: text; user-select: text;
+    }
+    #level-up {
+      position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+      background: rgba(8,10,9,0.55); padding: 16px;
+    }
+    #level-up[hidden] { display: none; }
+    .level-up-card {
+      width: min(320px, 100%); background: #161a17; color: #eceae4; border: 1px solid #3a3e3a;
+      border-radius: 12px; padding: 22px 20px 16px; text-align: center;
+    }
+    #level-up-congrats { font-size: 22px; font-weight: 700; margin: 0 0 12px; }
+    #level-up-lesson { font-size: 16px; color: #c9a227; margin: 0 0 18px; }
+    #level-up-continue {
+      min-width: 140px; min-height: 44px; border-radius: 8px; border: 1px solid #3a3e3a;
+      background: #2a2e2a; color: #eceae4; font: inherit; font-weight: 600;
+    }
+    }
+    #log-text[hidden] { display: none; }
+    #log-close { border-color: #c9a227; color: #c9a227; }
+    /* 5.4 badges: a button row in the settings list, and the collection overlay */
+    .settings-link {
+      appearance: none; -webkit-appearance: none; width: 100%; min-height: 44px; padding: 8px 12px; box-sizing: border-box; text-align: left;
+      border: 1px solid #3a3e3a; border-radius: 8px; background: #2a2e2a; color: #eceae4; font: 14px ui-sans-serif, system-ui, sans-serif;
+      touch-action: manipulation; cursor: pointer;
+    }
+    #badges-view {
+      position: fixed; inset: 0; z-index: 12; display: flex; align-items: flex-end; justify-content: center;
+      background: rgba(15, 18, 16, 0.72);
+      padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+    }
+    #badges-view, #badges-view * { touch-action: auto; }
+    #badges-view[hidden] { display: none; }
+    #badges-count { margin: 0 0 12px; font-size: 14px; color: #9a9890; flex: 0 0 auto; }
+    #badges-grid { flex: 1 1 auto; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: start; }
+    .badge { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 76px; }
+    .badge svg { width: 56px; height: 56px; padding: 4px; box-sizing: border-box; border-radius: 12px; background: #161a17; border: 1px solid #2a2e2a; }
+    .badge.earned svg { border-color: currentColor; }
+    .badge.locked svg { opacity: 0.55; filter: grayscale(1); }
+    .badge-name { font-size: 11px; line-height: 1.15; text-align: center; color: #eceae4; min-height: 13px; }
+    #badges-close { border-color: #c9a227; color: #c9a227; }
+  </style>
+  <script src="phaser.min.js?v=20261201v5chy"></script>
+  <script type="module" src="js/main.js?v=20261201v5chy"></script>
+</head>
+<body>
+  <div id="chrome">
+    <div id="chrome-left">
+      <span id="version-label">5.7.20</span>
+      <button type="button" class="md-btn" id="myday-btn" hidden>My Day</button>
+      <button type="button" class="md-btn" id="myday-back" hidden>Back</button>
+      <button type="button" class="md-btn" id="myday-add-btn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="myday-panel">+ Balloon</button>
+      <span id="admin-banner" hidden role="status" aria-live="polite">ADMIN</span>
+    </div>
+    <button type="button" id="settings-btn" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H8a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V8c.3.6.9 1 1.5 1H21a2 2 0 0 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1z"></path>
+      </svg>
+    </button>
+
+    <div id="tune-panel" hidden role="dialog" aria-label="Tune">
+      <h2>Tune</h2>
+      <div id="tune-body"></div>
+      <div class="tune-actions">
+        <button type="button" id="tune-reset">Reset to defaults</button>
+        <button type="button" id="tune-close">Close</button>
+      </div>
+    </div>
+
+    <div id="myday-panel" hidden role="dialog" aria-label="My Day balloons">
+      <button type="button" class="md-btn" id="md-today-load" data-free>Load my calendar day</button>
+      <button type="button" class="md-btn" id="md-spark-load" data-free>Load Spark trip test day</button>
+      <div id="md-feel">
+        <label class="md-feel-row"><span class="md-feel-name">Fall speed</span><span class="md-feel-end">Easy</span><input id="md-fall" type="range" min="1" max="10" step="1" value="3" aria-label="Fall speed, easy to hard"><span class="md-feel-end">Hard</span></label>
+        <label class="md-feel-row"><span class="md-feel-name">Bounce</span><span class="md-feel-end">Low</span><input id="md-bounce" type="range" min="1" max="10" step="1" value="10" aria-label="Bounce height, low to the ceiling"><span class="md-feel-end">Top</span></label>
+        <label class="md-feel-row md-timers-row"><span class="md-feel-name">Timers</span><input id="md-timers" type="checkbox" checked aria-label="Show timers: time left in the event and time to the floor"><span class="md-feel-end" style="grid-column: 3 / 5">Show: time left and time to floor</span></label>
+      </div>
+      <h2 id="md-title" data-free>New balloon</h2>
+      <input data-free id="md-name" type="text" maxlength="12" placeholder="Name (optional)" autocomplete="off" aria-label="Name (optional)">
+      <div data-free id="md-swatches" role="group" aria-label="Color"></div>
+      <div class="md-hours" data-free>
+        <button type="button" class="md-btn" id="md-minus" aria-label="Fewer hours">&minus;</button>
+        <input id="md-hours" type="range" min="1" max="16" step="1" value="5" aria-label="Hours">
+        <button type="button" class="md-btn" id="md-plus" aria-label="More hours">+</button>
+        <span id="md-hours-val">5 h</span>
+      </div>
+      <div class="md-actions" data-free>
+        <button type="button" class="md-btn" id="md-add">Add balloon</button>
+        <button type="button" class="md-btn" id="md-done" hidden>Done</button>
+        <button type="button" class="md-btn" id="md-delete" hidden>Delete</button>
+      </div>
+      <div id="md-today" hidden>
+        <h2 id="md-today-title">Today</h2>
+        <div id="md-today-sum"></div>
+        <ul id="md-today-list"></ul>
+        <button type="button" class="md-btn" id="md-today-stop">Back to my balloons</button>
+      </div>
+      <div id="md-count" data-free>0 of 16</div>
+      <ul id="md-list" data-free></ul>
+      <div class="md-foot">
+        <button type="button" class="md-btn" id="md-clear" data-free>Clear all</button>
+        <button type="button" class="md-btn" id="md-close">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="game"></div>
+  <div id="level-up" hidden role="dialog" aria-labelledby="level-up-congrats">
+    <div class="level-up-card">
+      <h2 id="level-up-congrats">Congratulations!</h2>
+      <p id="level-up-lesson">Rule one</p>
+      <button type="button" id="level-up-continue">Continue</button>
+    </div>
+  </div>
+  <div id="settings" hidden role="dialog" aria-labelledby="settings-title">
+    <div class="settings-panel">
+      <div id="admin-panel-banner" hidden role="status">ADMIN</div>
+      <h2 id="settings-title">Settings (5.7.20)</h2>
+      <div id="settings-body"></div>
+      <div class="settings-actions">
+        <button type="button" id="log-btn">Log</button>
+        <button type="button" id="reset-best">Reset high score</button>
+        <button type="button" id="reset-walls">Reset walls</button>
+        <button type="button" id="settings-reset">Restore defaults</button>
+        <button type="button" id="admin-exit">Exit admin view</button>
+        <button type="button" id="settings-close">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="log-view" hidden role="dialog" aria-labelledby="log-title">
+    <div class="settings-panel">
+      <h2 id="log-title">Session log (4.0)</h2>
+      <ol id="log-list"></ol>
+      <p id="log-status"></p>
+      <div class="settings-actions">
+        <button type="button" id="log-download">Download JSON</button>
+        <button type="button" id="log-copy">Copy</button>
+        <button type="button" id="log-show">Show JSON</button>
+        <button type="button" id="log-clear">Clear log</button>
+        <button type="button" id="log-close">Close</button>
+      </div>
+      <textarea id="log-text" hidden readonly aria-label="Session log JSON"></textarea>
+    </div>
+  </div>
+</body>
+</html>

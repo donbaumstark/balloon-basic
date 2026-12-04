@@ -59,7 +59,19 @@ export const MYDAY_CEIL_Y = MYDAY_SCALE_TOP_Y + 4;   // top of the room: the onl
 const BOUNCE_G = 1500;   // px/s^2 while a bounced balloon rises: a quick springy pop, then the slow float starts at the peak
 export const EXCL_DROP_V = 130;   // px/s for a balloon with a conflicting rival (tuned by the reach test)
 const DROP_V = 130;      // px/s: a Today balloon falls in from the top at least this fast until his first touch
-export const isMyDay = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
+export const isMyDayPath = () => {   // 5.7.21: /myday/ or /myday/index.html boots My Day with no query string
+  try {
+    const p = location.pathname || '';
+    return /\/myday\/index\.html$/i.test(p) || /\/myday\/?$/i.test(p);
+  } catch (e) { return false; }
+};
+export const isMyDay = () => {
+  try {
+    if ((new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday') return true;
+    return isMyDayPath();
+  } catch (e) { return false; }
+};
+let mdCustomSession = false;   // 5.7.21: custom balloons added this session; a reload clears it, so a fresh open still auto-loads the calendar
 
 // 24 h scale. hourY(h) is the y of the h line: 0 h on the floor, 24 h at MYDAY_SCALE_TOP_Y. A balloon's bottom edge stops there.
 export const hourY = (h) => FLOOR_Y - h * ((FLOOR_Y - MYDAY_SCALE_TOP_Y) / 24);
@@ -296,6 +308,7 @@ export function makeMyDayScene(GameScene) {
     mdIsUp(id) { return !!this.mdBalloon(id); }
     mdUpCount() { return this.balloons.length; }
     mdAdd({ color = 0, hours = MYDAY_HOURS_DEFAULT, name = '' } = {}) {
+      mdCustomSession = true;
       if (this.mdMode === 'today' || this.mdItems.length >= MYDAY_MAX) return null;
       const slot = [...Array(MYDAY_MAX).keys()].find((i) => !this.mdItems.some((x) => x.slot === i));
       const it = { id: this.mdItems.reduce((m, x) => Math.max(m, x.id), 0) + 1, color: clampColor(color), hours: clampHours(hours), name: cleanName(name), slot };
@@ -323,6 +336,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdRespawn(id) { const it = this.mdItems.find((x) => x.id === id); if (it && !this.mdIsUp(id)) { this.mdSpawn(it); this.mdChanged(); } }
     mdClear() {
+      mdCustomSession = true;
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
       this.balloons = []; this.mdItems = []; this.syncAlias(); this.applyUi(); this.mdChanged();
     }
@@ -366,7 +380,13 @@ export function makeMyDayScene(GameScene) {
       this.applyUi();
       for (const fn of listeners) fn(this);
       Rec.event(this.time.now, 'myday', { items: this.mdItems.length });
-      try { const tq = new URLSearchParams(location.search).get('today'); if (tq) this.mdTodayLoad(tq === 'spark' ? 'spark' : undefined); } catch (e) { /* no query */ }
+      try {   // 5.7.21: auto-load the calendar day on open (today.json). ?today=spark loads the Spark test day; ?today=off keeps the free board; custom balloons added this session skip the auto-load.
+        const tq = (new URLSearchParams(location.search).get('today') || '').toLowerCase();
+        if (tq === 'off' || tq === '0') { /* free board */ }
+        else if (tq === 'spark') this.mdTodayLoad('spark');
+        else if (tq) this.mdTodayLoad();
+        else if (!mdCustomSession) this.mdTodayLoad(undefined, 'auto');
+      } catch (e) { /* no query */ }
     }
     mdDrawScale() {
       const g = this.add.graphics().setDepth(1.5);
@@ -409,9 +429,15 @@ export function makeMyDayScene(GameScene) {
     }
 
     // ---- Today: the calendar day as a clock; each event is a balloon that drops at its start and must be kept up until its end ----
-    mdTodayLoad(which) {
+    mdTodayLoad(which, how) {
       this.mdTodayMsg = 'Loading\u2026';
-      return fetchToday(which).then((d) => { this.mdTodayMsg = ''; this.mdTodayStart(d); }).catch((e) => { this.mdTodayMsg = 'Could not load the day'; for (const fn of listeners) fn(this); });
+      return fetchToday(which).then((d) => {
+        this.mdTodayMsg = ''; this.mdTodayStart(d);
+        if (how === 'auto') {   // skip the empty pre-dawn wait so a balloon is already falling when he opens the page; the Load button still starts at wake
+          const first = (this.today.items || []).find((i) => !i.allDay);
+          if (first) this.mdTodaySet(first.start + 0.2);
+        }
+      }).catch((e) => { this.mdTodayMsg = 'Could not load the day'; for (const fn of listeners) fn(this); });
     }
     mdTodayStart(data) {
       if (this.mdMode === 'today') this.mdTodayStop(false);
@@ -784,7 +810,7 @@ export function bindMyDay(getScene) {
   const entry = $('myday-btn'), back = $('myday-back'), addBtn = $('myday-add-btn');
   if (entry) { entry.hidden = on; entry.onclick = go((q) => q.set('board', 'myday')); }
   if (!on) return;
-  if (back) { back.hidden = false; back.onclick = go((q) => q.delete('board')); }
+  if (back) { back.hidden = false; back.onclick = isMyDayPath() ? () => { location.href = new URL('../', location.href).toString(); } : go((q) => q.delete('board')); }
   if (addBtn) addBtn.hidden = false;
   const panel = $('myday-panel');
   if (!panel || !addBtn) return;

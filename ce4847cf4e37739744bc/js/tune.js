@@ -16,7 +16,7 @@ const FIELDS = [
   { key: 'dayTimers', label: 'Show timers (1 on, 0 off)', min: 0, max: 1, step: 1, myDayOnly: true },
   { key: 'daySpeed', label: 'Day speed (day min per s)', min: 1, max: 20, step: 1, myDayOnly: true }, // 5.7.14: shown only on the My Day board
 ];
-const onMyDayPage = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
+const onMyDayPage = () => { try { if ((new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday') return true; const p = location.pathname || ''; return /\/myday\/index\.html$/i.test(p) || /\/myday\/?$/i.test(p); } catch (e) { return false; } };
 
 const CLAMPED = { daySpeed: [1, 20], dayFall: [1, 10], dayLift: [1, 10], dayTimers: [0, 1] };
 let forcedOff = false;
