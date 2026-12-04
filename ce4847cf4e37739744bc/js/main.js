@@ -1606,7 +1606,7 @@ class GameScene extends Phaser.Scene {
           const cx = cam.scrollX + WIDTH / 2;
           const pinnedRight = cam.scrollX >= (this.playRight ?? WORLD_W) - WIDTH - 0.5;
           const pinnedLeft = cam.scrollX <= (this.playLeft ?? 0) + 0.5;
-          if ((pinnedRight && tx - cx > STEER_DEAD) || (pinnedLeft && cx - tx > STEER_DEAD)) dx = tx - cx;
+          if (!this.steerFromGuy && ((pinnedRight && tx - cx > STEER_DEAD) || (pinnedLeft && cx - tx > STEER_DEAD))) dx = tx - cx; // 5.7.14: My Day's one fixed screen is pinned on both sides, so it steers from the guy (steerFromGuy)
           const adx = Math.abs(dx);
           if (adx > STEER_DEAD) {
             // Speed rises steadily from the 6 px deadzone to full speed at fullSpeedPx (default 150).

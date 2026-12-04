@@ -102,6 +102,8 @@ export function makeMyDayScene(GameScene) {
     resetWallGems() { this.wallGems = []; this.wallHits = { left: 0, right: 0 }; }
     shownColor(b) { return b.kind.color; }
     board1Flight() { return true; }   // the slow float-and-fall feel of boards 1-2
+    // 5.7.14: one fixed screen is pinned on both walls; steer from the guy (a finger to his left/right walks him there and stops), not from screen center.
+    get steerFromGuy() { return true; }
     // Same character and controls as the later boards: run, hop and the two arms. No sprint here.
     walkOnly() { return false; }
     hopLocked() { return false; }
