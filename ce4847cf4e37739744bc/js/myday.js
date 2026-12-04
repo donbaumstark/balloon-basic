@@ -195,7 +195,7 @@ export function makeMyDayScene(GameScene) {
       return b.mdRise;
     }
     mdGroundSecs(b) {   // display only: seconds until this balloon would reach the floor if he does not touch it again
-      if (!b.body || b.locked || b.mdFloat) return Infinity;
+      if (!b.body || b.locked || b.mdWorkPaused) return Infinity;
       const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
       if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
       const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
@@ -217,15 +217,13 @@ export function makeMyDayScene(GameScene) {
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
-        if (b.mdToday && b.mdToday.lockMins) { this.mdStartLockRise(b, time); return hit; }
+        if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
         if (b.mdToday) {
           if (b.mdWorkPaused) { /* Work stays frozen at the top while an orange balloon is up */ }
-          else if (b.mdToday.oneHit) {
-            b.mdFloat = true;   // 5.7.17: one-hit (To Do, Shopping, Photo, Lunch) rise once, then float until the event ends
-            if (b.mdToday.pausesWork) this.mdPauseWork();
-          } else {
-            this.mdSetFall(b, by0, b.mdRise);
-            if (b.mdToday.pausesWork) this.mdPauseWork();   // Team Ties: full-focus, keep it up; Work is frozen while it is still in play
+          else {
+            this.mdSetFall(b, by0, b.mdRise);   // 5.7.18: every non-parked balloon falls ceiling-to-floor in its between-hits time, including oneHit
+            if (b.mdToday.oneHit) b.mdSafe = true;   // one hit keeps it safe: auto-rebounds near the floor, never pops, until the event ends
+            if (b.mdToday.pausesWork) this.mdPauseWork();   // Lunch / Team Ties: Work is frozen at the top while the orange balloon is still in play
           }
         }
         const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
@@ -321,7 +319,17 @@ export function makeMyDayScene(GameScene) {
       this.balloons = []; this.mdItems = []; this.syncAlias(); this.applyUi(); this.mdChanged();
     }
     mdChanged() { saveDay(this.mdItems); this.applyUi(); for (const fn of listeners) fn(this); }
+    mdRebound(b) {   // 5.7.18: near the floor, a safe balloon bounces back to the ceiling and falls again on its timer
+      if (!b || !b.body) return;
+      const dest = MYDAY_CEIL_Y + b.r, R = Math.max(40, b.body.center.y - dest);
+      b.mdRise = R; this.mdSetFall(b, b.body.center.y, R);
+      const v0 = Math.sqrt(2 * BOUNCE_G * R);
+      b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
+      b.peakY = dest; b.pinned = false; b.mdParked = false; b.mdFloat = false;
+      b.mdHitAt = this.time ? this.time.now : 0; b.mdBounces = (b.mdBounces || 0) + 1;
+    }
     roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
+      if (b && b.mdSafe && b.mdToday && b.mdToday.state === 'up') { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
       super.roomPop(b);
       if (b.mdToday && b.mdToday.state === 'up') {
         if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone
@@ -382,14 +390,8 @@ export function makeMyDayScene(GameScene) {
           if (d <= 3 || leftMin <= 0) this.mdFinishLockRise(b);
           else b.body.setVelocityY(-d / left);
         } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || DROP_V));
-        if (b.mdFloat && !b.mdParked) {   // after the pop reaches its peak, a one-hit balloon parks at the ceiling and stays there
-          const atPeak = (b.peakY != null && b.body.center.y <= b.peakY + 2) || b.body.velocity.y >= 0 || b.body.y <= MYDAY_CEIL_Y + 2;
-          if (b.mdHitAt && atPeak) {
-            b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r);
-            b.body.setVelocity(0, 0); b.body.setGravityY(0);
-            b.pinned = true; b.mdParked = true; b.peakY = null;
-          }
-        }
+        // 5.7.18: a safe balloon (oneHit after its first touch, or Lights after its locked rise) auto-rebounds near the floor and never pops
+        if (b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);
       }
 
       this.mdTodayStep(time, delta);
@@ -545,9 +547,13 @@ export function makeMyDayScene(GameScene) {
     }
     mdFinishLockRise(b) {
       if (!b || !b.body || !b.mdToday) return;
-      b.mdLockRise = false; b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r); b.body.setVelocity(0, 0); b.body.setGravityY(0);
-      if (this.mdLockedTo === b.mdToday) this.mdLockedTo = null;
-      this.mdTodayEnd(b.mdToday);   // choice: once the 10 game-minute rise reaches the ceiling, Lights is won and he is free to catch other balloons
+      const it = b.mdToday, t = this.today;
+      b.mdLockRise = false; b.mdSafe = true;   // 5.7.18: after the 10 game-min rise he is free; Lights stays in play and falls on its timer, never parks
+      b.body.reset(b.body.center.x, MYDAY_CEIL_Y + b.r); b.body.setVelocity(0, 0);
+      b.pinned = false; b.mdParked = false; b.mdFloat = false; b.peakY = null;
+      if (this.mdLockedTo === it) this.mdLockedTo = null;
+      if (t && t.clock >= it.end) { this.mdTodayEnd(it); return; }   // the window already closed during the rise: it is won now
+      this.mdSetFall(b, b.body.center.y, 0);
     }
     mdTodayEnd(it) {   // the window closed with the balloon still up
       const b = this.mdTodayBalloon(it);
