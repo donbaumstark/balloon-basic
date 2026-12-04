@@ -11,7 +11,9 @@ const FIELDS = [
   { key: 'touch', label: 'Touch radius', min: 0.8, max: 2, step: 0.05 },
   { key: 'drain', label: 'Health drain (%/s walk)', min: 0, max: 20, step: 0.5 },
   { key: 'walkMul', label: 'Walk speed x', min: 0.2, max: 0.9, step: 0.05 },
+  { key: 'daySpeed', label: 'Day speed (day min per s)', min: 1, max: 20, step: 1, myDayOnly: true }, // 5.7.14: shown only on the My Day board
 ];
+const onMyDayPage = () => { try { return (new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday'; } catch (e) { return false; } };
 
 let forcedOff = false;
 let current = load();
@@ -104,6 +106,7 @@ function renderTune() {
   body.innerHTML = '';
   const t = getTune();
   for (const f of FIELDS) {
+    if (f.myDayOnly && !onMyDayPage()) continue;
     const row = document.createElement('label');
     row.className = 'tune-row';
     const name = document.createElement('span'); name.className = 'tune-name'; name.textContent = f.label;

@@ -148,6 +148,7 @@ export const TUNE_DEFAULTS = {
   touch: ROOM_TOUCH,
   drain: 4,         // walk drain %/s (run/sprint stay at 2x / 4x this)
   walkMul: 0.45,
+  daySpeed: 4,      // 5.7.14 My Day > Today only: day minutes per real second (4 = the 16 awake hours take 4 min)
 };
 export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };
 // 5.6 board 3: centre distance (px) from the guy to the blue when it appears after the fifth green hit.
