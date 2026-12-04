@@ -88,8 +88,8 @@ export function drawKid(gg, body, opts) {
   // black athletic shorts, bright green side stripe
   rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
   if (CHARACTER.shortsStripe && C.shortsStripe != null) {
-    gg.fillStyle(C.shortsStripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(2.3), Hh(10.2));
-    gg.fillStyle(C.shortsStripe, 1).fillRect(X(8.1 + bx), Y(52.4 + by), W(2.3), Hh(10.2));
+    gg.fillStyle(C.shortsStripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
+    gg.fillStyle(C.shortsStripe, 1).fillRect(X(7.2 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
   }
   gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(64 + by));
   // sage crew tee (no chest stripe); a small faded green print
@@ -142,33 +142,31 @@ export function drawKid(gg, body, opts) {
   // the face, then the hair
   ell(cx, cy, HR_X, HR_Y, C.skin, false);
   if (CHARACTER.hairStyle === 'buzz') {
-    // a thin close cap, a little thinner / lighter on the crown, no tuft; short stubble texture
-    const hairline = cy - HR_Y * 0.20;
+    // a close buzz: stays inside the skull (not a beanie), thinner / lighter on the crown, no tuft
+    const hairline = cy - HR_Y * 0.18;
     const cap = [];
-    for (let i = 0; i <= 18; i += 1) {
-      const a = Math.PI + (Math.PI * i) / 18;
-      const onTop = a > Math.PI * 1.12 && a < Math.PI * 1.88;
-      const pad = onTop ? 0.12 : 0.5;   // tighter to the skull on top
-      cap.push({ x: X(cx + Math.cos(a) * (HR_X + pad)), y: Y(cy + Math.sin(a) * (HR_Y + pad)) });
+    for (let i = 0; i <= 20; i += 1) {
+      const a = Math.PI + (Math.PI * i) / 20;
+      cap.push({ x: X(cx + Math.cos(a) * (HR_X - 0.15)), y: Y(cy + Math.sin(a) * (HR_Y - 0.15)) });
     }
-    for (let i = 18; i >= 0; i -= 1) {
-      const t = i / 18, x = cx + (t * 2 - 1) * (HR_X + 0.15);
-      cap.push({ x: X(x), y: Y(hairline + Math.sin(t * Math.PI) * 1.15) });
+    for (let i = 20; i >= 0; i -= 1) {
+      const t = i / 20, x = cx + (t * 2 - 1) * (HR_X - 0.2);
+      cap.push({ x: X(x), y: Y(hairline + Math.sin(t * Math.PI) * 0.8) });
     }
     gg.fillStyle(C.hair, 1).fillPoints(cap, true);
-    gg.fillStyle(C.hairTop || C.hair, 0.62).fillEllipse(X(cx), Y(cy - HR_Y * 0.58), W(HR_X * 1.05), Hh(HR_Y * 0.62));
-    // short buzz dots (denser at the sides and hairline, sparser on the crown)
+    // thinner on top: a lighter crown so a little scalp shows through
+    gg.fillStyle(C.hairTop || C.hair, 0.85).fillEllipse(X(cx), Y(cy - HR_Y * 0.62), W(HR_X * 0.95), Hh(HR_Y * 0.55));
+    gg.fillStyle(C.skin, 0.22).fillEllipse(X(cx), Y(cy - HR_Y * 0.68), W(HR_X * 0.55), Hh(HR_Y * 0.28));
     const dots = [
-      [0, -HR_Y * 0.85], [6, -HR_Y * 0.78], [-6, -HR_Y * 0.78], [11, -HR_Y * 0.62], [-11, -HR_Y * 0.62],
-      [14.5, -HR_Y * 0.38], [-14.5, -HR_Y * 0.38], [16, -HR_Y * 0.12], [-16, -HR_Y * 0.12],
-      [8, -HR_Y * 0.48], [-8, -HR_Y * 0.48], [3.5, -HR_Y * 0.32], [-3.5, -HR_Y * 0.32],
-      [12, -HR_Y * 0.22], [-12, -HR_Y * 0.22], [0, -HR_Y * 0.28], [5, -HR_Y * 0.15], [-5, -HR_Y * 0.15],
+      [0, -HR_Y * 0.82], [5.5, -HR_Y * 0.74], [-5.5, -HR_Y * 0.74], [10, -HR_Y * 0.58], [-10, -HR_Y * 0.58],
+      [13.5, -HR_Y * 0.36], [-13.5, -HR_Y * 0.36], [15, -HR_Y * 0.12], [-15, -HR_Y * 0.12],
+      [7.5, -HR_Y * 0.44], [-7.5, -HR_Y * 0.44], [3, -HR_Y * 0.28], [-3, -HR_Y * 0.28],
+      [11, -HR_Y * 0.2], [-11, -HR_Y * 0.2], [0, -HR_Y * 0.24], [5, -HR_Y * 0.12], [-5, -HR_Y * 0.12],
     ];
     for (const [dx, dy] of dots) {
       const onTop = dy < -HR_Y * 0.5;
-      gg.fillStyle(C.hair, onTop ? 0.28 : 0.55).fillCircle(X(cx + dx), Y(cy + dy), (onTop ? 0.45 : 0.62) * u);
+      gg.fillStyle(C.hair, onTop ? 0.25 : 0.5).fillCircle(X(cx + dx), Y(cy + dy), (onTop ? 0.4 : 0.55) * u);
     }
-    gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
   } else {
     // tuft + a ragged fringe (kept for a later Max-style preset)
     const tuftBack = -face;
@@ -194,7 +192,7 @@ export function drawKid(gg, body, opts) {
       [-9, 11.2], [-6, 13.4], [-3, 15], [0, 15.6], [3, 15], [6, 13.4], [9, 11.2],
       [-12, 9.8], [12, 9.8], [-7, 11.8], [7, 11.8],
     ];
-    for (const [dx, dy] of jots) gg.fillStyle(st, 0.32).fillCircle(X(cx + dx + face * 0.4), Y(cy + dy), 0.7 * u);
+    for (const [dx, dy] of jots) gg.fillStyle(st, 0.42).fillCircle(X(cx + dx + face * 0.4), Y(cy + dy), 0.75 * u);
   }
   // cheeks, eyes, smile (looks the way he faces; blinks now and then; a happy face on a hit)
   const ex = 7.2, ey = cy + 3.2, look = face * 1.6;

@@ -77,8 +77,8 @@ export const CHARACTER_PRESETS = {
   don: {
     name: 'Don',
     colors: {
-      hair: 0xb08958,        // light-brown buzz
-      hairTop: 0xc4a070,     // a little thinner / lighter on the crown
+      hair: 0xa07a4c,        // light-brown buzz
+      hairTop: 0xb89468,     // a little thinner / lighter on the crown
       stubble: 0x8a6a4a,     // light jaw stubble
       skin: 0xf0c4a8,        // fair, slightly ruddy
       hands: 0xf0c4a8,
