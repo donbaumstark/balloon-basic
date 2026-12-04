@@ -56,7 +56,8 @@
       "focus": "background",
       "gcolor": "Default",
       "hitSecs": 105,
-      "hitFixed": true
+      "hitFixed": true,
+      "pay": "work"
     },
     {
       "title": "Dashcam clips",
@@ -108,7 +109,8 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "full",
       "exclusive": true,
-      "gcolor": "Peacock"
+      "gcolor": "Peacock",
+      "pay": "ref"
     },
     {
       "title": "Ref: Pink v Coldwater",
@@ -121,7 +123,8 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "full",
       "exclusive": true,
-      "gcolor": "Peacock"
+      "gcolor": "Peacock",
+      "pay": "ref"
     },
     {
       "title": "Christmas Lights",
@@ -149,7 +152,8 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "full",
       "exclusive": true,
-      "gcolor": "Peacock"
+      "gcolor": "Peacock",
+      "pay": "ref"
     },
     {
       "title": "Ref: Blue v SM Huber",
@@ -162,7 +166,8 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "full",
       "exclusive": true,
-      "gcolor": "Peacock"
+      "gcolor": "Peacock",
+      "pay": "ref"
     },
     {
       "title": "Ref: Purple v Coldwater",
@@ -175,7 +180,8 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "full",
       "exclusive": true,
-      "gcolor": "Peacock"
+      "gcolor": "Peacock",
+      "pay": "ref"
     },
     {
       "title": "Traitors",
@@ -223,5 +229,6 @@
   "oneHitNote": "oneHit: true = after the first touch the balloon is safe (it will be won when the event ends) but it does not park at the ceiling. It keeps moving up and down on its between-hits timer, auto-rebounds near the floor, and never pops. Used for To Do, Shopping, Take photo of project, and Lunch.",
   "pausesWorkNote": "pausesWork: true on orange (Tangerine) work-special balloons (Lunch, Team Ties). Touching one sends the Work balloon to the ceiling and holds it there while that orange balloon is still up. Lunch is also oneHit: one touch and it floats for the rest of its 30 min event. Team Ties is full focus: it must be kept up with repeated hits for the whole meeting; if it hits the floor, Work starts falling again. When the orange balloon ends or pops, Work resumes its normal 105 s fall from the top.",
   "lightsNote": "Christmas Lights (slowFall + lockMins 10 + exclusive): appears at 6 PM at the ceiling and drifts down so it would land at 9 PM if untouched. Missing it is no penalty (state gone: neither won nor lost). A touch starts a 10 game-minute rise; during that rise he is locked to Lights and other hits do not count. When the rise reaches the ceiling he is free again; Lights stays in play and moves on its timer (safe: auto-rebounds, never pops) until 9 PM, then it is won. It drops on a side wall like the ref games.",
-  "placementNote": "5.7.17 placement: Work is always at the center. Compatible balloons drop near the center, spaced by MD_PLACE in js/myday.js so he can reach every simultaneously-active compatible balloon within its between-hits time at walk speed. Exclusive balloons (refs, Lights, Traitors, Oilers, Jokers) always drop at a side wall; two overlapping exclusives get opposite walls. Distance/reachFrac tuning is a follow-up."
+  "placementNote": "5.7.17 placement: Work is always at the center. Compatible balloons drop near the center, spaced by MD_PLACE in js/myday.js so he can reach every simultaneously-active compatible balloon within its between-hits time at walk speed. Exclusive balloons (refs, Lights, Traitors, Oilers, Jokers) always drop at a side wall; two overlapping exclusives get opposite walls. Distance/reachFrac tuning is a follow-up.",
+  "payNote": "5.7.20 (GAM-57): events with a pay key pay money when WON. ref = $30 per game (Bio, indoor, one ref). work = PLACEHOLDER rate only (Don's Capital One pay is not stored; shown as an estimate, not banked). Rates live in js/config.js PAY. The Spark trip is not in this file: this day already has 16 events (the hard 16-balloon limit); it is in today-spark.json (?today=spark)."
 }

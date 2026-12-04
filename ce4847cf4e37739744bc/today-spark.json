@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-03",
+  "label": "Thu Dec 3 (Spark)",
+  "tz": "America/New_York",
+  "source": "TEST DAY for the Spark trip (GAM-57 / 5.7.20). Work, the real ref games that overlap the evening, and the Spark trip #9025 (Walmart Celina #1433, 5:32-7:55 PM). Spark and the ref games overlap and are exclusive: pick one at a time, like the real day.",
+  "payNote": "pay: ref = $30 per game; spark = $68.45 for the whole route (legs and stops in js/config.js PAY.spark); work = PLACEHOLDER rate (not banked).",
+  "events": [
+    {
+      "title": "Work",
+      "short": "Work",
+      "start": "08:00",
+      "end": "17:00",
+      "allDay": false,
+      "color": "#4285F4",
+      "calendar": "primary",
+      "focus": "background",
+      "gcolor": "Default",
+      "hitSecs": 105,
+      "hitFixed": true,
+      "pay": "work"
+    },
+    {
+      "title": "Ref: Pink v Coldwater",
+      "short": "Ref Pink",
+      "start": "17:15",
+      "end": "18:15",
+      "allDay": false,
+      "color": "#039BE5",
+      "calendar": "primary",
+      "focus": "full",
+      "gcolor": "Peacock",
+      "exclusive": true,
+      "pay": "ref"
+    },
+    {
+      "title": "Spark trip #9025",
+      "short": "Spark",
+      "start": "17:32",
+      "end": "19:55",
+      "allDay": false,
+      "color": "#FF6D00",
+      "calendar": "primary",
+      "focus": "full",
+      "gcolor": "Spark",
+      "exclusive": true,
+      "pay": "spark"
+    },
+    {
+      "title": "Ref: Blue v SM Huber",
+      "short": "Ref Blue",
+      "start": "18:15",
+      "end": "19:15",
+      "allDay": false,
+      "color": "#039BE5",
+      "calendar": "primary",
+      "focus": "full",
+      "gcolor": "Peacock",
+      "exclusive": true,
+      "pay": "ref"
+    }
+  ]
+}
