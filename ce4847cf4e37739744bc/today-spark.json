@@ -20,7 +20,8 @@
       "pay": "work",
       "loc": "",
       "locSource": "calendar location field is empty: home",
-      "anchor": true
+      "anchor": true,
+      "colorId": "default"
     },
     {
       "title": "Ref: Pink v Coldwater",
@@ -35,7 +36,8 @@
       "exclusive": true,
       "pay": "ref",
       "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 1)",
-      "locSource": "calendar location field (read-only read, Dec 3 2026)"
+      "locSource": "calendar location field (read-only read, Dec 3 2026)",
+      "colorId": "7"
     },
     {
       "title": "Spark trip #9025",
@@ -50,7 +52,8 @@
       "exclusive": true,
       "pay": "spark",
       "loc": "Walmart Celina #1433 (Spark route)",
-      "locSource": "Spark trip pickup (config PAY.spark), not a calendar field"
+      "locSource": "Spark trip pickup (config PAY.spark), not a calendar field",
+      "colorId": ""
     },
     {
       "title": "Ref: Blue v SM Huber",
@@ -65,7 +68,8 @@
       "exclusive": true,
       "pay": "ref",
       "loc": "Shipyard Sports & Events Center, 6301 US-127, Celina, OH 45822 (Field 1)",
-      "locSource": "calendar location field (read-only read, Dec 3 2026)"
+      "locSource": "calendar location field (read-only read, Dec 3 2026)",
+      "colorId": "7"
     }
   ],
   "locNote": "5.7.22 (GAM-59): loc is the calendar event's location field, read read-only from Don's Google Calendar for Dec 3 2026 (primary + REFSIX). Empty = home. The sub-spot in parentheses or the title (Field 1 / Field 2) makes a separate spot at the same address. Overlapping balloons at different spots are rivals; two overlapping full-focus/exclusive balloons are always rivals; same spot is fine when at most one is full. anchor: Work is the anchor balloon (autoplay keeps a time reserve to get back to it)."
