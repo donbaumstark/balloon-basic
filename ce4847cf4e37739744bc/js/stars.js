@@ -1,7 +1,7 @@
 // 5.7.31 saved progress for stars. On this device only (localStorage, namespaced key). Per calendar date played we keep the BEST stars and the BEST Sara smiles;
 // a replay can only raise them. Total stars = the sum of the best per date. STARS.unlocks (config.js) will later gate things (e.g. the Spark board) on that total.
 // Autoplay and test runs never write (myday.js decides with mdSaveOff). Every storage call is in try/catch so private mode / blocked storage never crashes the game.
-import { STARS } from './config.js?v=20261201v5cii';
+import { STARS } from './config.js?v=20261201v5cij';
 
 export const STARS_KEY = 'balloon3.stars.v1';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
