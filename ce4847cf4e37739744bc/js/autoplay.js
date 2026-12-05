@@ -14,6 +14,7 @@ import { starsFor, colorTable, COMMIT, commitKindOf, commitUntilOf, TVS } from '
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
 export const AUTO_RULES = {
+  preDropMins: 4,          // 5.7.27: idle, he moves under a kept balloon that drops in within this many game minutes
   anchorMarginSecs: 1.5,   // the reserve: seconds of slack on top of the walk back to the anchor
   replanMs: 250,           // how often the plan is redone (real ms)
   pickOrder: ['higher pay', 'higher focus', 'earlier start', 'preferred spot (Field 1)', 'listed first'],
@@ -243,8 +244,14 @@ export class AutoPilot {
         }
       }
     }
+    let preX = null;   // 5.7.27: idle and a kept balloon is about to drop in: wait under where it will land (a new balloon is only reachable in the last second of its drop)
+    if (!target && !(sc.mdLockedTo)) {
+      let soon = null;
+      for (const it of items) if (it.state === 'waiting' && it.start - this.clock() <= AUTO_RULES.preDropMins && it.start >= this.clock() && this.plan.keep.has(it.idx) && (!soon || it.start < soon.start)) soon = it;
+      if (soon) { try { preX = sc.mdTodayX(soon); } catch (e) { preX = null; } }
+    }
     if (this.target !== target) { this.target = target; if (target) this.ev('go', target.mdToday, { why }); }
-    this.steerTo(target ? target.body.center.x : g);
+    this.steerTo(target ? target.body.center.x : preX != null ? preX : g);
     if (this.label) { const s = target ? `AUTO \u2192 ${target.mdToday.short}${why === 'reserve' ? ' (reserve)' : ''}` : 'AUTO'; if (this.label.text !== s) this.label.setText(s); }
   }
   finish() {

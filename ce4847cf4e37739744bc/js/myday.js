@@ -56,7 +56,8 @@ const bounceGOf = (it) => (isFastTap(it) && it.taps >= 1 ? FEEL.bounceGRef : FEE
 const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceGRef);   // floor to ceiling for a ref balloon (about 0.5 s)
 export const hitFallSecs = (it, now = null) => {
   if (it.pay === 'work' && it.lunch && it.taps >= 1) {   // 5.7.26: lunch inside Work
-    if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / daySpeed());   // the orange balloon falls over the lunch length
+    if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / daySpeed());
+    if (it.lunchState === 'before' && now != null && now >= it.lunch.start - LUNCH.slackMins && now < it.lunch.end) return LUNCH.dueFallSecs;   // 5.7.27: lunch is due (Work back from Team Ties): drop to his hands quickly so lunch goes out about when it starts   // the orange balloon falls over the lunch length
     const rem = it.lunch.start - (now == null ? -1e9 : now), gap = (it.end - it.start) / it.taps;
     if (it.lunchState === 'before' && now != null && rem > 0 && rem <= 1.5 * gap) return Math.max(FEEL.fallMinSecs, rem / daySpeed() - Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceG));   // time the last blue fall so the tap lands at the lunch start
   }
@@ -64,7 +65,7 @@ export const hitFallSecs = (it, now = null) => {
     return Math.max(FEEL.fallMinSecs, Math.min(((it.end - it.start) / it.taps) / daySpeed(), (it.end - now) / daySpeed()));
   }
   if (it.taps >= 1) {   // 5.7.26: the fall from ceiling to floor is the event's game minutes / its taps, in real seconds by Day speed (refs and full focus may be fast; the rest keep fallMinSecs)
-    const gap = ((it.end - it.start) / it.taps) / daySpeed();   // real seconds between two taps
+    const gap = ((it.end - it.start) / it.taps) / daySpeed() * (isFastTap(it) ? FEEL.refGapMul : 1);   // real seconds between two taps (refs a bit tighter: the first touch only comes after the drop-in)
     if (isFastTap(it)) return Math.max(FEEL.fallMinSecsRef, gap - (FEEL.refCycleIncludesRise ? riseSecsRef() : 0));   // refs: the quick pop up counts inside the gap, so a tap at the floor lands the next tap on time
     return Math.max(FEEL.fallMinSecs, gap);
   }
@@ -321,10 +322,10 @@ export function makeMyDayScene(GameScene) {
     mdSetFall(b, by, R) {   // Today: the fall from the top of the bounce to the floor takes this event's time between hits (the Fall slider then scales it)
       const it = b.mdToday, p0 = b.mdPhys0; if (!it || !p0) return;
       const T = hitFallSecs(it, this.today ? this.today.clock : null), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
-      const v = Math.min(600, Math.max(3, D / T));
+      const fast = it.taps >= 1 && isFastTap(it), v = Math.min(fast ? FEEL.fallVMaxRef : 600, Math.max(3, D / T));
       const vDef = p0.vmax * super.board1GravityMul(getSettings()) * dayFallMulN(DAY_FALL.def) * roomBlueFall();   // this balloon's terminal speed at the default slider and k = 1
       const k = v / vDef;
-      b.phys = { ...p0, vmax: p0.vmax * k, g: p0.g * k };
+      b.phys = { ...p0, vmax: p0.vmax * k, g: p0.g * k * (fast ? FEEL.refGravMul : 1) };
       b.mdFeel = { rise: Math.round(R), v: +v.toFixed(1), fallSecs: +T.toFixed(2), apexY: Math.round(apex) };
     }
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together

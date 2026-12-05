@@ -112,8 +112,11 @@ export const FEEL = {
   dropV: 150,           // px/s a balloon falls in from the top until his first touch (was 130)
   dropVRival: 130,      // same for a balloon with a rival (unchanged: tuned by the reach test)
   refCycleIncludesRise: true,  // 5.7.26: a ref's fall = its tap gap minus the pop-up time, so the whole up-and-down cycle is the gap (12 taps an hour of game)
+  refGapMul: 0.85,      // 5.7.27: ref tap gap x this (the first touch only comes after the drop-in, about 3.5 s of the 15 s hour, so a 5-game-minute gap alone gives 10 taps)
+  fallVMaxRef: 1100,     // 5.7.27: fastest a ref balloon may fall (px/s); others stay at 600
+  refGravMul: 2,        // 5.7.27: ref balloons accelerate this much faster (gets the fall closer to its tap gap)
   bounceGRef: 3500,     // 5.7.26: pop-up gravity for ref balloons only (about 0.5 s floor to ceiling instead of 0.8)
-  fallMinSecsRef: 0.75, // refs and other full-focus balloons (a tap every few game minutes) may fall this fast: 5 game minutes = 1.25 s at Day speed 4
+  fallMinSecsRef: 0.5,  // refs and other full-focus balloons (a tap every few game minutes) may fall this fast: 5 game minutes = 1.25 s at Day speed 4
   fallMinSecs: 3,       // a ceiling-to-floor fall never takes less than this, whatever the Day speed (was 1 s: a fast Day speed made them unreachable)
   tetherColor: 0xf4511e, // 5.7.26: the string from Work to Team Ties (Tangerine)
   tetherWidth: 3,
