@@ -5,12 +5,12 @@
 // Each section keeps its hard gate: the green's hits settle it before the section's blue unlocks, and the blue's 3 hits
 // open the next section (the hard stop on the right moves out). The board number (level 1-4) still picks each board's
 // rules (walk only, Jump on board 2's green, Run on board 3's green, board 4's higher blue).
-import { board1HeadY, CEILING_VISIBLE, GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5cib';
-import { tuneBlueX } from './tune.js?v=20261201v5cib';
-import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5cib';
-import { playPop, playClink } from './sound.js?v=20261201v5cib';
-import * as Rec from './recorder.js?v=20261201v5cib';
-import { loadProgress, saveProgress, markCleared } from './progress.js?v=20261201v5cib';
+import { board1HeadY, CEILING_VISIBLE, GUY, WALL, BALLOON_START, BALLOON_KINDS, BALLOON_STOP_Y, BOARD1_VIEW_MARGIN, BOARD1_SPAWN_DX, BOARD1_BLUE_Y, BOARD2_BLUE_MAX_Y, BOARD4_BLUE_Y } from './config.js?v=20261201v5cic';
+import { tuneBlueX } from './tune.js?v=20261201v5cic';
+import { getSettings, isAdminView, setSetting } from './settings.js?v=20261201v5cic';
+import { playPop, playClink } from './sound.js?v=20261201v5cic';
+import * as Rec from './recorder.js?v=20261201v5cic';
+import { loadProgress, saveProgress, markCleared } from './progress.js?v=20261201v5cic';
 
 // World px. The left wall's outer edge is ROOM.left (Max starts beside it at BALLOON_START.x 780, the green at 910 as before).
 export const ROOM = {
