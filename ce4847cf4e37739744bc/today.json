@@ -94,6 +94,7 @@
       "focus": "full",
       "gcolor": "Tangerine",
       "pausesWork": true,
+      "tetherTo": "Work",
       "loc": "",
       "locSource": "calendar location field is empty: home",
       "colorId": "6",

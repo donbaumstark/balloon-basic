@@ -110,8 +110,13 @@ export const FEEL = {
   // -- balloons
   dropV: 150,           // px/s a balloon falls in from the top until his first touch (was 130)
   dropVRival: 130,      // same for a balloon with a rival (unchanged: tuned by the reach test)
-  fallMinSecsRef: 1.0,  // refs and other full-focus balloons (a tap every few game minutes) may fall this fast: 5 game minutes = 1.25 s at Day speed 4
+  refCycleIncludesRise: true,  // 5.7.26: a ref's fall = its tap gap minus the pop-up time, so the whole up-and-down cycle is the gap (12 taps an hour of game)
+  bounceGRef: 3500,     // 5.7.26: pop-up gravity for ref balloons only (about 0.5 s floor to ceiling instead of 0.8)
+  fallMinSecsRef: 0.75, // refs and other full-focus balloons (a tap every few game minutes) may fall this fast: 5 game minutes = 1.25 s at Day speed 4
   fallMinSecs: 3,       // a ceiling-to-floor fall never takes less than this, whatever the Day speed (was 1 s: a fast Day speed made them unreachable)
+  tetherColor: 0xf4511e, // 5.7.26: the string from Work to Team Ties (Tangerine)
+  tetherWidth: 3,
+  tetherSnapMs: 450,    // the snap effect when Team Ties hits the floor
   bounceG: 1500,        // gravity on a bounced balloon rising to the ceiling (unchanged: about 0.8 s up)
   // -- catch feedback: bigger squash that settles faster, a ring and sparks at the touch, a short buzz on a phone
   squash: 0.42,         // peak squash / stretch of the balloon (was 0.30)

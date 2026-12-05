@@ -51,10 +51,14 @@ export const FOCUS = {
 export const FOCUS_DAY_SPEED = 4;
 export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.partial; return Array.isArray(f.secs) ? f.secs[0] + (f.secs[1] - f.secs[0]) * Math.min(1, Math.max(0, (mins - 30) / 150)) : f.secs; };
 // real seconds for a ceiling-to-floor fall. background (Work) and hitFixed events stay at hitSecs no matter the Day speed; the rest scale.
+const isFastTap = (it) => !!it && (it.focus === 'full' || it.category === 'ref' || it.pay === 'ref');
+const bounceGOf = (it) => (isFastTap(it) && it.taps >= 1 ? FEEL.bounceGRef : FEEL.bounceG);   // 5.7.26: ref balloons pop up faster so a tap every 5 game minutes is possible
+const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceGRef);   // floor to ceiling for a ref balloon (about 0.5 s)
 export const hitFallSecs = (it) => {
   if (it.taps >= 1) {   // 5.7.26: the fall from ceiling to floor is the event's game minutes / its taps, in real seconds by Day speed (refs and full focus may be fast; the rest keep fallMinSecs)
-    const full = it.focus === 'full' || it.category === 'ref' || it.pay === 'ref';
-    return Math.max(full ? FEEL.fallMinSecsRef : FEEL.fallMinSecs, ((it.end - it.start) / it.taps) / daySpeed());
+    const gap = ((it.end - it.start) / it.taps) / daySpeed();   // real seconds between two taps
+    if (isFastTap(it)) return Math.max(FEEL.fallMinSecsRef, gap - (FEEL.refCycleIncludesRise ? riseSecsRef() : 0));   // refs: the quick pop up counts inside the gap, so a tap at the floor lands the next tap on time
+    return Math.max(FEEL.fallMinSecs, gap);
   }
   const secs = Math.max(1, it.hitSecs || focusSecs(it.focus, (it.end - it.start) || 60));
   if (it.hitFixed || it.focus === 'background') return secs;
@@ -166,7 +170,7 @@ export function buildToday(data) {
       exclusive: !flexible && e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null,   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
  hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
-      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true,
+      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true, tetherTo: typeof e.tetherTo === 'string' && e.tetherTo.trim() ? e.tetherTo.trim().slice(0, 24) : null,   // 5.7.26: Team Ties: a visible string from Work (held at the top, still paying)
       taps: Number.isFinite(Number(e.taps)) && Number(e.taps) >= 1 ? Math.min(60, Math.round(Number(e.taps))) : null, tapsFinish: e.tapsFinish === true, tv: typeof e.tv === 'boolean' ? e.tv : undefined,   // 5.7.26
       pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
@@ -302,7 +306,7 @@ export function makeMyDayScene(GameScene) {
       const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
       if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
       const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
-      if (vy < 0) { const peak = b.peakY != null ? b.peakY : yc; return Math.abs(vy) / BOUNCE_G + Math.max(0, floorC - peak) / vFall; }
+      if (vy < 0) { const peak = b.peakY != null ? b.peakY : yc; return Math.abs(vy) / bounceGOf(b.mdToday) + Math.max(0, floorC - peak) / vFall; }
       return Math.max(0, floorC - yc) / Math.max(vFall, 0.9 * vy);
     }
     mdSetFall(b, by, R) {   // Today: the fall from the top of the bounce to the floor takes this event's time between hits (the Fall slider then scales it)
@@ -335,8 +339,8 @@ export function makeMyDayScene(GameScene) {
             if (b.mdToday.pausesWork) this.mdPauseWork();   // Lunch / Team Ties: Work is frozen at the top while the orange balloon is still in play
           }
         }
-        const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
-        b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
+        const G = bounceGOf(b.mdToday), v0 = Math.sqrt(2 * G * b.mdRise);
+        b.body.setVelocityY(-v0); b.body.setGravityY(G);
         b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
       }
       return hit;
@@ -459,8 +463,8 @@ export function makeMyDayScene(GameScene) {
       if (!b || !b.body) return;
       const dest = MYDAY_CEIL_Y + b.r, R = Math.max(40, b.body.center.y - dest);
       b.mdRise = R; this.mdSetFall(b, b.body.center.y, R);
-      const v0 = Math.sqrt(2 * BOUNCE_G * R);
-      b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
+      const G = bounceGOf(b.mdToday), v0 = Math.sqrt(2 * G * R);
+      b.body.setVelocityY(-v0); b.body.setGravityY(G);
       b.peakY = dest; b.pinned = false; b.mdParked = false; b.mdFloat = false;
       b.mdHitAt = this.time ? this.time.now : 0; b.mdBounces = (b.mdBounces || 0) + 1;
     }
@@ -475,8 +479,11 @@ export function makeMyDayScene(GameScene) {
       this.mdRebound(b);
     }
     roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
+      if (b && b.mdWorkPaused && b.mdToday && b.mdToday.pay === 'work') { this.mdPauseWork(); return; }   // 5.7.26: held at the top by Team Ties / Lunch: it cannot land, so no dock
       if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
       if (b && b.mdSafe && b.mdToday && b.mdToday.state === 'up') { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
+      const tp = b && b.mdToday && b.mdToday.tetherTo && b.mdToday.state === 'up' ? this.mdTetherPair() : null;   // 5.7.26: Team Ties landing snaps the string, then Work resumes
+      if (tp && tp.b === b) this.mdSnapTether(tp.a, b);
       super.roomPop(b);
       if (b.mdToday && b.mdToday.state === 'up') {
         if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone
@@ -712,6 +719,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdPilot) { this.mdPilot.destroy(); this.mdPilot = null; }
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
+      if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -729,7 +737,7 @@ export function makeMyDayScene(GameScene) {
       const r = this.earlyRadius();
       const y = it.slowFall ? MYDAY_CEIL_Y + r : 52;   // 5.7.17 Lights: starts at the ceiling and drifts down for the whole event
       const b = this.makeOneBalloon(kind, x, y);
-      b.phys = { ...b.phys, riseG: BOUNCE_G }; b.mdPhys0 = b.phys;
+      b.phys = { ...b.phys, riseG: bounceGOf(it) }; b.mdPhys0 = b.phys;
       b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true;
       b.mdSlowFall = !!it.slowFall; b.mdFalling = !it.slowFall; b.mdDropV = it.slowFall ? 0 : (it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V);
       b.mdText = it.short; b.mdName = it.short;
@@ -791,6 +799,41 @@ export function makeMyDayScene(GameScene) {
       const t = this.today; if (!t) return null;
       const it = t.items.find((x) => x.short === 'Work' && x.state === 'up');
       return it ? this.mdTodayBalloon(it) : null;
+    }
+    mdTetherPair() {   // 5.7.26: the Work balloon and the tethered meeting balloon while Work is held at the top by it
+      const t = this.today; if (!t) return null;
+      const it = t.items.find((x) => x.tetherTo && x.state === 'up'); if (!it) return null;
+      const wk = t.items.find((x) => x.short === it.tetherTo && x.state === 'up'); if (!wk) return null;
+      const a = this.mdTodayBalloon(wk), b = this.mdTodayBalloon(it);
+      if (!a || !b || !a.body || !b.body || !a.mdWorkPaused || !(b.hits > 0)) return null;
+      return { a, b, it };
+    }
+    mdDrawTether() {   // a sagging string from the Work balloon to Team Ties, drawn every frame while the tether holds
+      if (!this.mdTetherG || !this.mdTetherG.scene) this.mdTetherG = this.add.graphics().setDepth(5.5);
+      const g = this.mdTetherG; g.clear();
+      const p = this.mdTetherPair(); if (!p) return;
+      const x1 = p.a.body.center.x, y1 = p.a.body.center.y + p.a.r, x2 = p.b.body.center.x, y2 = p.b.body.center.y - p.b.r;
+      const sag = Math.min(90, 14 + Math.hypot(x2 - x1, y2 - y1) * 0.12), mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + sag;
+      const col = FEEL.tetherColor, w = FEEL.tetherWidth, pts = [];
+      for (let i = 0; i <= 16; i++) { const u = i / 16, q = 1 - u; pts.push({ x: q * q * x1 + 2 * q * u * mx + u * u * x2, y: q * q * y1 + 2 * q * u * my + u * u * y2 }); }
+      g.lineStyle(w + 2, 0x1a1d1a, 0.35).strokePoints(pts, false, false);
+      g.lineStyle(w, col, 0.95).strokePoints(pts, false, false);
+      g.fillStyle(col, 1).fillCircle(x1, y1, w + 1).fillCircle(x2, y2, w + 1);
+    }
+    mdSnapTether(a, b) {   // the string snaps: two halves whip back and fade, a few sparks, a tiny SNAP
+      if (!a || !b || !a.body || !b.body) return;
+      const x1 = a.body.center.x, y1 = a.body.center.y + a.r, x2 = b.body.center.x, y2 = b.body.center.y - b.r, mx = (x1 + x2) / 2, my = (y1 + y2) / 2 + 20;
+      const g = this.add.graphics().setDepth(9), o = { k: 0 }, col = FEEL.tetherColor;
+      this.tweens.add({ targets: o, k: 1, duration: FEEL.tetherSnapMs, ease: 'Cubic.easeOut',
+        onUpdate: () => {
+          g.clear(); const k = o.k, al = 1 - k;
+          g.lineStyle(FEEL.tetherWidth, col, al).lineBetween(x1, y1, x1 + (mx - x1) * (1 - k * 0.7), y1 + (my - y1) * (1 - k * 0.7) + 40 * k);   // top half whips up toward Work
+          g.lineBetween(x2, y2, x2 + (mx - x2) * (1 - k * 0.7), y2 + (my - y2) * (1 - k * 0.7) - 40 * k);                                       // bottom half whips down toward Team Ties
+          for (let i = 0; i < 6; i++) { const ang = (i / 6) * Math.PI * 2, d = 6 + 26 * k; g.fillStyle(i % 2 ? 0xffffff : col, al).fillCircle(mx + Math.cos(ang) * d, my + Math.sin(ang) * d, 2.6 * al + 0.4); }
+        },
+        onComplete: () => g.destroy() });
+      const tx = this.add.text(mx, my - 12, 'SNAP', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffb199', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9.5);
+      this.tweens.add({ targets: tx, y: tx.y - 26, alpha: 0, duration: FEEL.tetherSnapMs + 200, onComplete: () => tx.destroy() });
     }
     mdPauseWork() {   // 5.7.17: touching Lunch or Team Ties sends Work to the ceiling and holds it there while the orange balloon is up
       const b = this.mdWorkBalloon(); if (!b || !b.body) return;
@@ -905,6 +948,7 @@ export function makeMyDayScene(GameScene) {
         this.drawBalloon(l.g, { body: { center: { x: l.x, y: l.y } }, kind: l.kind, r: l.r });
         if (l.age >= 1.5) { l.g.destroy(); t.leavers.splice(t.leavers.indexOf(l), 1); }
       }
+      this.mdDrawTether();
       if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
     }
