@@ -313,6 +313,7 @@ export function makeMyDayScene(GameScene) {
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
+        this.mdCatchFx(b, by0, time);   // 5.7.25: ring, sparks and a buzz on every catch (Lights and Spark legs too)
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
         if (b.mdToday) this.mdStartCommit(b.mdToday);   // 5.7.24: first touch of a ref (or any other committing balloon) starts the commitment
         if (b.mdToday && b.mdToday.legs) this.mdLegHit(b, time);   // 5.7.21 Spark: a hit completes this leg; the next leg starts falling right away (no ceiling wait)
@@ -326,7 +327,6 @@ export function makeMyDayScene(GameScene) {
         }
         const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
         b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
-        if (who === 'guy') { b.mdFx = { x: b.body.center.x, y: by0, at: time, n: (b.mdBounces || 0) }; if (FEEL.buzzMs > 0 && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(FEEL.buzzMs); } catch (e) { /* no haptics here */ } } }   // 5.7.25 catch feedback
         b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
       }
       return hit;
@@ -337,6 +337,10 @@ export function makeMyDayScene(GameScene) {
       const t = (now - b.mdHitAt) / 1000;
       if (t < 0 || t > FEEL.squashSecs) return 0;
       return FEEL.squash * Math.exp(-FEEL.squashDecay * t) * Math.cos(2 * Math.PI * FEEL.squashHz * t);
+    }
+    mdCatchFx(b, y, time) {
+      b.mdFx = { x: b.body.center.x, y, at: time, n: b.mdBounces || 0 };
+      if (FEEL.buzzMs > 0 && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(FEEL.buzzMs); } catch (e) { /* no haptics here */ } }
     }
     mdDrawCatchFx(g, b) {   // 5.7.25: a ring and a few sparks at the touch point, in the balloon's color, gone in ringSecs
       const f = b.mdFx; if (!f || !this.time) return;
