@@ -9,7 +9,7 @@
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
 import { payFor, fmtMoney, workDockCents } from './pay.js?v=20261201v5cih';
-import { LUNCH } from './config.js?v=20261201v5cih';   // 5.7.26
+import { LUNCH, LIGHTS } from './config.js?v=20261201v5cih';   // 5.7.26
 import { starsFor, colorTable, COMMIT, commitKindOf, commitUntilOf, TVS } from './rules.js?v=20261201v5cih';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
@@ -244,6 +244,9 @@ export class AutoPilot {
         }
       }
     }
+    if (!target && !sc.mdLockedTo && !items.some((it) => it.state === 'waiting' && it.start - this.clock() <= AUTO_RULES.preDropMins && it.start >= this.clock() && this.plan.keep.has(it.idx))) {   // 5.7.30: Lights bonus taps (Sara smiles) only when nothing else needs him
+      for (const it of items) { if (!it.bonus || it.state !== 'won' || it.bonus.gone || it.bonus.leaveAt || it.bonus.n >= LIGHTS.bonusMax) continue; const bb = sc.mdTodayBalloon(it); if (bb && bb.body) { target = bb; why = 'bonus'; break; } }
+    }
     let preX = null;   // 5.7.27: idle and a kept balloon is about to drop in: wait under where it will land (a new balloon is only reachable in the last second of its drop)
     if (!target && !(sc.mdLockedTo)) {
       let soon = null;
@@ -270,7 +273,7 @@ export class AutoPilot {
       caught: by('caught'), missedRival: by('missed-rival'), missedFlexible: by('missed-flexible'), missedUnexpected: by('missed-unexpected'),
       colorTable: colorTable(new Set(t.items.map((i) => i.colorId))), rules: t.items.map((i) => ruleRow(i)), unclear: t.items.filter((i) => !i.colorClear).map((i) => unclearRow(i)),
       taps: t.items.map((i) => ({ balloon: name(i), time: span(i), target: i.taps || null, measured: i.tapCount || 0, docks: i.docks || 0, meetingDocked: i.dockedMeeting || 0, miss: i.pay === 'ref' ? 'game lost, $30 not earned' : i.pay === 'work' ? 'docks $13 per landing, Work goes on' : i.meeting ? 'string snaps, Work goes on, meeting time docked from Work' : i.lockMins ? 'none (the $10 at arrival is already paid)' : 'none', lunchOut: i.lunchOutAt != null ? fmtT(i.lunchOutAt) : null, lunchIn: i.lunchInAt != null ? fmtT(i.lunchInAt) : null, lunchLate: !!i.lunchLate, lunchMins: i.lunchOutAt != null && i.lunchInAt != null ? Math.round(i.lunchInAt - i.lunchOutAt) : null, finish: !!i.tapsFinish, rule: i.tapsRule || 'old focus timer', state: i.state, tv: !!i.isTv })), tvs: TVS,
-      stars: starsFor(t.items),
+      stars: starsFor(t.items), saraSmiles: sc.saraSmiles || 0,   // 5.7.30: Lights bonus taps
       decisions: this.decisions, flags: this.flags, log: this.log,
     };
     try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.report)); } catch (e) { /* storage blocked */ }
@@ -293,6 +296,7 @@ export function reportText(r) {
   L.push('', 'MISSED, RIVAL (expected)'); for (const o of r.missedRival) L.push(`- ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'SKIPPED, FLEXIBLE (optional, low priority)'); if (!(r.missedFlexible || []).length) L.push('none'); for (const o of r.missedFlexible || []) L.push(`~ ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', `TAPS per balloon (measured vs target; ONE TV: TVS ${r.tvs})`); for (const k of r.taps || []) L.push(`${k.balloon.padEnd(26)} ${k.time.padEnd(18)} target ${String(k.target == null ? '-' : k.target).padStart(2)}  measured ${String(k.measured).padStart(2)}  ${k.state}${k.finish ? ' (won on its last tap)' : ''}${k.docks ? `  DOCKED ${k.docks} x half hour` : ''}${k.state === 'lost' || k.state === 'gone' ? `  [miss: ${k.miss}]` : ''}${k.meetingDocked ? `  MEETING MISSED: -${fmtMoney(k.meetingDocked)} off Work` : ''}${k.lunchOut ? `  LUNCH out ${k.lunchOut} in ${k.lunchIn || '-'} (${k.lunchMins == null ? '?' : k.lunchMins} min unpaid)${k.lunchLate ? ' LATE: docked' : ''}` : ''}`);
+  if (r.saraSmiles != null) L.push('', `Sara smiles: ${r.saraSmiles}  (optional bonus taps on Lights after its win; no money, no stars)`);
   if (r.stars) L.push('', `STARS: ${'\u2605'.repeat(r.stars.stars)}${'\u2606'.repeat(3 - r.stars.stars)} (${r.stars.stars} of 3)  work kept: ${r.stars.work ? 'yes' : 'no'}  must-dos: ${r.stars.mustDo ? 'yes' : 'no'}  flexible: ${r.stars.flexible ? 'yes' : 'no'}${r.stars.notes.length ? '  \u2014 ' + r.stars.notes.join('; ') : ''}`);
   L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
