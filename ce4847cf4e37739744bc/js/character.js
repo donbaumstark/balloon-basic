@@ -6,6 +6,10 @@ import { GUY, CHARACTER } from './config.js?v=20261201v5cij';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+// 5.7.32: cosmetic hats earned with stars. Draw only. myday.js sets it (the draw call in main.js is untouched); null = no hat.
+let HAT = null;
+export const setHat = (h) => { HAT = h || null; };
+export const getHat = () => HAT;
 export const SWING_MS = 400;   // same cosmetic arm swing as the stick figure (it is set from main.js)
 
 // squash on a hit: a quick squash, then a stretch, then settle (about 0.3 s). Returns -1 (squash) .. +0.33 (stretch) .. 0.
@@ -188,6 +192,38 @@ export function drawKid(gg, body, opts) {
     gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
   }
   gg.lineStyle(OW, C.outline, 1).strokeEllipse(X(cx), Y(cy), W(HR_X * 2), Hh(HR_Y * 2));
+  if (HAT === 'ledBeanie') {
+    // 5.7.32 LED beanie (from his photo, drawn fresh, no label art): a charcoal knit beanie with a folded ribbed cuff to the brow and a small
+    // rounded light panel on the front with four bright LEDs and a soft cool glow. It sits over the hair; the face, ears, arms and hit boxes are untouched.
+    const BX = HR_X + 1.3, topY = cy - HR_Y - 2.2, cuffB = (t) => cy - 6 + t * t * 4.6, cuffT = (t) => cuffB(t) - 8.4;
+    const edge = (fn) => { const pts = []; for (let i = 0; i <= 16; i += 1) { const t = -1 + (2 * i) / 16; pts.push({ x: X(cx + t * BX), y: Y(fn(t)) }); } return pts; };
+    const top = edge(cuffT), bot = edge(cuffB);
+    // dome: from the left cuff-top corner up over the crown and down to the right
+    const crown = [];
+    for (let i = 0; i <= 24; i += 1) { const a = Math.PI + (Math.PI * i) / 24, t = Math.cos(a); crown.push({ x: X(cx + t * BX), y: Y(cuffT(t) + Math.sin(a) * (cuffT(0) - topY)) }); }
+    const domeFill = [...crown, ...top.slice().reverse()];
+    gg.fillStyle(0x2b2e34, 1).fillPoints(domeFill, true);
+    gg.fillStyle(0x474b52, 0.5).fillEllipse(X(cx - 5), Y(topY + 5.5), W(11), Hh(6));          // soft knit highlight
+    for (let k = -4; k <= 4; k += 1) { const t = k / 4.6; gg.lineStyle(0.7 * u, 0x2a2d32, 0.5).lineBetween(X(cx + t * BX * 0.9), Y(cuffT(t) - 0.4), X(cx + t * BX * 0.6), Y(topY + 2.6 + Math.abs(t) * 5)); }   // knit ribs running up to the crown
+    // folded cuff: a slightly darker ribbed band
+    const cuff = [...top, ...bot.slice().reverse()];
+    gg.fillStyle(0x24272c, 1).fillPoints(cuff, true);
+    for (let k = -9; k <= 9; k += 1) { const t = k / 9.6; gg.lineStyle(0.7 * u, 0x1f2125, 0.55).lineBetween(X(cx + t * BX), Y(cuffT(t) + 0.5), X(cx + t * BX), Y(cuffB(t) - 0.5)); }
+    gg.lineStyle(0.9 * u, 0x555a62, 0.8).strokePoints(top, false);                                // the fold's edge catches the light
+    gg.lineStyle(OW, C.outline, 1).strokePoints([...crown], false).strokePoints(bot, false);
+    gg.lineStyle(OW * 0.8, C.outline, 1).lineBetween(X(cx - BX), Y(cuffT(-1)), X(cx - BX), Y(cuffB(-1))).lineBetween(X(cx + BX), Y(cuffT(1)), X(cx + BX), Y(cuffB(1)));
+    // the light: soft glow, a rounded gray frame, four bright LEDs (2 x 2)
+    const lx = cx, ly = cuffT(0) + 4.2, pulse = 0.92 + 0.08 * Math.sin((now || 0) / 380);
+    gg.fillStyle(0x7fd4ff, 0.07 * pulse).fillCircle(X(lx), Y(ly), 17 * u);
+    gg.fillStyle(0x9fe0ff, 0.13 * pulse).fillCircle(X(lx), Y(ly), 11.5 * u);
+    gg.fillStyle(0x8a9099, 1).fillRoundedRect(X(lx - 7), Y(ly - 4.6), W(14), Hh(9.2), 2.6 * u);
+    gg.lineStyle(0.9 * u, C.outline, 1).strokeRoundedRect(X(lx - 7), Y(ly - 4.6), W(14), Hh(9.2), 2.6 * u);
+    gg.fillStyle(0x24323c, 1).fillRoundedRect(X(lx - 5.5), Y(ly - 3.2), W(11), Hh(6.4), 1.8 * u);
+    for (const [dx, dy] of [[-2.7, -1.35], [2.7, -1.35], [-2.7, 1.45], [2.7, 1.45]]) {
+      gg.fillStyle(0xbfeaff, 0.55 * pulse).fillCircle(X(lx + dx), Y(ly + dy), 2.2 * u);
+      gg.fillStyle(0xffffff, 1).fillCircle(X(lx + dx), Y(ly + dy), 1.35 * u);
+    }
+  }
   // light jaw stubble
   if (CHARACTER.stubble) {
     const st = C.stubble || C.hair;
