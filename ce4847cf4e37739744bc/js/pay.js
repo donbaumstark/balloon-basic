@@ -30,8 +30,9 @@ export function payFor(it) {
   if (it.pay === 'ref') return { kind: 'ref', label: PAY.ref.label, cents: cents(PAY.ref.perGame), toWallet: true };
   if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), toWallet: true };
   if (it.pay === 'work') {   // 5.7.26: each time Work landed it docked a half hour; the docks come off the pay (never below $0)
-    const gross = cents(PAY.workHourly * ((it.end - it.start) / 60)), docked = Math.min(gross, Math.max(0, it.docks || 0) * workDockCents());
-    return { kind: 'work', label: PAY.work.label, cents: gross - docked, gross, docked, toWallet: true };
+    const base = cents(PAY.workHourly * ((it.end - it.start) / 60)), lunch = Math.min(base, cents(PAY.workHourly * Math.max(0, it.lunchUnpaid || 0) / 60));   // 5.7.26: lunch is unpaid
+    const gross = base - lunch, docked = Math.min(gross, Math.max(0, it.docks || 0) * workDockCents());
+    return { kind: 'work', label: PAY.work.label, cents: gross - docked, gross, docked, lunch, toWallet: true };
   }
   return null;
 }
@@ -74,8 +75,8 @@ export function bankWin(w, it, dayKey, nowIso) {
     if (who) w.helpers[who] = (w.helpers[who] || 0) + helperC;
     if (banked) w.cents += playerC;
     w.paid[key] = nowIso || 1;
-    w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: p.kind, cents: p.cents, docked: p.docked || 0, who: who || 'player', banked });
+    w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: p.kind, cents: p.cents, docked: p.docked || 0, lunch: p.lunch || 0, who: who || 'player', banked });
   }
   saveWallet(w);
-  return { docked: dup ? 0 : (p.docked || 0), cents: dup ? 0 : p.cents, playerCents: dup ? 0 : playerC, who: who || 'player', banked, dup, wallet: w.cents };
+  return { lunch: dup ? 0 : (p.lunch || 0), docked: dup ? 0 : (p.docked || 0), cents: dup ? 0 : p.cents, playerCents: dup ? 0 : playerC, who: who || 'player', banked, dup, wallet: w.cents };
 }

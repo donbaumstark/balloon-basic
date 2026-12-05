@@ -172,6 +172,12 @@ export const CHARACTER_PRESETS = {
 export const CHARACTER = CHARACTER_PRESETS.don;
 // 5.7.20 PAY: real money for My Day (Today) balloons. Rates are in dollars here; js/pay.js turns them into whole cents.
 // A Today event opts in with "pay": "ref" | "spark" | "work" in today.json. A pay balloon pays only when it is WON. Lost / gone / put-back pays nothing.
+// 5.7.26: Lunch is part of the Work balloon (no balloon of its own). At the calendar lunch start Work's next tap turns it this color; it falls over the lunch length; a tap = punch back in.
+export const LUNCH = {
+  color: '#F4511E',     // Tangerine while on lunch
+  label: 'Lunch',       // shown on the balloon while orange
+  slackMins: 3,         // a Work tap this many game minutes before the lunch start still starts lunch (a tap that lands at 12:30 on the dot)
+};
 export const PAY = {
   oncePerDay: false,   // true = a given day's balloon banks money only the first time it is won (turn on once there is a store)
   ref: { label: 'Ref game', perGame: 30, note: 'Bio, indoor, one ref: $30 per game' },

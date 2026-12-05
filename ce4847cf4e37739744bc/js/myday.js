@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL } from './config.js?v=20261201v5cid';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH } from './config.js?v=20261201v5cid';
 import { payFor, bankWin, spendCost, costFor, workDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cid';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cid';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cid';
@@ -54,7 +54,12 @@ export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.part
 const isFastTap = (it) => !!it && (it.focus === 'full' || it.category === 'ref' || it.pay === 'ref');
 const bounceGOf = (it) => (isFastTap(it) && it.taps >= 1 ? FEEL.bounceGRef : FEEL.bounceG);   // 5.7.26: ref balloons pop up faster so a tap every 5 game minutes is possible
 const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceGRef);   // floor to ceiling for a ref balloon (about 0.5 s)
-export const hitFallSecs = (it) => {
+export const hitFallSecs = (it, now = null) => {
+  if (it.pay === 'work' && it.lunch && it.taps >= 1) {   // 5.7.26: lunch inside Work
+    if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / daySpeed());   // the orange balloon falls over the lunch length
+    const rem = it.lunch.start - (now == null ? -1e9 : now), gap = (it.end - it.start) / it.taps;
+    if (it.lunchState === 'before' && now != null && rem > 0 && rem <= 1.5 * gap) return Math.max(FEEL.fallMinSecs, rem / daySpeed() - Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceG));   // time the last blue fall so the tap lands at the lunch start
+  }
   if (it.taps >= 1) {   // 5.7.26: the fall from ceiling to floor is the event's game minutes / its taps, in real seconds by Day speed (refs and full focus may be fast; the rest keep fallMinSecs)
     const gap = ((it.end - it.start) / it.taps) / daySpeed();   // real seconds between two taps
     if (isFastTap(it)) return Math.max(FEEL.fallMinSecsRef, gap - (FEEL.refCycleIncludesRise ? riseSecsRef() : 0));   // refs: the quick pop up counts inside the gap, so a tap at the floor lands the next tap on time
@@ -170,7 +175,8 @@ export function buildToday(data) {
       exclusive: !flexible && e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null,   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
  hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
-      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true, tetherTo: typeof e.tetherTo === 'string' && e.tetherTo.trim() ? e.tetherTo.trim().slice(0, 24) : null,   // 5.7.26: Team Ties: a visible string from Work (held at the top, still paying)
+      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true, lunch: pay === 'work' && e.lunch && hm(e.lunch.start) != null && hm(e.lunch.end) > hm(e.lunch.start) ? { start: hm(e.lunch.start), end: hm(e.lunch.end), mins: hm(e.lunch.end) - hm(e.lunch.start) } : null, lunchState: 'before', lunchUnpaid: 0, lunchOutAt: null, lunchInAt: null, lunchLate: false,   // 5.7.26: Lunch lives inside Work
+      tetherTo: typeof e.tetherTo === 'string' && e.tetherTo.trim() ? e.tetherTo.trim().slice(0, 24) : null,   // 5.7.26: Team Ties: a visible string from Work (held at the top, still paying)
       taps: Number.isFinite(Number(e.taps)) && Number(e.taps) >= 1 ? Math.min(60, Math.round(Number(e.taps))) : null, tapsFinish: e.tapsFinish === true, tv: typeof e.tv === 'boolean' ? e.tv : undefined,   // 5.7.26
       pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
@@ -217,7 +223,7 @@ export function makeMyDayScene(GameScene) {
     preStep() {}
     syncHelpers() { this.helpers = []; }
     resetWallGems() { this.wallGems = []; this.wallHits = { left: 0, right: 0 }; }
-    shownColor(b) { return b.kind.color; }
+    shownColor(b) { return b.mdLunch ? LUNCH.color : b.kind.color; }   // 5.7.26: orange while Work is on lunch
     board1Flight() { return true; }   // the slow float-and-fall feel of boards 1-2
     // 5.7.14: one fixed screen is pinned on both walls; steer from the guy (a finger to his left/right walks him there and stops), not from screen center.
     get steerFromGuy() { return true; }
@@ -311,7 +317,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdSetFall(b, by, R) {   // Today: the fall from the top of the bounce to the floor takes this event's time between hits (the Fall slider then scales it)
       const it = b.mdToday, p0 = b.mdPhys0; if (!it || !p0) return;
-      const T = hitFallSecs(it), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
+      const T = hitFallSecs(it, this.today ? this.today.clock : null), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
       const v = Math.min(600, Math.max(3, D / T));
       const vDef = p0.vmax * super.board1GravityMul(getSettings()) * dayFallMulN(DAY_FALL.def) * roomBlueFall();   // this balloon's terminal speed at the default slider and k = 1
       const k = v / vDef;
@@ -326,6 +332,7 @@ export function makeMyDayScene(GameScene) {
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
         if (b.mdToday && b.mdToday.cost) this.mdChargeCost(b.mdToday, { x: b.body.center.x, y: by0 });   // 5.7.25: catching Christmas Lights costs money
+        if (b.mdToday && b.mdToday.pay === 'work' && b.mdToday.lunch) this.mdLunchTap(b, b.mdToday);   // 5.7.26: Work's tap at lunch time = out; the next one = punch in
         if (b.mdToday) this.mdCountTap(b.mdToday);   // 5.7.26: taps per balloon
         this.mdCatchFx(b, by0, time);   // 5.7.25: ring, sparks and a buzz on every catch (Lights and Spark legs too)
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
@@ -351,6 +358,18 @@ export function makeMyDayScene(GameScene) {
       const t = (now - b.mdHitAt) / 1000;
       if (t < 0 || t > FEEL.squashSecs) return 0;
       return FEEL.squash * Math.exp(-FEEL.squashDecay * t) * Math.cos(2 * Math.PI * FEEL.squashHz * t);
+    }
+    mdLunchTap(b, it) {   // a tap on Work: before lunch it is a normal tap; from the lunch start on, the next tap turns it orange (out); a tap while orange punches back in
+      const t = this.today, c = t.clock, x = Math.min(WIDTH - 70, Math.max(70, b.body.center.x));
+      const say = (txt, col) => { const f = this.add.text(x, Math.max(80, b.body.center.y - 50), txt, { fontFamily: 'system-ui, sans-serif', fontSize: '14px', fontStyle: 'bold', color: col, stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9); this.tweens.add({ targets: f, y: f.y - 46, alpha: 0, duration: 1300, onComplete: () => f.destroy() }); };
+      if (it.lunchState === 'before' && c >= it.lunch.start - LUNCH.slackMins) {
+        if (c >= it.lunch.end) { it.lunchState = 'done'; return; }   // lunch time already over: no lunch today
+        it.lunchState = 'out'; it.lunchOutAt = c; b.mdLunch = true; say('LUNCH (unpaid)', '#ffb199');
+        Rec.event(this.time.now, 'myday-lunch-out', { clock: c });
+      } else if (it.lunchState === 'out') {
+        it.lunchUnpaid += Math.max(0, c - it.lunchOutAt); it.lunchState = 'done'; it.lunchInAt = c; b.mdLunch = false; say('PUNCHED IN', '#8ecbff');
+        Rec.event(this.time.now, 'myday-lunch-in', { clock: c });
+      }
     }
     mdCountTap(it) {   // every touch by him is a tap; a chore (tapsFinish) is won on its Nth tap (handled next frame in mdTodayStep)
       it.tapCount = (it.tapCount || 0) + 1;
@@ -471,10 +490,14 @@ export function makeMyDayScene(GameScene) {
     mdWorkCycle(it) { return hitFallSecs(it) + 0.8; }   // real seconds from one floor hit of Work to the next if nobody taps it (rise about 0.8 s + its fall)
     mdDockWork(b) {   // 5.7.26: Work landing does not lose Work: it docks this half hour and rebounds, he keeps tapping
       const it = b.mdToday; it.docks = (it.docks || 0) + 1;
+      if (it.lunchState === 'out') {   // late from lunch: the orange balloon landed; docked like a missed Work tap, turns blue, Work goes on
+        const c = this.today.clock; it.lunchUnpaid += Math.max(0, c - it.lunchOutAt); it.lunchState = 'done'; it.lunchInAt = c; it.lunchLate = true; b.mdLunch = false;
+        Rec.event(this.time.now, 'myday-lunch-late', { clock: c });
+      }
       const c = workDockCents();
       Rec.event(this.time.now, 'myday-dock', { title: it.title, docks: it.docks, cents: c });
       const x = Math.min(WIDTH - 60, Math.max(60, b.body.center.x));
-      const lt = this.add.text(x, FLOOR_Y - 70, `-${fmtMoney(c)} docked`, { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff7b72', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+      const lt = this.add.text(x, FLOOR_Y - 70, (it.lunchLate && it.lunchInAt === this.today.clock ? `late from lunch  -${fmtMoney(c)}` : `-${fmtMoney(c)} docked`), { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff7b72', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
       this.tweens.add({ targets: lt, y: lt.y - 50, alpha: 0, duration: 1300, onComplete: () => lt.destroy() });
       this.mdRebound(b);
     }
@@ -637,7 +660,7 @@ export function makeMyDayScene(GameScene) {
     mdPayWin(it, pos) {
       const r = bankWin(this.wallet, it, (this.today && this.today.date) || 'day', new Date().toISOString());
       if (!r || r.cents <= 0) return;
-      it.paid = r.cents; it.paidTo = r.who; it.dockedCents = r.docked || 0; this.dockedCents += r.docked || 0;
+      it.paid = r.cents; it.paidTo = r.who; it.dockedCents = r.docked || 0; it.lunchCents = r.lunch || 0; this.dockedCents += r.docked || 0;
       this.dayCents += r.playerCents; this.earnedCents += r.playerCents; this.helperCents += r.cents - r.playerCents;
       this.moneyHoldUntil = this.time.now + 750;
       Rec.event(this.time.now, 'myday-pay', { title: it.title, cents: r.cents, to: r.who });
@@ -902,6 +925,7 @@ export function makeMyDayScene(GameScene) {
       this.mdSetFall(b, b.body.center.y, 0);
     }
     mdTodayEnd(it) {   // the window closed with the balloon still up
+      if (it.lunchState === 'out') { it.lunchUnpaid += Math.max(0, Math.min(this.today.clock, it.end) - it.lunchOutAt); it.lunchState = 'done'; it.lunchInAt = Math.min(this.today.clock, it.end); }
       const b = this.mdTodayBalloon(it);
       if ((it.slowFall || it.lockMins) && !(b && (b.hits || it.lockUntil))) {   // never touched: just gone, no penalty
         it.state = 'gone'; this.mdTodayLeave(it, false); this.mdTodayUi(); return;
@@ -940,7 +964,7 @@ export function makeMyDayScene(GameScene) {
           if (b && b.mdLockRise) { /* Lights is still rising through its lock; it wins when the rise finishes */ }
           else this.mdTodayEnd(it);
         }
-        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) { b.mdText = it.legs ? `${it.short}\n${it.legsDone}/${it.legs.length}` : `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
+        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b && b.mdLunch) { b.mdText = `${LUNCH.label}\n${fmtLeft(Math.max(0, it.lunch.end - t.clock))}`; b.mdName = LUNCH.label; } else if (b) { b.mdText = it.legs ? `${it.short}\n${it.legsDone}/${it.legs.length}` : `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
       }
       for (const l of [...t.leavers]) {
         l.age += dt; l.y += l.vy * dt;

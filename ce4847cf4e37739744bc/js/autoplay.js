@@ -9,6 +9,7 @@
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
 import { payFor, fmtMoney, workDockCents } from './pay.js?v=20261201v5cid';
+import { LUNCH } from './config.js?v=20261201v5cid';   // 5.7.26
 import { colorTable, COMMIT, commitKindOf, commitUntilOf, TVS } from './rules.js?v=20261201v5cid';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
@@ -138,7 +139,7 @@ export class AutoPilot {
     const sc = this.sc, s = this.plan && this.plan.skip.get(it.idx), seen = this.skipSeen.get(it.idx);
     const base = { balloon: name(it), time: span(it), at: fmtT(this.clock()), pay: payCents(it) ? fmtMoney(payCents(it)) : null, taps: it.tapCount || 0, tapsTarget: it.taps || null, docks: it.docks || 0 };
     if (it.state === 'won') {
-      const o = { ...base, kind: 'caught', firstTouch: this.firstCatch.has(it.idx) ? fmtT(this.firstCatch.get(it.idx)) : 'never (its window closed before it landed)', paid: it.paid ? fmtMoney(it.paid) + (it.dockedCents ? ` (after -${fmtMoney(it.dockedCents)} docked, ${it.docks} x ${fmtMoney(workDockCents())})` : '') : null, spent: it.spent ? `-${fmtMoney(it.spent)}` : null };
+      const o = { ...base, kind: 'caught', firstTouch: this.firstCatch.has(it.idx) ? fmtT(this.firstCatch.get(it.idx)) : 'never (its window closed before it landed)', paid: it.paid ? fmtMoney(it.paid) + (it.lunchCents ? ` (lunch unpaid -${fmtMoney(it.lunchCents)})` : '') + (it.dockedCents ? ` (after -${fmtMoney(it.dockedCents)} docked, ${it.docks} x ${fmtMoney(workDockCents())})` : '') : null, spent: it.spent ? `-${fmtMoney(it.spent)}` : null };
       this.outcomes.push(o); this.ev('won', it);
       return;
     }
@@ -201,7 +202,11 @@ export class AutoPilot {
     const ancOk = ab && ab.body && !ab.mdWorkPaused && !(sc.mdLockedTo && sc.mdLockedTo !== anc) && this.plan.keep.has(anc.idx);
     if (ancOk) {
       const left = sc.mdGroundSecs(ab), reach = Math.abs(ab.body.center.x - g) / v + 0.15;
-      if (this.mode === 'anchor') {
+      const lunchDue = !!anc.lunch && anc.lunchState === 'before' && this.clock() >= anc.lunch.start - LUNCH.slackMins && this.clock() < anc.lunch.end;   // 5.7.26: lunch time: tap Work now to go to lunch (orange), do not wait for it to land
+      if (lunchDue && this.mode !== 'anchor') {
+        this.mode = 'anchor'; this.anchorBounces = ab.mdBounces || 0; target = ab; why = 'lunch';
+        this.ev('lunch-start', anc, { secsLeft: Number.isFinite(left) ? +left.toFixed(1) : null });
+      } else if (this.mode === 'anchor') {
         if ((ab.mdBounces || 0) > this.anchorBounces) { this.mode = 'roam'; this.ev('anchor-saved', anc, { secsLeft: +left.toFixed(1) }); }
         else { target = ab; why = 'reserve'; }
       } else if (Number.isFinite(left) && reach + AUTO_RULES.anchorMarginSecs >= left) {
@@ -257,7 +262,7 @@ export class AutoPilot {
       totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedFlexible: by('missed-flexible').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.earnedCents || 0), docked: fmtMoney(sc.dockedCents || 0), spent: fmtMoney(sc.spentCents || 0), net: fmtMoney(sc.dayCents || 0) },
       caught: by('caught'), missedRival: by('missed-rival'), missedFlexible: by('missed-flexible'), missedUnexpected: by('missed-unexpected'),
       colorTable: colorTable(new Set(t.items.map((i) => i.colorId))), rules: t.items.map((i) => ruleRow(i)), unclear: t.items.filter((i) => !i.colorClear).map((i) => unclearRow(i)),
-      taps: t.items.map((i) => ({ balloon: name(i), time: span(i), target: i.taps || null, measured: i.tapCount || 0, docks: i.docks || 0, finish: !!i.tapsFinish, rule: i.tapsRule || 'old focus timer', state: i.state, tv: !!i.isTv })), tvs: TVS,
+      taps: t.items.map((i) => ({ balloon: name(i), time: span(i), target: i.taps || null, measured: i.tapCount || 0, docks: i.docks || 0, lunchOut: i.lunchOutAt != null ? fmtT(i.lunchOutAt) : null, lunchIn: i.lunchInAt != null ? fmtT(i.lunchInAt) : null, lunchLate: !!i.lunchLate, lunchMins: i.lunchOutAt != null && i.lunchInAt != null ? Math.round(i.lunchInAt - i.lunchOutAt) : null, finish: !!i.tapsFinish, rule: i.tapsRule || 'old focus timer', state: i.state, tv: !!i.isTv })), tvs: TVS,
       decisions: this.decisions, flags: this.flags, log: this.log,
     };
     try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.report)); } catch (e) { /* storage blocked */ }
@@ -279,7 +284,7 @@ export function reportText(r) {
   L.push('', 'CAUGHT'); for (const o of r.caught) L.push(`+ ${o.time}  ${o.balloon}  (first touch ${o.firstTouch}${o.paid ? `, ${o.paid}` : ''}${o.spent ? `, ${o.spent}` : ''})`);
   L.push('', 'MISSED, RIVAL (expected)'); for (const o of r.missedRival) L.push(`- ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'SKIPPED, FLEXIBLE (optional, low priority)'); if (!(r.missedFlexible || []).length) L.push('none'); for (const o of r.missedFlexible || []) L.push(`~ ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
-  L.push('', `TAPS per balloon (measured vs target; ONE TV: TVS ${r.tvs})`); for (const k of r.taps || []) L.push(`${k.balloon.padEnd(26)} ${k.time.padEnd(18)} target ${String(k.target == null ? '-' : k.target).padStart(2)}  measured ${String(k.measured).padStart(2)}  ${k.state}${k.finish ? ' (won on its last tap)' : ''}${k.docks ? `  DOCKED ${k.docks} x half hour` : ''}`);
+  L.push('', `TAPS per balloon (measured vs target; ONE TV: TVS ${r.tvs})`); for (const k of r.taps || []) L.push(`${k.balloon.padEnd(26)} ${k.time.padEnd(18)} target ${String(k.target == null ? '-' : k.target).padStart(2)}  measured ${String(k.measured).padStart(2)}  ${k.state}${k.finish ? ' (won on its last tap)' : ''}${k.docks ? `  DOCKED ${k.docks} x half hour` : ''}${k.lunchOut ? `  LUNCH out ${k.lunchOut} in ${k.lunchIn || '-'} (${k.lunchMins == null ? '?' : k.lunchMins} min unpaid)${k.lunchLate ? ' LATE: docked' : ''}` : ''}`);
   L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
   L.push('', 'UNCLEAR FROM COLOR (ask Don one by one)'); if (!(r.unclear || []).length) L.push('none'); for (const u of r.unclear || []) L.push(`? ${u.balloon} ${u.time} [${u.color}] assumed: ${u.assumed}. ${u.why}`);
