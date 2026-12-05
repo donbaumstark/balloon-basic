@@ -182,6 +182,7 @@ export const CHARACTER = CHARACTER_PRESETS.don;
 // 5.7.27 end-of-day stars (1 to 3). 1 = Work kept (won, docks <= workMaxDocks); 2 = 1 + every placed must-do he chose won (refs he committed to, meetings, no meeting dock); 3 = 2 + every flexible balloon won (chores, Lights; one TV show per overlapping group).
 export const STARS = {
   workMaxDocks: 2,      // Work still counts as kept with up to this many landings (each docks a half hour)
+  unlocks: [],          // 5.7.31 placeholder: later [{ id: 'spark', stars: N }] gates things on the saved Total stars (js/stars.js). Empty = nothing is locked, no UI for locked items.
 };
 // 5.7.29-30: optional bonus taps on Christmas Lights. After Lights is WON (its 2 taps, after the arrival lock) it can stay up to the end of its window; each extra tap is a "Sara smile" (a heart pops). No money, no stars.
 export const LIGHTS = {
