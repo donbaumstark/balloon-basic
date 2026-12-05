@@ -269,7 +269,7 @@ export function reportText(r) {
   L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
   L.push('', 'UNCLEAR FROM COLOR (ask Don one by one)'); if (!(r.unclear || []).length) L.push('none'); for (const u of r.unclear || []) L.push(`? ${u.balloon} ${u.time} [${u.color}] assumed: ${u.assumed}. ${u.why}`);
-  L.push('', 'COLOR RULES (colorId from Don\'s key, not a live read)'); for (const c of r.colorTable || []) L.push(`${c.colorId.padEnd(7)} ${c.color}: ${c.category}, ${c.kind}, ${c.movable}, ${c.focus} focus${c.clear ? '' : ' (not clear)'}`);
+  L.push('', 'COLOR RULES (colorId from Don\'s key, not a live read)'); for (const c of r.colorTable || []) L.push(`${c.colorId.padEnd(7)} ${c.color}: ${c.category}, ${c.kind}, ${c.movable}, ${c.focus} focus`);
   L.push('', 'FLAGS'); if (!r.flags.length) L.push('none'); for (const f of r.flags) L.push(`FLAG ${f.at} ${f.balloon || ''}: ${f.why}`);
   return L.join('\n');
 }
