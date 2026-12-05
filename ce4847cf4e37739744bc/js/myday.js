@@ -60,6 +60,9 @@ export const hitFallSecs = (it, now = null) => {
     const rem = it.lunch.start - (now == null ? -1e9 : now), gap = (it.end - it.start) / it.taps;
     if (it.lunchState === 'before' && now != null && rem > 0 && rem <= 1.5 * gap) return Math.max(FEEL.fallMinSecs, rem / daySpeed() - Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceG));   // time the last blue fall so the tap lands at the lunch start
   }
+  if (it.taps >= 1 && it.lockMins && now != null && it.lockUntil != null) {   // 5.7.26 Lights after its lock: never longer than the time left, so a late arrival can still be tapped a second time before the event ends
+    return Math.max(FEEL.fallMinSecs, Math.min(((it.end - it.start) / it.taps) / daySpeed(), (it.end - now) / daySpeed()));
+  }
   if (it.taps >= 1) {   // 5.7.26: the fall from ceiling to floor is the event's game minutes / its taps, in real seconds by Day speed (refs and full focus may be fast; the rest keep fallMinSecs)
     const gap = ((it.end - it.start) / it.taps) / daySpeed();   // real seconds between two taps
     if (isFastTap(it)) return Math.max(FEEL.fallMinSecsRef, gap - (FEEL.refCycleIncludesRise ? riseSecsRef() : 0));   // refs: the quick pop up counts inside the gap, so a tap at the floor lands the next tap on time
