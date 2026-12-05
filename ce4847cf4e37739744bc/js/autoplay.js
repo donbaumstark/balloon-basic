@@ -8,8 +8,8 @@
 //     A balloon he already caught keeps its place. Every pick not settled by pay is logged as a DECISION for Don.
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
-import { payFor, fmtMoney } from './pay.js?v=20261201v5cic';
-import { colorTable, COMMIT, commitKindOf, commitUntilOf } from './rules.js?v=20261201v5cic';   // 5.7.24
+import { payFor, fmtMoney } from './pay.js?v=20261201v5cid';
+import { colorTable, COMMIT, commitKindOf, commitUntilOf } from './rules.js?v=20261201v5cid';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
 export const AUTO_RULES = {
