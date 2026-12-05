@@ -99,12 +99,9 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Tangerine.",
       "focus": "full",
       "gcolor": "Tangerine",
-      "pausesWork": true,
-      "tetherTo": "Work",
       "loc": "",
       "locSource": "calendar location field is empty: home",
-      "colorId": "6",
-      "taps": 3
+      "colorId": "6"
     },
     {
       "title": "Ref: Purple v Coldwater",
@@ -264,7 +261,7 @@
   "conflictNote": "exclusive: true = a place or game he has to be at. Two overlapping exclusive events can't both be done: their balloons drop on opposite side walls (Work stays the center anchor; compatible balloons drop near the center). Hitting one does not skip the other: the untouched rival keeps falling and can still be caught; it pops only if it hits the floor. Optional \"conflict\": \"<name>\" puts any events in one conflict group. Default (no flag) = overlapping events can be done together and drop close to each other.",
   "typeNote": "reserved: an optional per-event \"type\": \"movable\" | \"fixed\" (Don's idea: some events can move, some can't). Read but not used yet.",
   "oneHitNote": "oneHit: true = after the first touch the balloon is safe (it will be won when the event ends) but it does not park at the ceiling. It keeps moving up and down on its between-hits timer, auto-rebounds near the floor, and never pops. Used for To Do, Shopping, Take photo of project, and Lunch.",
-  "pausesWorkNote": "pausesWork: true on Team Ties (orange): touching it holds the Work balloon at the top while Team Ties is up (tetherTo draws the string). Lunch is no longer a balloon: it is part of Work (Work.lunch).",
+  "pausesWorkNote": "Team Ties (orange) is a meeting: the orange color rule (rules.js, colorId 6, except Lunch/PTO) gives it focus full, a lock like a ref once touched, pausesWork and a string to Work (tetherTo), and 3 taps (TAPS.byCategory.meeting). Lunch is no longer a balloon: it is part of Work (Work.lunch).",
   "lightsNote": "Christmas Lights (slowFall + lockMins 10 + exclusive, taps 2): appears at 6 PM at the ceiling on the wall farthest from everything else. The first tap is the arrival: it costs the weekday price and starts a 15 game-minute lock (COMMIT.lightsMins) where he can do nothing else (the balloon rises slowly for lockMins). After the lock he can leave any time; Lights stays in play (safe: auto-rebounds, never pops). The second tap wins it. Not tapped a second time before 9 PM = just gone: no penalty beyond the cost already paid at arrival.",
   "placementNote": "5.7.17 placement: Work is always at the center. Compatible balloons drop near the center, spaced by MD_PLACE in js/myday.js so he can reach every simultaneously-active compatible balloon within its between-hits time at walk speed. Exclusive balloons (refs, Lights, Traitors, Oilers, Jokers) always drop at a side wall; two overlapping exclusives get opposite walls. Distance/reachFrac tuning is a follow-up.",
   "payNote": "5.7.20 (GAM-57): events with a pay key pay money when WON. ref = $30 per game (Bio, indoor, one ref). work = $26 per hour game pay (PAY.workHourly), banked in the wallet. Christmas Lights has cost: lights, so catching it costs money by weekday (PAY.lightsCost: Thu and Sun $10, Fri and Sat $15, other days $10). Rates live in js/config.js PAY. The Spark trip is not in this file: this day already has 16 events (the hard 16-balloon limit); it is in today-spark.json (?today=spark).",

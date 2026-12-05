@@ -5,6 +5,7 @@ import { PAY } from './config.js?v=20261201v5cid';
 export const WALLET_KEY = 'balloon3.wallet.v1';
 export const cents = (dollars) => Math.round(Number(dollars) * 100);
 export const workDockCents = () => cents(PAY.workHourly * PAY.workMissHours);   // 5.7.26: one miss of the Work balloon
+export const meetingDockCents = (it) => cents(PAY.workHourly * (((it.end - it.start) || 0) / 60) * PAY.meetingMissFrac);   // 5.7.26: a meeting landing docks its length at the Work rate
 export const fmtMoney = (c) => { const n = Math.round(Number(c) || 0), neg = n < 0, a = Math.abs(n); return `${neg ? '-' : ''}$${Math.floor(a / 100).toLocaleString('en-US')}.${String(a % 100).padStart(2, '0')}`; };
 
 export function loadWallet() {
@@ -31,8 +32,8 @@ export function payFor(it) {
   if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), toWallet: true };
   if (it.pay === 'work') {   // 5.7.26: each time Work landed it docked a half hour; the docks come off the pay (never below $0)
     const base = cents(PAY.workHourly * ((it.end - it.start) / 60)), lunch = Math.min(base, cents(PAY.workHourly * Math.max(0, it.lunchUnpaid || 0) / 60));   // 5.7.26: lunch is unpaid
-    const gross = base - lunch, docked = Math.min(gross, Math.max(0, it.docks || 0) * workDockCents());
-    return { kind: 'work', label: PAY.work.label, cents: gross - docked, gross, docked, lunch, toWallet: true };
+    const gross = base - lunch, meetingDocked = Math.max(0, it.meetingDocked || 0), docked = Math.min(gross, Math.max(0, it.docks || 0) * workDockCents() + meetingDocked);
+    return { kind: 'work', label: PAY.work.label, cents: gross - docked, gross, docked, meetingDocked, lunch, toWallet: true };
   }
   return null;
 }

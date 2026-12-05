@@ -2,13 +2,13 @@
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH } from './config.js?v=20261201v5cid';
-import { payFor, bankWin, spendCost, costFor, workDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cid';   // 5.7.20 money
+import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cid';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cid';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cid';
 import { getSettings } from './settings.js?v=20261201v5cid';
 import { playChime } from './sound.js?v=20261201v5cid';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cid';
-import { colorRule, colorIdOf, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS } from './rules.js?v=20261201v5cid';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS } from './rules.js?v=20261201v5cid';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -176,10 +176,10 @@ export function buildToday(data) {
     if (legs) { start = sparkPickup(); stop = legs[legs.length - 1].at; }
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
       exclusive: !flexible && e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
-      focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null,   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
+      focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : (isMeeting(e) ? 'full' : null),   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
  hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
-      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true, lunch: pay === 'work' && e.lunch && hm(e.lunch.start) != null && hm(e.lunch.end) > hm(e.lunch.start) ? { start: hm(e.lunch.start), end: hm(e.lunch.end), mins: hm(e.lunch.end) - hm(e.lunch.start) } : null, lunchState: 'before', lunchUnpaid: 0, lunchOutAt: null, lunchInAt: null, lunchLate: false,   // 5.7.26: Lunch lives inside Work
-      tetherTo: typeof e.tetherTo === 'string' && e.tetherTo.trim() ? e.tetherTo.trim().slice(0, 24) : null,   // 5.7.26: Team Ties: a visible string from Work (held at the top, still paying)
+      oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, meeting: e.meeting === true || (e.meeting !== false && isMeeting(e)), pausesWork: e.pausesWork === true || (e.pausesWork !== false && isMeeting(e)), lunch: pay === 'work' && e.lunch && hm(e.lunch.start) != null && hm(e.lunch.end) > hm(e.lunch.start) ? { start: hm(e.lunch.start), end: hm(e.lunch.end), mins: hm(e.lunch.end) - hm(e.lunch.start) } : null, lunchState: 'before', lunchUnpaid: 0, lunchOutAt: null, lunchInAt: null, lunchLate: false,   // 5.7.26: Lunch lives inside Work
+      tetherTo: typeof e.tetherTo === 'string' && e.tetherTo.trim() ? e.tetherTo.trim().slice(0, 24) : (e.tetherTo !== false && (e.meeting === true || isMeeting(e)) ? 'Work' : null),   // 5.7.26: Team Ties: a visible string from Work (held at the top, still paying)
       taps: Number.isFinite(Number(e.taps)) && Number(e.taps) >= 1 ? Math.min(60, Math.round(Number(e.taps))) : null, tapsFinish: e.tapsFinish === true, tv: typeof e.tv === 'boolean' ? e.tv : undefined,   // 5.7.26
       pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
@@ -511,6 +511,15 @@ export function makeMyDayScene(GameScene) {
       if (b && b.mdSafe && b.mdToday && b.mdToday.state === 'up') { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
       const tp = b && b.mdToday && b.mdToday.tetherTo && b.mdToday.state === 'up' ? this.mdTetherPair() : null;   // 5.7.26: Team Ties landing snaps the string, then Work resumes
       if (tp && tp.b === b) this.mdSnapTether(tp.a, b);
+      if (b && b.mdToday && b.mdToday.meeting && b.mdToday.state === 'up' && this.today) {   // a meeting landed (touched or not): its length is docked from Work's pay at the Work rate
+        const wk = this.today.items.find((x) => x.pay === 'work' && x.state === 'up');
+        if (wk) {
+          const c = meetingDockCents(b.mdToday); wk.meetingDocked = (wk.meetingDocked || 0) + c; b.mdToday.dockedMeeting = c;
+          Rec.event(this.time.now, 'myday-meeting-dock', { title: b.mdToday.title, cents: c });
+          const dt = this.add.text(Math.min(WIDTH - 70, Math.max(70, b.body.center.x)), FLOOR_Y - 70, `${b.mdToday.short} missed  -${fmtMoney(c)}`, { fontFamily: 'system-ui, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#ff7b72', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+          this.tweens.add({ targets: dt, y: dt.y - 50, alpha: 0, duration: 1300, onComplete: () => dt.destroy() });
+        }
+      }
       super.roomPop(b);
       if (b.mdToday && b.mdToday.state === 'up') {
         if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone

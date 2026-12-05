@@ -19,7 +19,7 @@ export const GCOLOR_IDS = { lavender: '1', sage: '2', grape: '3', flamingo: '4',
 export const COLOR_RULES = {
   '11': { name: 'Tomato (red)', hex: '#D50000', category: 'info', movable: true, focus: 'partial', note: 'Don: red is often info-only or optional (TV shows). 5.7.24: placed vs flexible comes from location, not this color.' },
   '7': { name: 'Peacock', hex: '#039BE5', category: 'action', movable: true, focus: 'partial', note: 'important action items: ref games (fixed, full focus, at a field) and also Dashcam / Project photo' },
-  '6': { name: 'Tangerine', hex: '#F4511E', category: 'work-special', movable: false, focus: 'partial', note: 'Don: special work balloons (Lunch, Team Ties); touching one freezes Work. They stay placed at home.' },
+  '6': { name: 'Tangerine', hex: '#F4511E', category: 'meeting', movable: false, focus: 'full', meeting: true, note: 'Don (5.7.26): orange = meetings, focus balloons (cameras on), except Lunch and PTO. Once he touches one he is locked to it until it ends (like a ref); Work is held at the top by a string and keeps paying; a meeting that lands snaps the string and docks its length at workHourly.' },
   '3': { name: 'Grape', hex: '#8E24AA', category: 'task', movable: true, focus: 'partial', note: 'To Do List; no place in the calendar, so flexible as of 5.7.24' },
   '8': { name: 'Graphite', hex: '#616161', category: 'errand', movable: true, focus: 'partial', note: 'Shopping; no place in the calendar, so flexible as of 5.7.24' },
   'default': { name: 'Calendar default (blue)', hex: '#4285F4', category: 'work', movable: false, focus: 'background', note: 'Work: the anchor balloon, placed at home' },
@@ -36,23 +36,28 @@ export const colorIdOf = (e) => {
   const g = String((e && e.gcolor) || '').trim().toLowerCase();
   return GCOLOR_IDS[g] || '';
 };
-export const colorRule = (e) => COLOR_RULES[colorIdOf(e)] || UNKNOWN_RULE;
+// 5.7.26: orange (colorId 6) events are meetings (focus balloons) except Lunch and PTO (these stay the old partial-focus work-special). e.meeting true/false overrides.
+export const MEETING = { exempt: /\b(?:lunch|pto|paid time off|time off|vacation|out of office)\b/i };
+export const isMeeting = (e) => !!e && e.pay !== 'work' && (typeof e.meeting === 'boolean' ? e.meeting : colorIdOf(e) === '6' && !MEETING.exempt.test(`${e.title || ''} ${e.short || ''}`));
+const EXEMPT_ORANGE = { ...COLOR_RULES['6'], category: 'work-special', focus: 'partial', meeting: false, note: 'Orange but Lunch / PTO: not a meeting (no lock, no tether); touching it freezes Work as before.' };
+export const colorRule = (e) => { const id = colorIdOf(e); if (id === '6' && !isMeeting(e) && !(e && e.meeting === true)) return EXEMPT_ORANGE; return COLOR_RULES[id] || UNKNOWN_RULE; };
 // a real calendar location (non-empty loc field). An empty string is "no place", not home-as-a-spot, for this rule.
 export const hasRealLoc = (e) => String((e && e.loc) || '').trim().length > 0;
 // Location beats color. Work (anchor) and pausesWork balloons stay placed even with no address.
 export const defaultFlexible = (e) => {
-  if (e && (e.anchor === true || e.pay === 'work' || e.pausesWork === true)) return false;
+  if (e && (e.anchor === true || e.pay === 'work' || e.pausesWork === true || isMeeting(e))) return false;
   return !hasRealLoc(e);
 };
 export const commitKindOf = (it) => {
   if (!it || it.flexible) return null;
   if (it.pay === 'ref' || it.category === 'ref') return 'ref';
+  if (it.meeting) return 'meeting';   // 5.7.26: a meeting locks him to it until it ends, like a ref
   if (it.lockMins || it.slowFall || it.category === 'outing' || (Number(it.commitMins) > 0)) return 'lights';
   return null;
 };
 export const commitUntilOf = (it, fromClock) => {
   const kind = commitKindOf(it);
-  if (kind === 'ref') return it.end;
+  if (kind === 'ref' || kind === 'meeting') return it.end;
   if (kind === 'lights') {
     const mins = Number.isFinite(Number(it.commitMins)) && Number(it.commitMins) > 0 ? Math.min(180, Math.max(1, Number(it.commitMins))) : COMMIT.lightsMins;
     return fromClock + mins;

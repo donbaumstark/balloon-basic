@@ -86,6 +86,7 @@ export const TAPS = {
     action: { n: 2, finish: true },     // Project photo, Dashcam clips
     ref: { everyMins: 5 },              // each ref game: 12 taps in an hour
     work: { everyMins: 30 },            // Work: 18 taps in 9 hours
+    meeting: { everyMins: 10 },         // orange meetings: Team Ties (30 min) = 3 taps
     info: { perHour: 4 },               // red TV shows: Traitors 4, Impractical Jokers 4, Capitals @ Oilers 12
   },
 };
@@ -195,6 +196,7 @@ export const PAY = {
   },
   // Work: game pay per hour of the Work balloon (a 9 h Work balloon pays 9 x 26 = $234.00). Banked in the wallet when it is won.
   workHourly: 26,
+  meetingMissFrac: 1,   // 5.7.26: a meeting (orange, not Lunch/PTO) that lands on the floor docks its length at workHourly x this ($13 for Team Ties' 30 min); the dock comes off Work's pay
   workMissHours: 0.5,   // a Work balloon that lands on the floor docks this much of an hour ($13 = 26 x 0.5) and keeps going (it rebounds); the docks come off Work's pay when it is won
   work: { label: 'Work' },
   // Christmas Lights COSTS money when it is caught (the first touch): dollars by weekday, taken out of the wallet. Days not listed use lightsCostDefault.
