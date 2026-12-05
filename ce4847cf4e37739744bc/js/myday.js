@@ -10,7 +10,7 @@ import { playChime } from './sound.js?v=20261201v5cik';
 import { recordDay, progressNow, debugSeed, loadHatOn, saveHatOn } from './stars.js?v=20261201v5cik';
 import { setHat } from './character.js?v=20261201v5cik';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cik';
-import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor } from './rules.js?v=20261201v5cik';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs } from './rules.js?v=20261201v5cik';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -496,7 +496,7 @@ export function makeMyDayScene(GameScene) {
     mdTvBlocked(it) {   // 5.7.26 one TV: TVS shows can be up at once; a show he has touched and that is still up holds a TV
       const t = this.today; if (!t || !it) return false;
       const held = t.items.filter((x) => x !== it && x.isTv && x.state === 'up' && (x.tapCount || 0) > 0).length;
-      return held >= TVS;
+      return held >= (t.tvs || getTvs());
     }
     mdCatchFx(b, y, time) {
       b.mdFx = { x: b.body.center.x, y, at: time, n: b.mdBounces || 0 };
@@ -736,7 +736,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLockedTo = null;
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
-      this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.today = { ...day, tvs: getTvs(), clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
@@ -750,7 +750,7 @@ export function makeMyDayScene(GameScene) {
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
-      this.mdLunchUiInit(); this.mdHatChipSync();
+      this.mdLunchUiInit(); this.mdHatChipSync(); this.mdTvIconSync();
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -874,7 +874,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
-      this.mdLunchUiDestroy(); this.mdHatChipDestroy();
+      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdTvIconDestroy();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1126,6 +1126,7 @@ export function makeMyDayScene(GameScene) {
     mdHatRefresh(prog, justUnlocked = false) {
       const pr = prog || progressNow({ seed: debugSeed() });
       this.mdHatAvail = pr.reached.some((u) => u.id === 'ledBeanie');
+      setTvs(Math.max(TVS, ...pr.reached.map((u) => u.tvs || 0)));   // 5.7.33: the 2nd TV unlock; a day in play keeps the TVs it started with (today.tvs), so this counts from the next day
       if (this.mdHatOn === undefined) this.mdHatOn = loadHatOn();
       if (justUnlocked) { this.mdHatOn = true; if (!this.mdSaveOff()) saveHatOn(true); }   // default on the moment it is earned
       setHat(this.mdHatAvail && this.mdHatOn ? 'ledBeanie' : null);
@@ -1136,6 +1137,19 @@ export function makeMyDayScene(GameScene) {
       this.mdHatOn = !this.mdHatOn; setHat(this.mdHatOn ? 'ledBeanie' : null);
       if (!this.mdSaveOff()) saveHatOn(this.mdHatOn);   // autoplay and test runs never write
       this.mdHatChipSync();
+    }
+    // 5.7.33: a small TV icon with the count ("x2") once he has a second TV; nothing is drawn with just one
+    mdTvIconDestroy() { for (const o of [this.mdTvG, this.mdTvText]) if (o) o.destroy(); this.mdTvG = this.mdTvText = null; }
+    mdTvIconSync() {
+      this.mdTvIconDestroy();
+      const n = this.today && this.today.tvs; if (this.mdMode !== 'today' || !n || n < 2) return;
+      const x = 112, y = 62, g = this.add.graphics().setDepth(10);
+      g.lineStyle(1.3, 0x8a9099, 1).lineBetween(x + 7, y - 6, x + 3, y - 10).lineBetween(x + 7, y - 6, x + 11, y - 10);   // rabbit ears
+      g.fillStyle(0x3a3f46, 1).fillRoundedRect(x, y - 6, 15, 12, 2.5).lineStyle(1.3, 0xbfc5cc, 1).strokeRoundedRect(x, y - 6, 15, 12, 2.5);
+      g.fillStyle(0x7fd4ff, 0.95).fillRoundedRect(x + 2, y - 4, 9, 8, 1.5);
+      g.fillStyle(0xff7b72, 1).fillCircle(x + 12.5, y - 1.5, 0.9);
+      this.mdTvG = g;
+      this.mdTvText = this.add.text(x + 19, y, `x${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0, 0.5).setDepth(10);
     }
     mdHatChipDestroy() { for (const o of [this.mdHatChip, this.mdHatChipText]) if (o) o.destroy(); this.mdHatChip = this.mdHatChipText = null; }
     mdHatChipSync() {
@@ -1162,7 +1176,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today, c = this.mdTodayCounts(), objs = [];
       const dim = this.add.rectangle(WIDTH / 2, 366, WIDTH - 40, 480, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
-      const st = starsFor(t.items);
+      const st = starsFor(t.items, t.tvs);
       const noSave = this.mdSaveOff(), prog = recordDay(t.date, st.stars, this.saraSmiles || 0, { write: !noSave, nowIso: new Date().toISOString(), seed: debugSeed() });   // 5.7.31: saved stars (autoplay and test runs only read)
       const starStr = [1, 2, 3].map((n) => (n <= st.stars ? '\u2605' : '\u2606')).join(' ');   // 5.7.27: 1 to 3 stars, shown big
       objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(214, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));

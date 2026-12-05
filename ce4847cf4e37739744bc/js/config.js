@@ -91,7 +91,7 @@ export const TAPS = {
   },
 };
 // 5.7.26 TVS: how many TV shows he can keep up at once (he starts with one TV). Red TV shows exclude each other: while one is up, an overlapping show cannot be counted.
-export const TVS = 1;
+export const TVS = 1;   // the base; the 2nd TV unlock (STARS.unlocks, tvs: 2) raises it through setTvs in rules.js
 
 export const FEEL = {
   // -- walking: smooth start, stop and turn (px/s^2 on his sideways speed; keys and finger both go through this)
@@ -183,7 +183,10 @@ export const CHARACTER = CHARACTER_PRESETS.don;
 export const STARS = {
   workMaxDocks: 2,      // Work still counts as kept with up to this many landings (each docks a half hour)
   // 5.7.32 star unlocks: each is earned when the saved Total stars (js/stars.js) reaches `stars`. The first: the LED beanie (cosmetic only). Later entries can gate things like the Spark board; there is no UI for locked items except the one report line "Next unlock".
-  unlocks: [{ id: 'ledBeanie', name: 'LED beanie', stars: 5 }],
+  unlocks: [
+    { id: 'ledBeanie', name: 'LED beanie', stars: 5 },
+    { id: 'tv2', name: '2nd TV', stars: 10, tvs: 2 },   // 5.7.33: TVS becomes 2 (two overlapping shows can both be watched), from the next day
+  ],
 };
 // 5.7.29-30: optional bonus taps on Christmas Lights. After Lights is WON (its 2 taps, after the arrival lock) it can stay up to the end of its window; each extra tap is a "Sara smile" (a heart pops). No money, no stars.
 export const LIGHTS = {

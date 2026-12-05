@@ -79,9 +79,13 @@ export function tapsFor(it) {
 // 5.7.26 one TV: a red, no-place, info balloon is a TV show (or set tv: true / false on the event). TVS says how many can be up at once.
 export const isTv = (it) => !!it && (it.tv === true || (it.tv !== false && it.flexible === true && it.category === 'info' && !it.lockMins && !it.cost));
 export { TVS };
+// 5.7.33: the TVs he has right now: TVS (1) until a star unlock raises it (myday.js sets it from the saved total). Day-long constant; a day remembers its own (today.tvs).
+let tvsNow = TVS;
+export const getTvs = () => tvsNow;
+export const setTvs = (n) => { tvsNow = Math.max(TVS, Math.min(4, Math.round(Number(n)) || TVS)); };
 
 // 5.7.27 end-of-day stars: { stars 0..3, work, mustDo, flexible, notes[] }. Rival refs lost to a lock never cost a star (only refs he committed to count); a TV show skipped for the one TV does not count (one win per overlapping TV group is enough).
-export function starsFor(items) {
+export function starsFor(items, tvs = tvsNow) {
   const list = Array.isArray(items) ? items : [];
   const won = (i) => i.state === 'won', notes = [];
   const wk = list.find((i) => i.pay === 'work');
@@ -94,11 +98,12 @@ export function starsFor(items) {
     if (chosen && (!won(i) || i.dockedMeeting)) { must = false; notes.push(`${i.short} ${i.meeting ? 'meeting' : 'ref'} not won`); }
   }
   let flex = true;
-  const tvs = list.filter((i) => isTv(i)), seen = new Set();
-  for (const a of tvs) {   // overlapping shows are one group (one TV): one win per group is enough
+  const tvs0 = list.filter((i) => isTv(i)), seen = new Set();
+  const nTv = Math.max(1, Math.round(Number(tvs) || 1));   // 5.7.33: a group of overlapping shows needs min(TVs, group size) wins: with one TV one win is enough, with two TVs two shows that overlap are both needed; a show skipped only because every TV is busy never costs a star
+  for (const a of tvs0) {
     if (seen.has(a)) continue; const grp = [a]; seen.add(a);
-    for (let k = 0; k < grp.length; k++) for (const b of tvs) if (!seen.has(b) && b.start < grp[k].end && grp[k].start < b.end) { grp.push(b); seen.add(b); }
-    if (!grp.some(won)) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')})`); }
+    for (let k = 0; k < grp.length; k++) for (const b of tvs0) if (!seen.has(b) && b.start < grp[k].end && grp[k].start < b.end) { grp.push(b); seen.add(b); }
+    if (grp.filter(won).length < Math.min(nTv, grp.length)) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')}${nTv > 1 ? `, ${nTv} TVs` : ''})`); }
   }
   for (const i of list) {
     const ref = i.pay === 'ref' || i.category === 'ref';
