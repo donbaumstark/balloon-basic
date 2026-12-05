@@ -183,6 +183,13 @@ export const CHARACTER = CHARACTER_PRESETS.don;
 export const STARS = {
   workMaxDocks: 2,      // Work still counts as kept with up to this many landings (each docks a half hour)
 };
+// 5.7.29-30: optional bonus taps on Christmas Lights. After Lights is WON (its 2 taps, after the arrival lock) it can stay up to the end of its window; each extra tap is a "Sara smile" (a heart pops). No money, no stars.
+export const LIGHTS = {
+  bonusMax: 5,          // hard cap: at most this many Sara smiles per Lights balloon (then it floats away); 0 turns bonus taps off
+  bonusGapSecs: 2,      // real seconds between two counted bonus taps (a faster touch still bounces it but does not count), so it cannot be spammed
+  bonusFallSecs: 5,     // real seconds for the bonus balloon's fall from the top to the floor
+  minLeftMins: 5,       // no bonus stage if the window has fewer than this many game minutes left when Lights is won
+};
 export const LUNCH = {
   color: '#F4511E',     // Tangerine while on lunch
   label: 'Lunch',       // shown on the balloon while orange

@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH } from './config.js?v=20261201v5cih';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS } from './config.js?v=20261201v5cih';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cih';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cih';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cih';
@@ -55,6 +55,7 @@ const isFastTap = (it) => !!it && (it.focus === 'full' || it.category === 'ref' 
 const bounceGOf = (it) => (isFastTap(it) && it.taps >= 1 ? FEEL.bounceGRef : FEEL.bounceG);   // 5.7.26: ref balloons pop up faster so a tap every 5 game minutes is possible
 const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceGRef);   // floor to ceiling for a ref balloon (about 0.5 s)
 export const hitFallSecs = (it, now = null) => {
+  if (it.bonus && it.state === 'won') return Math.max(FEEL.fallMinSecs, LIGHTS.bonusFallSecs);   // 5.7.30: Lights bonus stage: a steady fall, so a smile is a few seconds apart
   if (it.pay === 'work' && it.lunch && it.taps >= 1) {   // 5.7.26: lunch inside Work
     if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / daySpeed());
     if (it.lunchState === 'before' && now != null && now >= it.lunch.start - LUNCH.slackMins && now < it.lunch.end) return LUNCH.dueFallSecs;   // 5.7.27: lunch is due (Work back from Team Ties): drop to his hands quickly so lunch goes out about when it starts   // the orange balloon falls over the lunch length
@@ -346,12 +347,14 @@ export function makeMyDayScene(GameScene) {
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
-        if (b.mdToday && b.mdToday.cost) this.mdChargeCost(b.mdToday, { x: b.body.center.x, y: by0 });   // 5.7.25: catching Christmas Lights costs money
+        const bonus = !!(b.mdBonus && b.mdToday && b.mdToday.bonus);   // 5.7.30: a tap on Lights after its win: a Sara smile (no cost, no tap count, no new commitment)
+        if (!bonus && b.mdToday && b.mdToday.cost) this.mdChargeCost(b.mdToday, { x: b.body.center.x, y: by0 });   // 5.7.25: catching Christmas Lights costs money
         if (b.mdToday && b.mdToday.pay === 'work' && b.mdToday.lunch) this.mdLunchTap(b, b.mdToday);   // 5.7.26: Work's tap at lunch time = out; the next one = punch in
-        if (b.mdToday) this.mdCountTap(b.mdToday);   // 5.7.26: taps per balloon
+        if (bonus) this.mdBonusTap(b, by0);
+        else if (b.mdToday) this.mdCountTap(b.mdToday);   // 5.7.26: taps per balloon
         this.mdCatchFx(b, by0, time);   // 5.7.25: ring, sparks and a buzz on every catch (Lights and Spark legs too)
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
-        if (b.mdToday) this.mdStartCommit(b.mdToday);   // 5.7.24: first touch of a ref (or any other committing balloon) starts the commitment
+        if (b.mdToday && !bonus) this.mdStartCommit(b.mdToday);   // 5.7.24: first touch of a ref (or any other committing balloon) starts the commitment
         if (b.mdToday && b.mdToday.legs) this.mdLegHit(b, time);   // 5.7.21 Spark: a hit completes this leg; the next leg starts falling right away (no ceiling wait)
         else if (b.mdToday) {
           if (b.mdWorkPaused) { /* Work stays frozen at the top while an orange balloon is up */ }
@@ -448,6 +451,41 @@ export function makeMyDayScene(GameScene) {
         it.lunchUnpaid += Math.max(0, c - it.lunchOutAt); it.lunchState = 'done'; it.lunchInAt = c; b.mdLunch = false; say('PUNCHED IN', '#8ecbff');
         Rec.event(this.time.now, 'myday-lunch-in', { clock: c });
       }
+    }
+    // ---- 5.7.30 Lights bonus: after the win the balloon stays up to the end of its window; every extra tap is a Sara smile (hard cap, minimum gap) ----
+    mdLightsWin(it) {   // Lights' 2nd tap: it is WON now (same bookkeeping as mdTodayEnd) and the balloon stays up for bonus taps
+      const b = this.mdTodayBalloon(it), t = this.today;
+      it.state = 'won'; t.wonOrder.push(it.idx);
+      this.mdPayWin(it, b && b.body ? { x: b.body.center.x, y: b.body.center.y } : { x: WIDTH / 2, y: 200 });
+      if (getSettings().sound) playChime();
+      Rec.event(this.time.now, 'myday-won', { title: it.title });
+      it.bonus = { n: 0, lastAt: this.time.now, leaveAt: null };
+      if (b) {
+        b.mdBonus = true; b.mdSafe = true;
+        const c = this.add.text(b.body.center.x, b.body.center.y - 50, 'WON!', { fontFamily: 'system-ui, sans-serif', fontSize: '18px', fontStyle: 'bold', color: '#f2c94c', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+        this.tweens.add({ targets: c, y: c.y - 70, alpha: 0, duration: 1500, onComplete: () => c.destroy() });
+        this.mdSetFall(b, b.body.center.y, b.mdRise || 0);   // re-aim the fall to the bonus pace now
+      }
+      this.mdTodayUi();
+    }
+    mdBonusTap(b, y) {   // returns true when this tap counted as a Sara smile
+      const it = b.mdToday, bo = it && it.bonus, now = this.time.now; if (!bo || bo.leaveAt) return false;
+      if (bo.n >= LIGHTS.bonusMax || now - bo.lastAt < LIGHTS.bonusGapSecs * 1000) return false;
+      bo.n += 1; bo.lastAt = now; it.saraSmiles = bo.n; this.saraSmiles = (this.saraSmiles || 0) + 1;
+      this.mdHeartPop(b.body.center.x, y, bo.n);
+      Rec.event(now, 'myday-sara-smile', { n: bo.n, total: this.saraSmiles, clock: this.today.clock });
+      if (bo.n >= LIGHTS.bonusMax) bo.leaveAt = now + 1100;   // the cap: it floats away after the last heart (done in the step, not mid-hit)
+      return true;
+    }
+    mdHeartPop(x, y, n) {   // a small pink heart pops up from the balloon, with the running count
+      const cx = Math.min(WIDTH - 40, Math.max(40, x)), g = this.add.graphics().setDepth(9.5).setPosition(cx, Math.max(100, y - 30));
+      g.fillStyle(0xff5d8f, 1).fillCircle(-5, -3, 6).fillCircle(5, -3, 6).fillTriangle(-10.6, 0.5, 10.6, 0.5, 0, 12);
+      g.fillStyle(0xffffff, 0.45).fillCircle(-7, -5, 1.8);
+      g.setScale(0.3);
+      this.tweens.add({ targets: g, scale: 1.25, duration: 220, ease: 'Back.Out' });
+      this.tweens.add({ targets: g, y: g.y - 46, alpha: 0, delay: 650, duration: 800, onComplete: () => g.destroy() });
+      const tx = this.add.text(cx, g.y + 20, `Sara smile ${n}/${LIGHTS.bonusMax}`, { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ff9fbd', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9.5);
+      this.tweens.add({ targets: tx, y: tx.y - 40, alpha: 0, delay: 700, duration: 900, onComplete: () => tx.destroy() });
     }
     mdCountTap(it) {   // every touch by him is a tap; a chore (tapsFinish) is won on its Nth tap (handled next frame in mdTodayStep)
       it.tapCount = (it.tapCount || 0) + 1;
@@ -582,7 +620,7 @@ export function makeMyDayScene(GameScene) {
     roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
       if (b && b.mdWorkPaused && b.mdToday && b.mdToday.pay === 'work') { this.mdPauseWork(); return; }   // 5.7.26: held at the top by Team Ties / Lunch: it cannot land, so no dock
       if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
-      if (b && b.mdSafe && b.mdToday && b.mdToday.state === 'up') { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
+      if (b && b.mdSafe && b.mdToday && (b.mdToday.state === 'up' || b.mdBonus)) { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
       const tp = b && b.mdToday && b.mdToday.tetherTo && b.mdToday.state === 'up' ? this.mdTetherPair() : null;   // 5.7.26: Team Ties landing snaps the string, then Work resumes
       if (tp && tp.b === b) this.mdSnapTether(tp.a, b);
       if (b && b.mdToday && b.mdToday.meeting && b.mdToday.state === 'up' && this.today) {   // a meeting landed (touched or not): its length is docked from Work's pay at the Work rate
@@ -696,7 +734,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
       this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
-      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
+      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
@@ -1055,7 +1093,13 @@ export function makeMyDayScene(GameScene) {
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
       for (const it of t.items) {
-        if (it.state === 'up' && it.tapDone) { this.mdTodayEnd(it); continue; }   // 5.7.26: a chore is won on its Nth tap
+        if (it.state === 'up' && it.tapDone) { if (it.lockMins && LIGHTS.bonusMax > 0 && !it.bonus && t.clock <= it.end - LIGHTS.minLeftMins && this.mdTodayBalloon(it)) this.mdLightsWin(it); else this.mdTodayEnd(it); continue; }   // 5.7.26: a chore is won on its Nth tap; 5.7.30: Lights stays up for bonus taps
+        if (it.bonus && it.state === 'won' && !it.bonus.gone) {   // 5.7.30 Lights bonus stage: label, then it floats away at the cap or when its window ends
+          const bb = this.mdTodayBalloon(it);
+          if (!bb || t.clock >= it.end || (it.bonus.leaveAt && this.time.now >= it.bonus.leaveAt)) { it.bonus.gone = true; if (bb) this.mdTodayLeave(it, false); }
+          else { bb.mdText = `${it.short}\nsmiles ${it.bonus.n}/${LIGHTS.bonusMax}`; bb.mdName = it.short; }
+          continue;
+        }
         if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
         else if (it.state === 'up' && t.clock >= it.end) {
           const b = this.mdTodayBalloon(it);
@@ -1092,9 +1136,10 @@ export function makeMyDayScene(GameScene) {
         if (lbl.width > 80) lbl.setScale(80 / lbl.width);
         objs.push(lbl);
       });
-      objs.push(tx(516, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
-      objs.push(tx(538, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
-      t.summary = { stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
+      objs.push(tx(506, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
+      if ((this.saraSmiles || 0) > 0 || t.items.some((i) => i.lockMins)) objs.push(tx(523, `Sara smiles: ${this.saraSmiles || 0}`, '11px', '#ff9fbd', true));   // 5.7.30: bonus taps on Lights; no money, no stars
+      objs.push(tx(540, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
+      t.summary = { smiles: this.saraSmiles || 0, stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
       this.mdTodayUi();
     }
