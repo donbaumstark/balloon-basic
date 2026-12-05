@@ -1,4 +1,4 @@
-import { TAPS, TVS } from './config.js?v=20261201v5cie';
+import { TAPS, TVS, STARS } from './config.js?v=20261201v5cie';
 // 5.7.24: location decides placed vs flexible (Don, t705u, "Location."). Color still sets category and default focus.
 // IMPORTANT: no calendar connector returns colorId (Google Calendar, Google Calendar-xai and Zapier were all checked on Dec 4, 2026), so the
 // colorId on each today.json event comes from Don's color key (GAM-54, applied by hand, field gcolor), not a live read. If a live colorId ever
@@ -79,3 +79,32 @@ export function tapsFor(it) {
 // 5.7.26 one TV: a red, no-place, info balloon is a TV show (or set tv: true / false on the event). TVS says how many can be up at once.
 export const isTv = (it) => !!it && (it.tv === true || (it.tv !== false && it.flexible === true && it.category === 'info' && !it.lockMins && !it.cost));
 export { TVS };
+
+// 5.7.27 end-of-day stars: { stars 0..3, work, mustDo, flexible, notes[] }. Rival refs lost to a lock never cost a star (only refs he committed to count); a TV show skipped for the one TV does not count (one win per overlapping TV group is enough).
+export function starsFor(items) {
+  const list = Array.isArray(items) ? items : [];
+  const won = (i) => i.state === 'won', notes = [];
+  const wk = list.find((i) => i.pay === 'work');
+  const work = !wk || (won(wk) && (wk.docks || 0) <= STARS.workMaxDocks);
+  if (wk && !work) notes.push(won(wk) ? `Work docked ${wk.docks} times (max ${STARS.workMaxDocks})` : 'Work not kept');
+  let must = true;
+  for (const i of list) {
+    const ref = i.pay === 'ref' || i.category === 'ref';
+    const chosen = i.meeting || (ref && ((i.tapCount || 0) > 0 || i.commitUntil != null));
+    if (chosen && (!won(i) || i.dockedMeeting)) { must = false; notes.push(`${i.short} ${i.meeting ? 'meeting' : 'ref'} not won`); }
+  }
+  let flex = true;
+  const tvs = list.filter((i) => isTv(i)), seen = new Set();
+  for (const a of tvs) {   // overlapping shows are one group (one TV): one win per group is enough
+    if (seen.has(a)) continue; const grp = [a]; seen.add(a);
+    for (let k = 0; k < grp.length; k++) for (const b of tvs) if (!seen.has(b) && b.start < grp[k].end && grp[k].start < b.end) { grp.push(b); seen.add(b); }
+    if (!grp.some(won)) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')})`); }
+  }
+  for (const i of list) {
+    const ref = i.pay === 'ref' || i.category === 'ref';
+    if (isTv(i) || i.meeting || ref || i.pay === 'work' || i.pay === 'spark') continue;
+    if ((i.flexible || i.lockMins) && !won(i)) { flex = false; notes.push(`${i.short} not won`); }
+  }
+  const stars = !work ? 0 : !must ? 1 : !flex ? 2 : 3;
+  return { stars, work, mustDo: work && must, flexible: work && must && flex, notes };
+}

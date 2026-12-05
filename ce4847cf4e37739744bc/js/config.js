@@ -174,10 +174,15 @@ export const CHARACTER = CHARACTER_PRESETS.don;
 // 5.7.20 PAY: real money for My Day (Today) balloons. Rates are in dollars here; js/pay.js turns them into whole cents.
 // A Today event opts in with "pay": "ref" | "spark" | "work" in today.json. A pay balloon pays only when it is WON. Lost / gone / put-back pays nothing.
 // 5.7.26: Lunch is part of the Work balloon (no balloon of its own). At the calendar lunch start Work's next tap turns it this color; it falls over the lunch length; a tap = punch back in.
+// 5.7.27 end-of-day stars (1 to 3). 1 = Work kept (won, docks <= workMaxDocks); 2 = 1 + every placed must-do he chose won (refs he committed to, meetings, no meeting dock); 3 = 2 + every flexible balloon won (chores, Lights; one TV show per overlapping group).
+export const STARS = {
+  workMaxDocks: 2,      // Work still counts as kept with up to this many landings (each docks a half hour)
+};
 export const LUNCH = {
   color: '#F4511E',     // Tangerine while on lunch
   label: 'Lunch',       // shown on the balloon while orange
-  slackMins: 3,         // a Work tap this many game minutes before the lunch start still starts lunch (a tap that lands at 12:30 on the dot)
+  slackMins: 3,
+  dueFallSecs: 2.5,     // 5.7.27: Work coming back from Team Ties after the lunch start falls this fast (real seconds, ceiling to hands) so lunch goes out soon after 12:30         // a Work tap this many game minutes before the lunch start still starts lunch (a tap that lands at 12:30 on the dot)
 };
 export const PAY = {
   oncePerDay: false,   // true = a given day's balloon banks money only the first time it is won (turn on once there is a store)
