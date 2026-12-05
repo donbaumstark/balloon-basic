@@ -1,3 +1,4 @@
+import { TAPS, TVS } from './config.js?v=20261201v5cid';
 // 5.7.24: location decides placed vs flexible (Don, t705u, "Location."). Color still sets category and default focus.
 // IMPORTANT: no calendar connector returns colorId (Google Calendar, Google Calendar-xai and Zapier were all checked on Dec 4, 2026), so the
 // colorId on each today.json event comes from Don's color key (GAM-54, applied by hand, field gcolor), not a live read. If a live colorId ever
@@ -59,3 +60,17 @@ export const commitUntilOf = (it, fromClock) => {
   return null;
 };
 export const colorTable = (usedIds = null) => Object.entries(COLOR_RULES).filter(([id]) => !usedIds || usedIds.has(id)).map(([id, r]) => ({ colorId: id, color: r.name, hex: r.hex, category: r.category, kind: 'location decides', movable: r.movable ? 'movable' : 'fixed', focus: r.focus, note: r.note }));
+
+// 5.7.26 taps: { n, finish, rule } for an event-like object (it.taps wins; else by category, TAPS.byCategory), or null (old focus timers). Needs start / end (minutes).
+export function tapsFor(it) {
+  if (!it || it.legs || it.oneHit) return null;
+  const mins = Math.max(1, (Number(it.end) - Number(it.start)) || 0);
+  const own = Number(it.taps);
+  if (Number.isFinite(own) && own >= 1) return { n: Math.round(own), finish: it.tapsFinish === true, rule: 'this balloon' };
+  const r = TAPS.byCategory[it.category]; if (!r) return null;
+  const n = r.n != null ? r.n : r.everyMins != null ? mins / r.everyMins : r.perHour != null ? (mins / 60) * r.perHour : 0;
+  return n >= 1 ? { n: Math.round(n), finish: !!r.finish, rule: `category ${it.category}` } : null;
+}
+// 5.7.26 one TV: a red, no-place, info balloon is a TV show (or set tv: true / false on the event). TVS says how many can be up at once.
+export const isTv = (it) => !!it && (it.tv === true || (it.tv !== false && it.flexible === true && it.category === 'info' && !it.lockMins && !it.cost));
+export { TVS };

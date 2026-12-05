@@ -75,6 +75,23 @@ export const GUY = {
 // Measured before (5.7.24, 390x844, full run): speed jumped 0 -> 280 px/s in one frame, a release stopped in 17 ms (5 px), a turnaround took 33 ms
 // (dv 560 px/s in one frame), a finger 200 px away took 2.4 s to settle within 8 px (the speed taper never ended), a long run drained energy 10 % per
 // crossing so after about 9 crossings he dropped to a 126 px/s walk, and a touch gave only a short squash (the pop and coins came on a WIN only).
+// 5.7.26 TAPS (Don, GAM-60): how many taps each balloon takes across its whole event. The ceiling-to-floor fall time is the event's game
+// minutes divided by its taps, turned into real seconds by Day speed (Day speed 4 = 4 game minutes per real second). Chores finish on their Nth tap.
+// Pick by category (so look-alikes share it) or set "taps" on one event in today.json (that wins). Not listed = the old focus timers.
+//   n: fixed count | everyMins: one tap per N game minutes | perHour: taps per hour | finish: won on the Nth tap (not at the end of the event)
+export const TAPS = {
+  byCategory: {
+    task: { n: 2, finish: true },       // To Do List
+    errand: { n: 2, finish: true },     // Shopping
+    action: { n: 2, finish: true },     // Project photo, Dashcam clips
+    ref: { everyMins: 5 },              // each ref game: 12 taps in an hour
+    work: { everyMins: 30 },            // Work: 18 taps in 9 hours
+    info: { perHour: 4 },               // red TV shows: Traitors 4, Impractical Jokers 4, Capitals @ Oilers 12
+  },
+};
+// 5.7.26 TVS: how many TV shows he can keep up at once (he starts with one TV). Red TV shows exclude each other: while one is up, an overlapping show cannot be counted.
+export const TVS = 1;
+
 export const FEEL = {
   // -- walking: smooth start, stop and turn (px/s^2 on his sideways speed; keys and finger both go through this)
   accel: 2400,          // speeding up: 0 -> 280 px/s in about 0.12 s (a 16 px slide)
@@ -93,6 +110,7 @@ export const FEEL = {
   // -- balloons
   dropV: 150,           // px/s a balloon falls in from the top until his first touch (was 130)
   dropVRival: 130,      // same for a balloon with a rival (unchanged: tuned by the reach test)
+  fallMinSecsRef: 1.0,  // refs and other full-focus balloons (a tap every few game minutes) may fall this fast: 5 game minutes = 1.25 s at Day speed 4
   fallMinSecs: 3,       // a ceiling-to-floor fall never takes less than this, whatever the Day speed (was 1 s: a fast Day speed made them unreachable)
   bounceG: 1500,        // gravity on a bounced balloon rising to the ceiling (unchanged: about 0.8 s up)
   // -- catch feedback: bigger squash that settles faster, a ring and sparks at the touch, a short buzz on a phone

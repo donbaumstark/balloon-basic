@@ -9,7 +9,7 @@
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
 import { payFor, fmtMoney } from './pay.js?v=20261201v5cid';
-import { colorTable, COMMIT, commitKindOf, commitUntilOf } from './rules.js?v=20261201v5cid';   // 5.7.24
+import { colorTable, COMMIT, commitKindOf, commitUntilOf, TVS } from './rules.js?v=20261201v5cid';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
 export const AUTO_RULES = {
@@ -25,7 +25,8 @@ const span = (it) => `${fmtT(it.start)}\u2013${fmtT(it.end)}`;
 // 5.7.23 (Don): on a same-pay, same-focus, same-start tie he prefers Field 1 (he generally refs Field 1)
 export const PREFER_SPOTS = [/\bfield\s*#?\s*1\b/i];
 const prefScore = (it) => (PREFER_SPOTS.some((re) => re.test(`${it.loc || ''} ${it.title || ''}`)) ? 1 : 0);
-const rankSort = (a, b) => (payCents(b) - payCents(a)) || ((FOCUS_RANK[b.focus] || 0) - (FOCUS_RANK[a.focus] || 0)) || (a.start - b.start) || (prefScore(b) - prefScore(a)) || (a.idx - b.idx);
+const tvLen = (a, b) => (a.isTv && b.isTv ? (b.end - b.start) - (a.end - a.start) : 0);   // 5.7.26 one TV: among TV shows the longest (the most taps) is picked first
+const rankSort = (a, b) => (payCents(b) - payCents(a)) || ((FOCUS_RANK[b.focus] || 0) - (FOCUS_RANK[a.focus] || 0)) || tvLen(a, b) || (a.start - b.start) || (prefScore(b) - prefScore(a)) || (a.idx - b.idx);
 // which of two rivals wins, and by which step of the rule
 export function compareRank(a, b) {
   const pa = payCents(a), pb = payCents(b);
@@ -44,6 +45,10 @@ export function planDay(items, { committed = [], lockedTo = null, wasSkipped = n
   const order = [...live.filter((it) => committed.includes(it)), ...live.filter((it) => !committed.includes(it)).sort(rankSort)];
   for (const it of order) {
     if (lockedTo && it !== lockedTo) { const until = lockedTo.commitUntil != null ? lockedTo.commitUntil : lockedTo.end; if (it.start < until) { skip.set(it.idx, { by: lockedTo.idx, rule: `committed at ${lockedTo.short} until ${fmtT(until)}`, kind: 'lock' }); continue; } }
+    if (it.isTv) {   // 5.7.26 one TV: only TVS shows at a time; an overlapping show cannot be counted
+      const held = keep.filter((k) => k.isTv && k.start < it.end && it.start < k.end);
+      if (held.length >= TVS) { skip.set(it.idx, { by: held[0].idx, rule: `one TV (TVS ${TVS})`, kind: 'tv' }); continue; }
+    }
     const blk = keep.find((k) => (k.rivals || []).includes(it.idx));
     if (blk) { const c = compareRank(blk, it), caught = committed.includes(blk); skip.set(it.idx, { by: blk.idx, rule: caught && c.win !== blk ? `already caught ${blk.short} (the rule would pick ${it.short}, but it was out of reach when the earlier rival ended)` : c.rule, caught, kind: 'rival' }); continue; }
     if (wasSkipped.has(it.idx) && it.state === 'up' && !reachable(it)) { skip.set(it.idx, { by: null, rule: 'its rivals are over, but it lands before he can get there', kind: 'late' }); continue; }
@@ -130,7 +135,7 @@ export class AutoPilot {
   }
   outcome(it) {
     const sc = this.sc, s = this.plan && this.plan.skip.get(it.idx), seen = this.skipSeen.get(it.idx);
-    const base = { balloon: name(it), time: span(it), at: fmtT(this.clock()), pay: payCents(it) ? fmtMoney(payCents(it)) : null };
+    const base = { balloon: name(it), time: span(it), at: fmtT(this.clock()), pay: payCents(it) ? fmtMoney(payCents(it)) : null, taps: it.tapCount || 0, tapsTarget: it.taps || null };
     if (it.state === 'won') {
       const o = { ...base, kind: 'caught', firstTouch: this.firstCatch.has(it.idx) ? fmtT(this.firstCatch.get(it.idx)) : 'never (its window closed before it landed)', paid: it.paid ? fmtMoney(it.paid) : null, spent: it.spent ? `-${fmtMoney(it.spent)}` : null };
       this.outcomes.push(o); this.ev('won', it);
@@ -139,8 +144,9 @@ export class AutoPilot {
     const sk = seen || s;
     if (it.flexible) {   // 5.7.23: info-only / optional: skipping it is fine, low priority
       const gx2 = Math.round(sc.guy.body.center.x), tgt2 = this.target && this.target.mdToday;
-      const why2 = sc.mdLockedTo && !it.lockException ? `locked at ${sc.mdLockedTo.short} (location lock)` : !this.drive ? 'manual play: it reached the floor' : tgt2 ? `he was busy with ${tgt2.short} (x ${gx2}); flexible balloons only get a detour that is safe for the others` : 'reached the floor while he was idle';
-      this.outcomes.push({ ...base, kind: 'missed-flexible', state: it.state, reason: why2 });
+      const tvBy = sk && sk.kind === 'tv' && sk.by != null ? sc.today.items[sk.by] : null;
+      const why2 = tvBy ? `one TV (TVS ${TVS}): ${tvBy.short} is up, so overlapping shows cannot be counted` : sc.mdLockedTo && !it.lockException ? `locked at ${sc.mdLockedTo.short} (location lock)` : !this.drive ? 'manual play: it reached the floor' : tgt2 ? `he was busy with ${tgt2.short} (x ${gx2}); flexible balloons only get a detour that is safe for the others` : 'reached the floor while he was idle';
+      this.outcomes.push({ ...base, kind: 'missed-flexible', state: it.state, reason: why2, oneTv: !!tvBy });
       this.ev(it.state, it, { expected: true, flexible: true });
       return;
     }
@@ -246,6 +252,7 @@ export class AutoPilot {
       totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedFlexible: by('missed-flexible').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.earnedCents || 0), spent: fmtMoney(sc.spentCents || 0), net: fmtMoney(sc.dayCents || 0) },
       caught: by('caught'), missedRival: by('missed-rival'), missedFlexible: by('missed-flexible'), missedUnexpected: by('missed-unexpected'),
       colorTable: colorTable(new Set(t.items.map((i) => i.colorId))), rules: t.items.map((i) => ruleRow(i)), unclear: t.items.filter((i) => !i.colorClear).map((i) => unclearRow(i)),
+      taps: t.items.map((i) => ({ balloon: name(i), time: span(i), target: i.taps || null, measured: i.tapCount || 0, finish: !!i.tapsFinish, rule: i.tapsRule || 'old focus timer', state: i.state, tv: !!i.isTv })), tvs: TVS,
       decisions: this.decisions, flags: this.flags, log: this.log,
     };
     try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.report)); } catch (e) { /* storage blocked */ }
@@ -267,6 +274,7 @@ export function reportText(r) {
   L.push('', 'CAUGHT'); for (const o of r.caught) L.push(`+ ${o.time}  ${o.balloon}  (first touch ${o.firstTouch}${o.paid ? `, ${o.paid}` : ''}${o.spent ? `, ${o.spent}` : ''})`);
   L.push('', 'MISSED, RIVAL (expected)'); for (const o of r.missedRival) L.push(`- ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'SKIPPED, FLEXIBLE (optional, low priority)'); if (!(r.missedFlexible || []).length) L.push('none'); for (const o of r.missedFlexible || []) L.push(`~ ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
+  L.push('', `TAPS per balloon (measured vs target; ONE TV: TVS ${r.tvs})`); for (const k of r.taps || []) L.push(`${k.balloon.padEnd(26)} ${k.time.padEnd(18)} target ${String(k.target == null ? '-' : k.target).padStart(2)}  measured ${String(k.measured).padStart(2)}  ${k.state}${k.finish ? ' (won on its last tap)' : ''}`);
   L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
   L.push('', 'UNCLEAR FROM COLOR (ask Don one by one)'); if (!(r.unclear || []).length) L.push('none'); for (const u of r.unclear || []) L.push(`? ${u.balloon} ${u.time} [${u.color}] assumed: ${u.assumed}. ${u.why}`);

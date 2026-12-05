@@ -16,7 +16,6 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Grape.",
       "focus": "partial",
       "gcolor": "Grape",
-      "oneHit": true,
       "loc": "",
       "locSource": "calendar location field is empty: home",
       "colorId": "3"
@@ -32,7 +31,6 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Graphite.",
       "focus": "partial",
       "gcolor": "Graphite",
-      "oneHit": true,
       "loc": "",
       "locSource": "calendar location field is empty: home",
       "colorId": "8"
@@ -48,7 +46,6 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Peacock.",
       "focus": "partial",
       "gcolor": "Peacock",
-      "oneHit": true,
       "loc": "",
       "locSource": "calendar location field is empty: home",
       "colorId": "7"
@@ -64,8 +61,6 @@
       "colorSource": "Don's color key, applied by hand (connectors cannot read colorId). Default.",
       "focus": "background",
       "gcolor": "Default",
-      "hitSecs": 105,
-      "hitFixed": true,
       "pay": "work",
       "loc": "",
       "locSource": "calendar location field is empty: home",
@@ -101,7 +96,8 @@
       "pausesWork": true,
       "loc": "",
       "locSource": "calendar location field is empty: home",
-      "colorId": "6"
+      "colorId": "6",
+      "taps": 3
     },
     {
       "title": "Lunch",
@@ -173,7 +169,8 @@
       "locSource": "calendar location field (read-only read, Dec 3 2026)",
       "colorId": "11",
       "overrideNote": "Placed because the calendar gives it a real location (Mercer County Fairgrounds). The 15-minute Lights commitment (COMMIT.lightsMins) starts when he arrives.",
-      "category": "outing"
+      "category": "outing",
+      "taps": 3
     },
     {
       "title": "Ref: Celina FC v Red",

@@ -8,7 +8,7 @@ import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cid';
 import { getSettings } from './settings.js?v=20261201v5cid';
 import { playChime } from './sound.js?v=20261201v5cid';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cid';
-import { colorRule, colorIdOf, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf } from './rules.js?v=20261201v5cid';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS } from './rules.js?v=20261201v5cid';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -52,6 +52,10 @@ export const FOCUS_DAY_SPEED = 4;
 export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.partial; return Array.isArray(f.secs) ? f.secs[0] + (f.secs[1] - f.secs[0]) * Math.min(1, Math.max(0, (mins - 30) / 150)) : f.secs; };
 // real seconds for a ceiling-to-floor fall. background (Work) and hitFixed events stay at hitSecs no matter the Day speed; the rest scale.
 export const hitFallSecs = (it) => {
+  if (it.taps >= 1) {   // 5.7.26: the fall from ceiling to floor is the event's game minutes / its taps, in real seconds by Day speed (refs and full focus may be fast; the rest keep fallMinSecs)
+    const full = it.focus === 'full' || it.category === 'ref' || it.pay === 'ref';
+    return Math.max(full ? FEEL.fallMinSecsRef : FEEL.fallMinSecs, ((it.end - it.start) / it.taps) / daySpeed());
+  }
   const secs = Math.max(1, it.hitSecs || focusSecs(it.focus, (it.end - it.start) || 60));
   if (it.hitFixed || it.focus === 'background') return secs;
   return Math.max(FEEL.fallMinSecs, secs * FOCUS_DAY_SPEED / daySpeed());   // 5.7.25: never faster than fallMinSecs ceiling to floor, so a fast Day speed stays fair
@@ -163,6 +167,7 @@ export function buildToday(data) {
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null,   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
  hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
       oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true,
+      taps: Number.isFinite(Number(e.taps)) && Number(e.taps) >= 1 ? Math.min(60, Math.round(Number(e.taps))) : null, tapsFinish: e.tapsFinish === true, tv: typeof e.tv === 'boolean' ? e.tv : undefined,   // 5.7.26
       pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
@@ -180,6 +185,8 @@ export function buildToday(data) {
   for (const a of items) {   // focus: the given level, else a sensible default (long = background, a place you must be = full, the rest partial)
     if (!a.focus) a.focus = a.end - a.start >= 240 ? 'background' : a.exclusive ? 'full' : 'partial';
     a.hitSecs = a.hitSecs || focusSecs(a.focus, a.end - a.start);
+    const tp = tapsFor(a);   // 5.7.26 taps per event (target) and whether the Nth tap finishes it
+    a.taps = tp ? tp.n : null; a.tapsFinish = tp ? tp.finish : false; a.tapsRule = tp ? tp.rule : null; a.tapCount = 0; a.isTv = isTv(a);
   }
   if (!items.some((a) => a.anchor)) { const w = items.find((a) => a.short === 'Work'); if (w) w.anchor = true; }   // 5.7.22: Work is the anchor by default
   for (const a of items) {   // 5.7.16: who can't be done together with whom (overlapping in time AND both exclusive or in one conflict group)
@@ -310,10 +317,12 @@ export function makeMyDayScene(GameScene) {
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
       if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.24: while committed (a ref game, or Lights for COMMIT.lightsMins) no other balloon counts, flexible included
+      if (b.mdToday && b.mdToday.isTv && this.mdTvBlocked(b.mdToday)) return false;   // 5.7.26: one TV: while another show is up (TVS), this one cannot be counted
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
         if (b.mdToday && b.mdToday.cost) this.mdChargeCost(b.mdToday, { x: b.body.center.x, y: by0 });   // 5.7.25: catching Christmas Lights costs money
+        if (b.mdToday) this.mdCountTap(b.mdToday);   // 5.7.26: taps per balloon
         this.mdCatchFx(b, by0, time);   // 5.7.25: ring, sparks and a buzz on every catch (Lights and Spark legs too)
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
         if (b.mdToday) this.mdStartCommit(b.mdToday);   // 5.7.24: first touch of a ref (or any other committing balloon) starts the commitment
@@ -338,6 +347,15 @@ export function makeMyDayScene(GameScene) {
       const t = (now - b.mdHitAt) / 1000;
       if (t < 0 || t > FEEL.squashSecs) return 0;
       return FEEL.squash * Math.exp(-FEEL.squashDecay * t) * Math.cos(2 * Math.PI * FEEL.squashHz * t);
+    }
+    mdCountTap(it) {   // every touch by him is a tap; a chore (tapsFinish) is won on its Nth tap (handled next frame in mdTodayStep)
+      it.tapCount = (it.tapCount || 0) + 1;
+      if (it.tapsFinish && it.taps && it.tapCount >= it.taps) it.tapDone = true;
+    }
+    mdTvBlocked(it) {   // 5.7.26 one TV: TVS shows can be up at once; a show he has touched and that is still up holds a TV
+      const t = this.today; if (!t || !it) return false;
+      const held = t.items.filter((x) => x !== it && x.isTv && x.state === 'up' && (x.tapCount || 0) > 0).length;
+      return held >= TVS;
     }
     mdCatchFx(b, y, time) {
       b.mdFx = { x: b.body.center.x, y, at: time, n: b.mdBounces || 0 };
@@ -861,6 +879,7 @@ export function makeMyDayScene(GameScene) {
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
       for (const it of t.items) {
+        if (it.state === 'up' && it.tapDone) { this.mdTodayEnd(it); continue; }   // 5.7.26: a chore is won on its Nth tap
         if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
         else if (it.state === 'up' && t.clock >= it.end) {
           const b = this.mdTodayBalloon(it);
