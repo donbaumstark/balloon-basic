@@ -71,6 +71,41 @@ export const GUY = {
   headRadius: 12,
   handRadius: 10,
 };
+// 5.7.25 FEEL: every tuned number of the My Day feel pass in one place (My Day only; boards 1-10 never read this block).
+// Measured before (5.7.24, 390x844, full run): speed jumped 0 -> 280 px/s in one frame, a release stopped in 17 ms (5 px), a turnaround took 33 ms
+// (dv 560 px/s in one frame), a finger 200 px away took 2.4 s to settle within 8 px (the speed taper never ended), a long run drained energy 10 % per
+// crossing so after about 9 crossings he dropped to a 126 px/s walk, and a touch gave only a short squash (the pop and coins came on a WIN only).
+export const FEEL = {
+  // -- walking: smooth start, stop and turn (px/s^2 on his sideways speed; keys and finger both go through this)
+  accel: 2400,          // speeding up: 0 -> 280 px/s in about 0.12 s (a 16 px slide)
+  decel: 3200,          // easing to a stop: 280 -> 0 in about 0.09 s (a 13 px slide)
+  turn: 4200,           // reversing: through zero and back up in about 0.14 s each way
+  // -- steering by finger: the speed ramps with the finger's distance from him
+  fullSpeedPx: 110,     // finger this far away (or more) = full run speed (was 150)
+  minSpeed: 46,         // creep speed until he is inside the dead zone, so a close finger never takes seconds to reach (was 0: the taper never ended)
+  deadPx: 6,            // inside this he stops (same as the old STEER_DEAD)
+  // -- energy: a day is long, so My Day drains slower and refills faster (runs of 11 s no longer drop him to a 126 px/s walk)
+  drainMul: 0.4,        // walk / run / hop / air-steer drain x this
+  regenMul: 1.5,        // rest refill x this
+  // -- hops: 130 px sideways in 0.65 s, 80 px high, as before; now they land where you aim
+  hopMin: 60,           // shortest hop when the aim (finger or tap) is nearer than the full hop
+  hopAimSlack: 6,       // px: aims closer than this to a full hop just do the full hop
+  // -- balloons
+  dropV: 150,           // px/s a balloon falls in from the top until his first touch (was 130)
+  dropVRival: 130,      // same for a balloon with a rival (unchanged: tuned by the reach test)
+  fallMinSecs: 3,       // a ceiling-to-floor fall never takes less than this, whatever the Day speed (was 1 s: a fast Day speed made them unreachable)
+  bounceG: 1500,        // gravity on a bounced balloon rising to the ceiling (unchanged: about 0.8 s up)
+  // -- catch feedback: bigger squash that settles faster, a ring and sparks at the touch, a short buzz on a phone
+  squash: 0.42,         // peak squash / stretch of the balloon (was 0.30)
+  squashDecay: 7,       // how fast the wobble dies out (was 6)
+  squashHz: 3.6,        // wobble frequency (was 3.2)
+  squashSecs: 0.7,      // wobble length (was 0.9)
+  ringSecs: 0.32,       // expanding ring at the touch
+  ringGrow: 46,         // ring grows this many px past the balloon
+  sparks: 7,            // little dots flying out in the balloon color
+  sparkDist: 34,        // px they travel
+  buzzMs: 12,           // phone vibration on a catch (0 = off)
+};
 // 5.7.21 CHARACTER: look presets for the big-head cartoon kid (js/character.js). Draw only: hit boxes, arms' reach and walk stay in GUY.
 // CHARACTER_PRESETS.don is the default (Don, from his photos). A later 'max' preset goes next to it; switch with CHARACTER = CHARACTER_PRESETS.max.
 export const CHARACTER_PRESETS = {
