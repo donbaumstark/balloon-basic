@@ -2,14 +2,14 @@
 // The autoplayer steers the guy with the same steer input a finger uses (no teleports, no extra powers) and plays the day by Don's rules:
 //  1. ANCHOR: Work (anchor: true) is the anchor. He roams and takes any other balloon, but keeps a time reserve: when
 //     (walk time to the anchor + AUTO_RULES.anchorMarginSecs) >= the anchor's time to the floor, he drops what he is doing and goes to it.
-//  2. LIGHTS: once Lights is taken he is location-locked there until it ends (the game enforces it; lockException balloons still count).
+//  2. COMMITMENT (5.7.24): once he starts a ref he stays for the rest of that game; once he arrives at Lights he is locked there for COMMIT.lightsMins (15). He catches nothing else (flexible included). Autoplay will not start a commitment that would make him miss Work.
 //  3. LOCATION: rivals come from buildToday (different spots, or two full/exclusive, overlapping in time).
 //  4. RIVAL PICK (one simple rule): higher pay, then higher focus (full > partial > background), then earlier start, then Field 1 (Don: he generally refs Field 1), then listed first.
 //     A balloon he already caught keeps its place. Every pick not settled by pay is logged as a DECISION for Don.
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
 import { payFor, fmtMoney } from './pay.js?v=20261201v5cib';
-import { colorTable } from './rules.js?v=20261201v5cib';   // 5.7.23
+import { colorTable, COMMIT, commitKindOf, commitUntilOf } from './rules.js?v=20261201v5cib';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
 export const AUTO_RULES = {
@@ -43,7 +43,7 @@ export function planDay(items, { committed = [], lockedTo = null, wasSkipped = n
   const keep = [], skip = new Map();
   const order = [...live.filter((it) => committed.includes(it)), ...live.filter((it) => !committed.includes(it)).sort(rankSort)];
   for (const it of order) {
-    if (lockedTo && it !== lockedTo && !it.lockException && it.start < lockedTo.end) { skip.set(it.idx, { by: lockedTo.idx, rule: `locked at ${lockedTo.short} until it ends`, kind: 'lock' }); continue; }
+    if (lockedTo && it !== lockedTo) { const until = lockedTo.commitUntil != null ? lockedTo.commitUntil : lockedTo.end; if (it.start < until) { skip.set(it.idx, { by: lockedTo.idx, rule: `committed at ${lockedTo.short} until ${fmtT(until)}`, kind: 'lock' }); continue; } }
     const blk = keep.find((k) => (k.rivals || []).includes(it.idx));
     if (blk) { const c = compareRank(blk, it), caught = committed.includes(blk); skip.set(it.idx, { by: blk.idx, rule: caught && c.win !== blk ? `already caught ${blk.short} (the rule would pick ${it.short}, but it was out of reach when the earlier rival ended)` : c.rule, caught, kind: 'rival' }); continue; }
     if (wasSkipped.has(it.idx) && it.state === 'up' && !reachable(it)) { skip.set(it.idx, { by: null, rule: 'its rivals are over, but it lands before he can get there', kind: 'late' }); continue; }
@@ -157,6 +157,18 @@ export class AutoPilot {
     if (this.drive) this.flag(it, `${it.anchor ? 'ANCHOR LOST. ' : ''}${why}`);
     this.ev(it.state, it, { expected: false });
   }
+  wouldMissAnchor(it) {   // 5.7.24: do not start a ref or Lights commitment if Work would hit the floor before he is free and can get back
+    const sc = this.sc, t = sc.today; if (!it || !t || it.flexible) return false;
+    if (!commitKindOf(it) || this.firstCatch.has(it.idx) || it.commitUntil != null) return false;
+    const anc = t.items.find((i) => i.anchor && i.state === 'up'), ab = anc && sc.mdTodayBalloon(anc);
+    if (!anc || !ab || !ab.body || ab.mdWorkPaused) return false;
+    const until = commitUntilOf(it, t.clock); if (until == null) return false;
+    const commitSecs = Math.max(0, (until - t.clock) / (sc.mdDaySpeed ? sc.mdDaySpeed() : 4));
+    const workLeft = sc.mdGroundSecs(ab); if (!Number.isFinite(workLeft)) return false;
+    const bx = (sc.mdTodayBalloon(it) && sc.mdTodayBalloon(it).body) ? sc.mdTodayBalloon(it).body.center.x : sc.guy.body.center.x;
+    const walk = Math.abs(ab.body.center.x - bx) / sc.mdWalkSpeed();
+    return commitSecs + walk + AUTO_RULES.anchorMarginSecs >= workLeft;
+  }
   steerTo(x) {
     const sc = this.sc, g = sc.guy.body.center.x, rem = x - g;
     sc.steer.id = 99; sc.steer.sx = Math.abs(rem) > 14 ? g + Math.sign(rem) * 160 : x;   // full walk speed until close, then settle on the spot
@@ -169,6 +181,10 @@ export class AutoPilot {
     if (t.over) { if (t.summary && !this.report) this.finish(); if (this.drive) sc.steer.id = null; return; }
     if (!this.drive) return;
     const v = sc.mdWalkSpeed(), g = sc.guy.body.center.x, items = t.items;
+    if (sc.mdLockedTo) {   // 5.7.24: stay on the committed balloon; he cannot leave or catch anything else until it lifts
+      const lb = sc.mdTodayBalloon(sc.mdLockedTo);
+      if (lb && lb.body) { this.steerTo(lb.body.center.x); if (this.label) this.label.setText(`AUTO \u00b7 LOCKED ${sc.mdLockedTo.short}`); this.target = lb; return; }
+    }
     let target = null, why = '';
     const anc = items.find((i) => i.anchor && i.state === 'up'), ab = anc && sc.mdTodayBalloon(anc);
     const ancOk = ab && ab.body && !ab.mdWorkPaused && !(sc.mdLockedTo && sc.mdLockedTo !== anc) && this.plan.keep.has(anc.idx);
@@ -186,10 +202,18 @@ export class AutoPilot {
       let best = null, bd = Infinity, any = null, ad = Infinity, flex = null, fd = Infinity;
       for (const it of items) {
         if (it.state !== 'up' || it.anchor || !this.plan.keep.has(it.idx)) continue;
-        if (sc.mdLockedTo && sc.mdLockedTo !== it && !it.lockException) continue;
+        if (sc.mdLockedTo && sc.mdLockedTo !== it) continue;
         const b = sc.mdTodayBalloon(it); if (!b || !b.body || b.mdSafe || b.mdLockRise || b.mdWorkPaused) continue;
         const left = sc.mdGroundSecs(b); if (!Number.isFinite(left)) continue;
         const reach = Math.abs(b.body.center.x - g) / v;
+        if (!this.firstCatch.has(it.idx) && this.wouldMissAnchor(it)) {   // starting this commitment would make him miss Work
+          const anc = sc.today.items.find((i) => i.anchor && i.state === 'up');
+          if (!this.skipSeen.has(it.idx) || this.skipSeen.get(it.idx).kind !== 'anchor') {
+            this.skipSeen.set(it.idx, { by: anc ? anc.idx : null, rule: 'starting this commitment would make him miss Work', kind: 'anchor' });
+            this.ev('skip', it, { rule: 'would miss Work' });
+          }
+          continue;
+        }
         if (it.flexible) { if (reach < left && left < fd) { fd = left; flex = b; } continue; }   // 5.7.23: flexible balloons are low priority, handled below
         if (reach < left && left < bd) { bd = left; best = b; }
         if (left < ad) { ad = left; any = b; }

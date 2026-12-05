@@ -8,7 +8,7 @@ import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cib';
 import { getSettings } from './settings.js?v=20261201v5cib';
 import { playChime } from './sound.js?v=20261201v5cib';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cib';
-import { colorRule, colorIdOf } from './rules.js?v=20261201v5cib';   // 5.7.23 color rule table   // 5.7.22 autoplay + run log
+import { colorRule, colorIdOf, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf } from './rules.js?v=20261201v5cib';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -152,8 +152,8 @@ export function buildToday(data) {
     const all = !!e.allDay || hm(e.start) == null || hm(e.end) == null;
     let start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
     const pay = e.pay === 'ref' || e.pay === 'spark' || e.pay === 'work' ? e.pay : null;
-    const cr = colorRule(e), special = pay === 'ref' || pay === 'spark' || pay === 'work';   // 5.7.23: the color gives the defaults; fields on the event override them
-    const flexible = typeof e.flexible === 'boolean' ? e.flexible : (!!cr.flexible && !special);   // flexible: info-only / optional, no place, never a full-focus rival
+    const cr = colorRule(e), special = pay === 'ref' || pay === 'spark' || pay === 'work';   // 5.7.24: location decides placed vs flexible; color gives category and focus; fields on the event override them
+    const flexible = typeof e.flexible === 'boolean' ? e.flexible : defaultFlexible(e);   // flexible: no calendar location (Work and pausesWork stay placed)
     const movable = typeof e.movable === 'boolean' ? e.movable : (pay === 'ref' || pay === 'spark' ? false : !!cr.movable);   // a ref game or a Spark trip is fixed
     const category = typeof e.category === 'string' && e.category.trim() ? e.category.trim().slice(0, 16) : (pay === 'ref' ? 'ref' : pay === 'spark' ? 'job' : pay === 'work' ? 'work' : cr.category);
     const legs = pay === 'spark' ? sparkLegs() : null;   // 5.7.20: Spark = pickup, then one bounce timer per stop; the event runs from pickup to the last stop
@@ -165,9 +165,12 @@ export function buildToday(data) {
       pay, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
-      loc: !flexible && typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: flexible ? HOME_SPOT : locKey(e.loc, e.title),   // 5.7.22 location (empty = home); 5.7.23: a flexible balloon has no place
-      colorId: colorIdOf(e), category, flexible, movable, type: movable ? 'movable' : 'fixed', colorClear: special ? true : (cr.clear && (typeof e.flexible !== 'boolean' || e.flexible === !!cr.flexible)),   // clear from the color (or from the pay tag); an override that disagrees with the color default is not clear colorName: cr.name, colorNote: cr.note, defaultFlexible: !!cr.flexible && !special,
-      overrides: ['flexible', 'movable', 'category', 'focus', 'exclusive', 'anchor', 'lockException', 'keepLoc'].filter((k) => e[k] !== undefined), overrideNote: typeof e.overrideNote === 'string' ? e.overrideNote.slice(0, 200) : '',
+      loc: !flexible && typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: flexible ? HOME_SPOT : locKey(e.loc, e.title),   // 5.7.22 location (empty = home); 5.7.24: a flexible balloon has no place
+      colorId: colorIdOf(e), category, flexible, movable, type: movable ? 'movable' : 'fixed', colorName: cr.name, colorNote: cr.note,
+      hasLoc: hasRealLoc(e), defaultFlexible: defaultFlexible(e),
+      colorClear: typeof e.flexible !== 'boolean',   // 5.7.24: placed vs flexible is settled by location (or Work / pausesWork); a flexible override is the only unclear case
+      commitMins: Number.isFinite(Number(e.commitMins)) && Number(e.commitMins) > 0 ? Math.min(180, Math.max(1, Number(e.commitMins))) : null,
+      overrides: ['flexible', 'movable', 'category', 'focus', 'exclusive', 'anchor', 'lockException', 'keepLoc', 'commitMins'].filter((k) => e[k] !== undefined), overrideNote: typeof e.overrideNote === 'string' ? e.overrideNote.slice(0, 200) : '',
       anchor: e.anchor === true, lockException: e.lockException === true,   // 5.7.22: the anchor balloon (autoplay keeps a time reserve for it); a balloon that still counts while he is locked at Lights
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
@@ -257,11 +260,12 @@ export function makeMyDayScene(GameScene) {
     }
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
-      if (this.mdLockedTo && b.mdToday !== this.mdLockedTo && !(b.mdToday && b.mdToday.lockException)) return false;   // 5.7.22 Lights: once taken he is location-locked there until it ends; other touches do not count (unless flagged lockException)
+      if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.24: while committed (a ref game, or Lights for COMMIT.lightsMins) no other balloon counts, flexible included
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
+        if (b.mdToday) this.mdStartCommit(b.mdToday);   // 5.7.24: first touch of a ref (or any other committing balloon) starts the commitment
         if (b.mdToday && b.mdToday.legs) this.mdLegHit(b, time);   // 5.7.21 Spark: a hit completes this leg; the next leg starts falling right away (no ceiling wait)
         else if (b.mdToday) {
           if (b.mdWorkPaused) { /* Work stays frozen at the top while an orange balloon is up */ }
@@ -709,10 +713,20 @@ export function makeMyDayScene(GameScene) {
       }
       if (pause) this.mdResumeWork();
     }
-    mdStartLockRise(b, time) {   // 5.7.17 Lights: after a touch it rises for lockMins game minutes; he is locked to it and other hits do not count
+    mdCommitKind(it) { return commitKindOf(it); }
+    mdCommitUntil(it, fromClock) { return commitUntilOf(it, fromClock != null ? fromClock : (this.today && this.today.clock) || 0); }
+    mdCommitLeft() { const it = this.mdLockedTo, t = this.today; if (!it || !t) return 0; return Math.max(0, (it.commitUntil != null ? it.commitUntil : it.end) - t.clock); }
+    mdStartCommit(it) {   // 5.7.24: once he starts a ref he is in for the rest of the game; once he arrives at Lights he is locked for COMMIT.lightsMins
+      const t = this.today; if (!it || !t || it.commitUntil != null) return false;
+      const until = this.mdCommitUntil(it, t.clock); if (until == null) return false;
+      it.commitUntil = until; it.commitKind = this.mdCommitKind(it);
+      this.mdLockedTo = it;
+      return true;
+    }
+    mdStartLockRise(b, time) {   // 5.7.17 Lights: after a touch it rises for lockMins game minutes; 5.7.24: the catch-nothing commitment is COMMIT.lightsMins from arrival
       const it = b.mdToday, t = this.today; if (!it || !t || !b.body) return;
       b.mdFalling = false; b.mdSlowFall = false; b.mdLockRise = true;
-      it.lockUntil = t.clock + it.lockMins; this.mdLockedTo = it;
+      it.lockUntil = t.clock + it.lockMins; this.mdStartCommit(it); this.mdLockedTo = it;
       const dest = MYDAY_CEIL_Y + b.r, T = Math.max(0.2, it.lockMins / daySpeed()), d = Math.max(8, b.body.center.y - dest);
       b.body.setGravityY(0); b.body.setVelocity(0, -d / T);
       b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.hits = (b.hits || 0) + 1;
@@ -749,7 +763,10 @@ export function makeMyDayScene(GameScene) {
     mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); } }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
-      if (this.mdLockedTo && (this.mdLockedTo.state !== 'up' || !t.items.includes(this.mdLockedTo))) this.mdLockedTo = null;   // 5.7.22: Lights ended (won, gone or lost): the location lock lifts
+      if (this.mdLockedTo) {   // 5.7.24: the commitment lifts when its time is up (Lights: COMMIT.lightsMins) or the balloon leaves play (a ref ends)
+        const lk = this.mdLockedTo;
+        if (lk.state !== 'up' || !t.items.includes(lk) || (lk.commitUntil != null && t.clock >= lk.commitUntil && !this.balloons.some((b) => b.mdToday === lk && b.mdLockRise))) this.mdLockedTo = null;
+      }
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (!t.over) {
         t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
@@ -797,7 +814,12 @@ export function makeMyDayScene(GameScene) {
       const t = this.today; if (!t || !this.mdClockText) return;
       const c = this.mdTodayCounts();
       this.mdClockText.setText(`${t.label.split(' ')[0]} ${fmtClock(t.clock)}${t.over ? ' \u00b7 over' : ''}`);
-      this.mdSumText.setText(t.over ? `You won ${c.won} of ${c.total}` : `won ${c.won}  lost ${c.lost}  ${c.waiting} to come`);
+      if (!t.over && this.mdLockedTo) {
+        const left = this.mdCommitLeft(), kind = this.mdLockedTo.commitKind === 'ref' ? 'game' : 'lock';
+        this.mdSumText.setText(`LOCKED \u00b7 ${this.mdLockedTo.short} \u00b7 ${fmtLeft(left)} left`).setColor('#ffb74d');
+      } else {
+        this.mdSumText.setText(t.over ? `You won ${c.won} of ${c.total}` : `won ${c.won}  lost ${c.lost}  ${c.waiting} to come`).setColor('#9a9e98');
+      }
       const y = hourY(t.clock / 60), g = this.mdMarker; g.clear();
       g.lineStyle(1, 0x38c7e0, 0.18).lineBetween(30, y, WIDTH - WALL, y);
       g.fillStyle(0x38c7e0, 0.95).fillTriangle(8, y - 5, 8, y + 5, 17, y);
