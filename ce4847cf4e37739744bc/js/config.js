@@ -187,6 +187,7 @@ export const LUNCH = {
   color: '#F4511E',     // Tangerine while on lunch
   label: 'Lunch',       // shown on the balloon while orange
   slackMins: 3,
+  slots: [690, 720, 750, 780, 810],   // 5.7.29: lunch time choices on the Lunch chip (game minutes): 11:30 12:00 12:30 1:00 1:30; the calendar lunch is always one of them
   dueFallSecs: 2.5,     // 5.7.27: Work coming back from Team Ties after the lunch start falls this fast (real seconds, ceiling to hands) so lunch goes out soon after 12:30         // a Work tap this many game minutes before the lunch start still starts lunch (a tap that lands at 12:30 on the dot)
 };
 export const PAY = {
