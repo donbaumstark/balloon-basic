@@ -164,8 +164,12 @@ export const PAY = {
       { at: '19:00' }, { at: '19:06' }, { at: '19:20' }, { at: '19:33', note: '40-50 lb item', heavy: true }, { at: '19:40' }, { at: '19:45' }, { at: '19:55' },
     ],
   },
-  // Work: PLACEHOLDER rate only. Don's Capital One pay is not stored anywhere. Replace perHour with the real number, then set toWallet true.
-  work: { label: 'Work', placeholder: true, perHour: 20, toWallet: false, note: 'PLACEHOLDER $20/h: not real pay. Shown as an estimate, not banked in the wallet.' },
+  // Work: game pay per hour of the Work balloon (a 9 h Work balloon pays 9 x 26 = $234.00). Banked in the wallet when it is won.
+  workHourly: 26,
+  work: { label: 'Work' },
+  // Christmas Lights COSTS money when it is caught (the first touch): dollars by weekday, taken out of the wallet. Days not listed use lightsCostDefault.
+  lightsCost: { sun: 10, thu: 10, fri: 15, sat: 15 },
+  lightsCostDefault: 10,
   // Later: a helper can be assigned to a balloon (item.helper = id, or scene.mdAssignHelper(idx, id)); the helper then gets that balloon's money. Data only, no UI yet.
   helperShare: 1,      // share of a balloon's pay that goes to its helper (1 = all of it)
 };

@@ -2,7 +2,7 @@
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL } from './config.js?v=20261201v5cic';
-import { payFor, bankWin, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cic';   // 5.7.20 money
+import { payFor, bankWin, spendCost, costFor, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cic';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cic';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cic';
 import { getSettings } from './settings.js?v=20261201v5cic';
@@ -163,7 +163,7 @@ export function buildToday(data) {
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : null,   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
  hitSecs: Number.isFinite(Number(e.hitSecs)) && Number(e.hitSecs) > 0 ? Math.min(300, Math.max(1.5, Number(e.hitSecs))) : null,
       oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, pausesWork: e.pausesWork === true,
-      pay, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
+      pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
       loc: !flexible && typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: flexible ? HOME_SPOT : locKey(e.loc, e.title),   // 5.7.22 location (empty = home); 5.7.24: a flexible balloon has no place
@@ -313,6 +313,7 @@ export function makeMyDayScene(GameScene) {
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
+        if (b.mdToday && b.mdToday.cost) this.mdChargeCost(b.mdToday, { x: b.body.center.x, y: by0 });   // 5.7.25: catching Christmas Lights costs money
         this.mdCatchFx(b, by0, time);   // 5.7.25: ring, sparks and a buzz on every catch (Lights and Spark legs too)
         if (b.mdToday && b.mdToday.lockMins && !b.mdSafe) { this.mdStartLockRise(b, time); return hit; }
         if (b.mdToday) this.mdStartCommit(b.mdToday);   // 5.7.24: first touch of a ref (or any other committing balloon) starts the commitment
@@ -547,7 +548,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
       this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
-      this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
+      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
@@ -571,7 +572,7 @@ export function makeMyDayScene(GameScene) {
     }
     // ---- 5.7.20 money: HUD counter, coin burst, wallet ----
     mdMoneyInit() {
-      this.wallet = loadWallet(); this.dayCents = 0; this.estCents = 0; this.helperCents = 0; this.moneyShown = 0; this.moneyHoldUntil = 0;
+      this.wallet = loadWallet(); this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.helperCents = 0; this.moneyShown = 0; this.moneyHoldUntil = 0;
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal', stroke: '#0f1210', strokeThickness: 3 });
       this.moneyText = mk('16px', '#f2c94c', 'bold').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, 55).setDepth(9);   // centered under the clock and the won/lost line: clear of the "N up" count and the legend
       this.walletText = mk('10px', '#9a9e98').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, 68).setDepth(9);
@@ -579,7 +580,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdMoneyText() {
       if (!this.moneyText) return;
-      const a = fmtMoney(Math.round(this.moneyShown || 0)), b = `wallet ${fmtMoney(this.wallet ? this.wallet.cents : 0)}${this.estCents ? ` \u00b7 +${fmtMoney(this.estCents).replace('.00', '')} est` : ''}`;
+      const a = fmtMoney(Math.round(this.moneyShown || 0)), b = `wallet ${fmtMoney(this.wallet ? this.wallet.cents : 0)}`;
       if (this.moneyText.text !== a) this.moneyText.setText(a);
       if (this.walletText.text !== b) this.walletText.setText(b);
     }
@@ -592,7 +593,7 @@ export function makeMyDayScene(GameScene) {
       }
       this.mdMoneyText();
     }
-    moneyState() { return { dayCents: this.dayCents || 0, estCents: this.estCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '' }; }
+    moneyState() { return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '' }; }
     mdAssignHelper(idx, helperId) {   // data only (no UI yet): that balloon's money goes to this helper instead of the player
       const it = this.today && this.today.items[idx]; if (!it) return false;
       it.helper = helperId ? String(helperId).slice(0, 24) : null; return true;
@@ -600,22 +601,43 @@ export function makeMyDayScene(GameScene) {
     mdPayWin(it, pos) {
       const r = bankWin(this.wallet, it, (this.today && this.today.date) || 'day', new Date().toISOString());
       if (!r || r.cents <= 0) return;
-      it.paid = r.cents; it.paidPlaceholder = r.placeholder; it.paidTo = r.who;
-      if (r.placeholder) this.estCents += r.cents; else { this.dayCents += r.playerCents; this.helperCents += r.cents - r.playerCents; }
+      it.paid = r.cents; it.paidTo = r.who;
+      this.dayCents += r.playerCents; this.earnedCents += r.playerCents; this.helperCents += r.cents - r.playerCents;
       this.moneyHoldUntil = this.time.now + 750;
-      Rec.event(this.time.now, 'myday-pay', { title: it.title, cents: r.cents, to: r.who, placeholder: r.placeholder });
-      this.mdCoinBurst(pos.x, pos.y, r.cents, r.placeholder);
+      Rec.event(this.time.now, 'myday-pay', { title: it.title, cents: r.cents, to: r.who });
+      this.mdCoinBurst(pos.x, pos.y, r.cents);
       this.mdMoneyText();
     }
-    mdCoinBurst(x, y, c, placeholder) {
-      const n = Math.max(6, Math.min(18, Math.round(6 + c / 700))), tx = WIDTH / 2, ty = 55, fill = placeholder ? 0xc8ccd0 : 0xf2c94c, edge = placeholder ? 0x7d8590 : 0xa67c00;
+    mdChargeCost(it, pos) {   // the first catch of a costing balloon (Lights) takes its price out of the wallet; the coins fly out of the counter to the balloon
+      if (!it || it.spent || !this.wallet) return;
+      const r = spendCost(this.wallet, it, (this.today && this.today.date) || '', new Date().toISOString());
+      if (!r) return;
+      it.spent = r.cents;
+      this.dayCents -= r.cents; this.spentCents += r.cents;
+      this.moneyHoldUntil = this.time.now + 750;
+      Rec.event(this.time.now, 'myday-cost', { title: it.title, cents: r.cents, weekday: r.weekday, wallet: r.wallet });
+      this.mdCoinOut(pos.x, pos.y, r.cents);
+      this.mdMoneyText();
+    }
+    mdCoinOut(x, y, c) {   // coin-out: coins leave the money counter and fly to the balloon, a red -$ rises from the counter
+      const n = Math.max(5, Math.min(12, Math.round(5 + c / 400))), sx = WIDTH / 2, sy = 55;
+      for (let i = 0; i < n; i++) {
+        const coin = this.add.circle(sx, sy, 6.5, 0xf2c94c).setStrokeStyle(2, 0xa67c00).setDepth(9.5);
+        this.tweens.add({ targets: coin, x: x + ((i % 3) - 1) * 14, y: y + (Math.floor(i / 3) % 2) * 10, scale: 0.7, alpha: 0.2, duration: 620, delay: i * 40, ease: 'Cubic.In', onComplete: () => coin.destroy() });
+      }
+      const amt = this.add.text(sx, 84, `-${fmtMoney(c)}`, { fontFamily: 'system-ui, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#ff7b72', stroke: '#1a1d1a', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
+      this.tweens.add({ targets: amt, y: amt.y + 46, alpha: 0, duration: 1500, onComplete: () => amt.destroy() });
+      if (this.moneyText) this.tweens.add({ targets: this.moneyText, scale: 1.3, duration: 120, delay: 700, yoyo: true });
+    }
+    mdCoinBurst(x, y, c) {
+      const n = Math.max(6, Math.min(18, Math.round(6 + c / 700))), tx = WIDTH / 2, ty = 55, fill = 0xf2c94c, edge = 0xa67c00;
       for (let i = 0; i < n; i++) {
         const ang = -Math.PI / 2 + ((i + 0.5) / n - 0.5) * Math.PI * 1.7, dist = 44 + (i % 3) * 20;
         const coin = this.add.circle(x, y, 6.5, fill).setStrokeStyle(2, edge).setDepth(9.5);
         this.tweens.add({ targets: coin, x: x + Math.cos(ang) * dist, y: y + Math.sin(ang) * dist, duration: 260, ease: 'Cubic.Out',
           onComplete: () => this.tweens.add({ targets: coin, x: tx, y: ty, scale: 0.5, duration: 520, delay: i * 22, ease: 'Cubic.In', onComplete: () => coin.destroy() }) });
       }
-      const amt = this.add.text(x, Math.max(100, y - 24), `${placeholder ? '~' : '+'}${fmtMoney(c)}`, { fontFamily: 'system-ui, sans-serif', fontSize: '20px', fontStyle: 'bold', color: placeholder ? '#c8ccd0' : '#7ee08a', stroke: '#1a1d1a', strokeThickness: 4 }).setOrigin(0.5).setDepth(9.6);
+      const amt = this.add.text(x, Math.max(100, y - 24), `+${fmtMoney(c)}`, { fontFamily: 'system-ui, sans-serif', fontSize: '20px', fontStyle: 'bold', color: '#7ee08a', stroke: '#1a1d1a', strokeThickness: 4 }).setOrigin(0.5).setDepth(9.6);
       this.tweens.add({ targets: amt, y: amt.y - 60, alpha: 0, duration: 1700, onComplete: () => amt.destroy() });
       if (this.moneyText) this.tweens.add({ targets: this.moneyText, scale: 1.3, duration: 120, delay: 800, yoyo: true });
     }
@@ -861,18 +883,18 @@ export function makeMyDayScene(GameScene) {
       const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold) => this.add.text(WIDTH / 2, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       objs.push(dim, tx(158, `${t.label} is over`, '14px', '#9a9e98'), tx(192, `You won ${c.won} of ${c.total}`, '28px', '#f2c94c', true));
-      const est = this.estCents ? `  (+ ${fmtMoney(this.estCents)} est, placeholder)` : '';
-      objs.push(tx(219, `Earned ${fmtMoney(this.dayCents)}${est}`, '14px', '#7ee08a', true));   // 5.7.20: the day's pay
+      const spent = this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '';
+      objs.push(tx(219, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '14px', '#7ee08a', true));   // 5.7.20: the day's pay
       const g = this.add.graphics().setDepth(21); objs.push(g);
       t.items.forEach((it, i) => {
         const x = 70 + (i % 4) * 83, y = 250 + Math.floor(i / 4) * 66, won = it.state === 'won', col = parseInt(it.color.slice(1), 16);
         if (won) g.fillStyle(col, 1).fillEllipse(x, y, 30, 36); else g.fillStyle(0x6f6d66, 0.25).fillEllipse(x, y, 30, 36).lineStyle(1.5, 0x6f6d66, 0.9).strokeEllipse(x, y, 30, 36);
         g.lineStyle(1, 0x9a9890, 0.8).lineBetween(x, y + 18, x - 2, y + 28);
-        objs.push(tx(y + 36, (won ? '' : 'x ') + it.short + (won && it.paid ? ` ${it.paidPlaceholder ? '~' : ''}${fmtMoney(it.paid).replace('.00', '')}` : ''), '10px', won ? '#eceae4' : '#7d8590'));
+        objs.push(tx(y + 36, (won ? '' : 'x ') + it.short + (won && it.paid ? ` ${fmtMoney(it.paid).replace('.00', '')}` : '') + (it.spent ? ` -${fmtMoney(it.spent).replace('.00', '')}` : ''), '10px', won ? '#eceae4' : '#7d8590'));
       });
       objs.push(tx(498, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
       objs.push(tx(520, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
-      t.summary = { won: c.won, total: c.total, cents: this.dayCents, estCents: this.estCents, objs };
+      t.summary = { won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
       this.mdTodayUi();
     }

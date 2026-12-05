@@ -3,7 +3,7 @@
   "label": "Thu Dec 3 (Spark)",
   "tz": "America/New_York",
   "source": "TEST DAY for the Spark trip (GAM-57 / 5.7.20). Work, the real ref games that overlap the evening, and the Spark trip #9025 (Walmart Celina #1433, 5:32-7:55 PM). Spark and the ref games overlap and are exclusive: pick one at a time, like the real day.",
-  "payNote": "pay: ref = $30 per game; spark = $68.45 for the whole route (legs and stops in js/config.js PAY.spark); work = PLACEHOLDER rate (not banked).",
+  "payNote": "pay: ref = $30 per game; spark = $68.45 for the whole route (legs and stops in js/config.js PAY.spark); work = $26 per hour game pay.",
   "events": [
     {
       "title": "Work",

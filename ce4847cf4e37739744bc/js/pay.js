@@ -23,13 +23,29 @@ export function saveWallet(w) {
   try { localStorage.setItem(WALLET_KEY, JSON.stringify({ v: 1, cents: w.cents, helpers: w.helpers, ledger: w.ledger.slice(-60), paid: w.paid })); } catch (e) { /* ignore */ }
 }
 
-// What a Today item pays when won: { cents, kind, label, placeholder, toWallet } or null (no pay on this balloon).
+// What a Today item pays when won: { cents, kind, label, toWallet } or null (no pay on this balloon).
 export function payFor(it) {
   if (!it || !it.pay) return null;
-  if (it.pay === 'ref') return { kind: 'ref', label: PAY.ref.label, cents: cents(PAY.ref.perGame), placeholder: false, toWallet: true };
-  if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), placeholder: false, toWallet: true };
-  if (it.pay === 'work') return { kind: 'work', label: PAY.work.label, cents: cents(PAY.work.perHour * ((it.end - it.start) / 60)), placeholder: !!PAY.work.placeholder, toWallet: !!PAY.work.toWallet };
+  if (it.pay === 'ref') return { kind: 'ref', label: PAY.ref.label, cents: cents(PAY.ref.perGame), toWallet: true };
+  if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), toWallet: true };
+  if (it.pay === 'work') return { kind: 'work', label: PAY.work.label, cents: cents(PAY.workHourly * ((it.end - it.start) / 60)), toWallet: true };
   return null;
+}
+// What a Today item COSTS when it is caught (Christmas Lights): { cents, kind, label } or null. dateStr is the day as YYYY-MM-DD; the price is by weekday.
+export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const weekdayOf = (dateStr) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || '')); return m ? WEEKDAYS[new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay()] : null; };
+export function costFor(it, dateStr) {
+  if (!it || it.cost !== 'lights') return null;
+  const d = weekdayOf(dateStr), v = d && Object.prototype.hasOwnProperty.call(PAY.lightsCost, d) ? PAY.lightsCost[d] : PAY.lightsCostDefault;
+  return { kind: 'lights', label: 'Christmas Lights', cents: cents(v), weekday: d };
+}
+// Take a cost out of the wallet (never below $0). Returns { cents, taken, wallet } for the caller to show.
+export function spendCost(w, it, dayKey, nowIso) {
+  const c = costFor(it, dayKey); if (!c || c.cents <= 0) return null;
+  const taken = Math.min(c.cents, w.cents); w.cents -= taken;
+  w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: 'cost', cents: -c.cents, taken: -taken });
+  saveWallet(w);
+  return { cents: c.cents, taken, wallet: w.cents, weekday: c.weekday };
 }
 // Spark legs from PAY.spark (minutes of the day): { at, note, heavy }.
 export function sparkLegs() {
@@ -54,8 +70,8 @@ export function bankWin(w, it, dayKey, nowIso) {
     if (who) w.helpers[who] = (w.helpers[who] || 0) + helperC;
     if (banked) w.cents += playerC;
     w.paid[key] = nowIso || 1;
-    w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: p.kind, cents: p.cents, who: who || 'player', placeholder: p.placeholder, banked });
+    w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: p.kind, cents: p.cents, who: who || 'player', banked });
   }
   saveWallet(w);
-  return { cents: dup ? 0 : p.cents, playerCents: dup ? 0 : playerC, who: who || 'player', placeholder: p.placeholder, banked, dup, wallet: w.cents };
+  return { cents: dup ? 0 : p.cents, playerCents: dup ? 0 : playerC, who: who || 'player', banked, dup, wallet: w.cents };
 }
