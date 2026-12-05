@@ -328,6 +328,7 @@ export function makeMyDayScene(GameScene) {
     checkHit(time, s, b, body, who, hc = null) {
       if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.24: while committed (a ref game, or Lights for COMMIT.lightsMins) no other balloon counts, flexible included
       if (b.mdToday && b.mdToday.isTv && this.mdTvBlocked(b.mdToday)) return false;   // 5.7.26: one TV: while another show is up (TVS), this one cannot be counted
+      if (b.mdLockRise) return false;   // 5.7.26: during Lights' 15-min lock the balloon is rising: touches do not count and cannot extend the lock
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
       if (hit && who === 'guy' && b.mdRise) {
@@ -513,7 +514,8 @@ export function makeMyDayScene(GameScene) {
           b.mdToday.state = 'gone'; this.mdTodayUi();
         } else {
           b.mdToday.state = 'lost'; b.mdToday.lostEver = true;
-          const lt = this.add.text(b.body.center.x, Math.min(FLOOR_Y - 30, b.body.center.y), 'LOST', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff6b6b', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+          const refLoss = b.mdToday.pay === 'ref'; b.mdToday.missed = !refLoss;   // 5.7.26: a ref landing loses its $30 game; chores, TV and the rest are just missed (no penalty)
+          const lt = this.add.text(b.body.center.x, Math.min(FLOOR_Y - 30, b.body.center.y), refLoss ? 'LOST' : 'MISSED', { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: refLoss ? '#ff6b6b' : '#c9d1c9', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
           this.tweens.add({ targets: lt, y: lt.y - 40, alpha: 0, duration: 1200, onComplete: () => lt.destroy() });
           this.mdTodayUi();
           if (b.mdToday.pausesWork) this.mdResumeWork();
@@ -784,6 +786,12 @@ export function makeMyDayScene(GameScene) {
       if (it.short === 'Work') return C;   // (1) Work is always the center anchor
       const upOf = (pred) => (t.items || []).filter((o) => o !== it && o.state === 'up' && pred(o)).map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
       const side = (o) => o.exclusive || !!(o.rivals && o.rivals.length);   // 5.7.22: a location rival goes to a wall like an exclusive one
+      if (it.lockMins) {   // 5.7.26: Lights goes to the wall farthest from everything else in the air (a tie goes to the right wall)
+        const others = upOf(() => true);
+        if (!others.length) return it.idx % 2 ? lo : hi;
+        const dist = (x) => Math.min(...others.map((p) => Math.abs(p - x)));
+        return dist(lo) > dist(hi) + 0.5 ? lo : hi;
+      }
       if (side(it)) {   // (3) mutually exclusive balloons go to the far side walls; two that overlap get opposite walls
         const xs = upOf(side), full = !!(it.exclusive || it.focus === 'full');
         const sub = /\b(?:field|court|rink|pitch)\s*#?\s*(\d+)/i.exec(`${it.loc || ''} ${it.title || ''}`);
@@ -927,9 +935,10 @@ export function makeMyDayScene(GameScene) {
     mdTodayEnd(it) {   // the window closed with the balloon still up
       if (it.lunchState === 'out') { it.lunchUnpaid += Math.max(0, Math.min(this.today.clock, it.end) - it.lunchOutAt); it.lunchState = 'done'; it.lunchInAt = Math.min(this.today.clock, it.end); }
       const b = this.mdTodayBalloon(it);
-      if ((it.slowFall || it.lockMins) && !(b && (b.hits || it.lockUntil))) {   // never touched: just gone, no penalty
+      if ((it.slowFall || it.lockMins) && (!(b && (b.hits || it.lockUntil)) || (it.tapsFinish && !it.tapDone))) {   // never touched, or touched but not the 2nd tap (5.7.26): just gone, no penalty beyond what was paid at arrival
         it.state = 'gone'; this.mdTodayLeave(it, false); this.mdTodayUi(); return;
       }
+      if (it.tapsFinish && it.taps && !it.tapDone) { this.mdTodayLeave(it, false); it.state = 'lost'; it.missed = true; this.mdTodayUi(); return; }   // 5.7.26: a chore is won only on its last tap; the window closing first is a plain miss (no penalty)
       if (it.putBack || it.lostEver || (it.legs && (it.legsDone || 0) < it.legs.length)) { this.mdTodayLeave(it, false); it.state = 'lost'; this.mdTodayUi(); return; }   // a put-back balloon cannot be won; a Spark route with a missed leg is lost
       it.state = 'won'; this.today.wonOrder.push(it.idx);
       this.mdPayWin(it, b && b.body ? { x: b.body.center.x, y: b.body.center.y } : { x: WIDTH / 2, y: 200 });   // 5.7.20: money only for a WON balloon
