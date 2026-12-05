@@ -54,13 +54,13 @@ export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.part
 export const hitFallSecs = (it) => {
   const secs = Math.max(1, it.hitSecs || focusSecs(it.focus, (it.end - it.start) || 60));
   if (it.hitFixed || it.focus === 'background') return secs;
-  return Math.max(1, secs * FOCUS_DAY_SPEED / daySpeed());
+  return Math.max(FEEL.fallMinSecs, secs * FOCUS_DAY_SPEED / daySpeed());   // 5.7.25: never faster than fallMinSecs ceiling to floor, so a fast Day speed stays fair
 };
 
 export const MYDAY_CEIL_Y = MYDAY_SCALE_TOP_Y + 4;   // top of the room: the only thing that ever stops a rising balloon
-const BOUNCE_G = 1500;   // px/s^2 while a bounced balloon rises: a quick springy pop, then the slow float starts at the peak
-export const EXCL_DROP_V = 130;   // px/s for a balloon with a conflicting rival (tuned by the reach test)
-const DROP_V = 130;      // px/s: a Today balloon falls in from the top at least this fast until his first touch
+const BOUNCE_G = FEEL.bounceG;   // (5.7.25 FEEL) px/s^2 while a bounced balloon rises: a quick springy pop, then the slow float starts at the peak
+export const EXCL_DROP_V = FEEL.dropVRival;   // px/s for a balloon with a conflicting rival (tuned by the reach test)
+const DROP_V = FEEL.dropV;      // (5.7.25 FEEL; was 130) px/s: a Today balloon falls in from the top at least this fast until his first touch
 export const isMyDayPath = () => {   // 5.7.21: /myday/ or /myday/index.html boots My Day with no query string
   try {
     const p = location.pathname || '';
@@ -326,6 +326,7 @@ export function makeMyDayScene(GameScene) {
         }
         const v0 = Math.sqrt(2 * BOUNCE_G * b.mdRise);
         b.body.setVelocityY(-v0); b.body.setGravityY(BOUNCE_G);
+        if (who === 'guy') { b.mdFx = { x: b.body.center.x, y: by0, at: time, n: (b.mdBounces || 0) }; if (FEEL.buzzMs > 0 && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(FEEL.buzzMs); } catch (e) { /* no haptics here */ } } }   // 5.7.25 catch feedback
         b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
       }
       return hit;
@@ -334,11 +335,23 @@ export function makeMyDayScene(GameScene) {
     roomWobble(b, now = this.time ? this.time.now : 0) {
       if (!b.mdHitAt) return 0;
       const t = (now - b.mdHitAt) / 1000;
-      if (t < 0 || t > 0.9) return 0;
-      return 0.3 * Math.exp(-6 * t) * Math.cos(2 * Math.PI * 3.2 * t);
+      if (t < 0 || t > FEEL.squashSecs) return 0;
+      return FEEL.squash * Math.exp(-FEEL.squashDecay * t) * Math.cos(2 * Math.PI * FEEL.squashHz * t);
+    }
+    mdDrawCatchFx(g, b) {   // 5.7.25: a ring and a few sparks at the touch point, in the balloon's color, gone in ringSecs
+      const f = b.mdFx; if (!f || !this.time) return;
+      const k = (this.time.now - f.at) / (FEEL.ringSecs * 1000);
+      if (k < 0 || k >= 1) return;
+      const e = 1 - Math.pow(1 - k, 3), col = parseInt(String(this.shownColor(b)).replace('#', ''), 16) || 0xffffff;
+      g.lineStyle(3 * (1 - k) + 1, 0xffffff, 0.85 * (1 - k)).strokeCircle(f.x, f.y, b.r + FEEL.ringGrow * e);
+      for (let i = 0; i < FEEL.sparks; i++) {
+        const a = (i / FEEL.sparks) * Math.PI * 2 + f.n * 0.7, d = b.r * 0.7 + FEEL.sparkDist * e;
+        g.fillStyle(i % 2 ? 0xffffff : col, 1 - k).fillCircle(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 3.2 * (1 - 0.6 * k));
+      }
     }
     drawBalloon(g, b) {
       super.drawBalloon(g, b);
+      this.mdDrawCatchFx(g, b);
       const it = b.mdToday, t = this.today;
       if (!it || !t || !b.body || !dayTimersOn()) return;   // Today: a ring around the balloon shows the time left in its window
       const f = Math.min(1, Math.max(0, (it.end - t.clock) / Math.max(1, it.end - it.start)));
