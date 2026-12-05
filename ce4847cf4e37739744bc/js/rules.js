@@ -1,33 +1,61 @@
-// 5.7.23 (GAM-59 follow-up): the per-balloon rule table, driven by Google Calendar color.
+// 5.7.24: location decides placed vs flexible (Don, t705u, "Location."). Color still sets category and default focus.
 // IMPORTANT: no calendar connector returns colorId (Google Calendar, Google Calendar-xai and Zapier were all checked on Dec 4, 2026), so the
 // colorId on each today.json event comes from Don's color key (GAM-54, applied by hand, field gcolor), not a live read. If a live colorId ever
 // appears on an event (e.colorId) it wins over gcolor.
-// Each color gives DEFAULTS: category, flexible vs placed, movable vs fixed, and the default focus. Every default can be overridden per balloon
-// in today.json with: flexible, movable, category, focus, exclusive, keepLoc, loc, anchor, lockException (+ overrideNote, the reason in words).
-//  flexible = info-only / optional: no location, never a full-focus rival, so it never knocks out or is knocked out by a located or
-//  full-focus event. He can catch it alongside other balloons or skip it (low priority). Not catching it is not a miss he is blamed for.
-//  clear = the color alone tells us the category. clear:false balloons are listed in the run report so Don can be asked about each one.
+// Each color gives DEFAULTS for category, movable vs fixed, and focus. Placed vs flexible is NOT taken from the color: a balloon is
+// PLACED (can clash, keeps its location) when its calendar event has a real location, and FLEXIBLE (no location, never a rival) when it
+// has none. Work (the anchor) and work-special balloons that pause Work stay placed at home. Every default can be overridden per balloon
+// in today.json with: flexible, movable, category, focus, exclusive, keepLoc, loc, anchor, lockException, commitMins (+ overrideNote).
+//  flexible = optional, no place, never a rival, so it never knocks out or is knocked out by a located or full-focus event. He can catch
+//  it alongside other balloons or skip it (low priority). Not catching it is not a miss he is blamed for.
+//  clear = placed vs flexible is settled (by location, or by the Work / pausesWork exception). Other open questions can still be listed.
+// 5.7.24 commitment (Don, t706u): once he starts a ref game he is committed for the rest of that game; once he arrives at Lights he is
+// locked there for COMMIT.lightsMins game minutes (a tunable constant). He cannot leave, undo, or catch anything else until it lifts.
+export const COMMIT = {
+  lightsMins: 15,   // game minutes locked at Lights after he arrives; change this one number
+};
 export const GCOLOR_IDS = { lavender: '1', sage: '2', grape: '3', flamingo: '4', banana: '5', tangerine: '6', peacock: '7', graphite: '8', blueberry: '9', basil: '10', tomato: '11', default: 'default' };
 export const COLOR_RULES = {
-  '11': { name: 'Tomato (red)', hex: '#D50000', category: 'info', flexible: true, movable: true, focus: 'partial', clear: true, note: 'Don: red is info-only or optional (TV shows, to-dos that do not matter); no specific place' },
-  '7': { name: 'Peacock', hex: '#039BE5', category: 'action', flexible: false, movable: true, focus: 'partial', clear: false, note: 'important action items; the data uses it for ref games (fixed, full focus, at a field) AND for Dashcam clips and Project photo (movable)' },
-  '6': { name: 'Tangerine', hex: '#F4511E', category: 'work-special', flexible: false, movable: false, focus: 'partial', clear: true, note: 'Don: special work balloons (Lunch, Team Ties); touching one freezes Work' },
-  '3': { name: 'Grape', hex: '#8E24AA', category: 'task', flexible: false, movable: true, focus: 'partial', clear: false, note: 'To Do List; not red, so not optional by color, but no place is given' },
-  '8': { name: 'Graphite', hex: '#616161', category: 'errand', flexible: false, movable: true, focus: 'partial', clear: false, note: 'Shopping; probably needs a store but the calendar has no location' },
-  'default': { name: 'Calendar default (blue)', hex: '#4285F4', category: 'work', flexible: false, movable: false, focus: 'background', clear: true, note: 'Work: the anchor balloon' },
-  '1': { name: 'Lavender', hex: '#7986CB', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'no event uses it yet: placed, movable, partial' },
-  '2': { name: 'Sage', hex: '#33B679', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'no event uses it yet: placed, movable, partial' },
-  '4': { name: 'Flamingo', hex: '#E67C73', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'no event uses it yet: placed, movable, partial' },
-  '5': { name: 'Banana', hex: '#F6BF26', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'no event uses it yet: placed, movable, partial' },
-  '9': { name: 'Blueberry', hex: '#3F51B5', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'no event uses it yet: placed, movable, partial' },
-  '10': { name: 'Basil', hex: '#0B8043', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'no event uses it yet: placed, movable, partial' },
+  '11': { name: 'Tomato (red)', hex: '#D50000', category: 'info', movable: true, focus: 'partial', note: 'Don: red is often info-only or optional (TV shows). 5.7.24: placed vs flexible comes from location, not this color.' },
+  '7': { name: 'Peacock', hex: '#039BE5', category: 'action', movable: true, focus: 'partial', note: 'important action items: ref games (fixed, full focus, at a field) and also Dashcam / Project photo' },
+  '6': { name: 'Tangerine', hex: '#F4511E', category: 'work-special', movable: false, focus: 'partial', note: 'Don: special work balloons (Lunch, Team Ties); touching one freezes Work. They stay placed at home.' },
+  '3': { name: 'Grape', hex: '#8E24AA', category: 'task', movable: true, focus: 'partial', note: 'To Do List; no place in the calendar, so flexible as of 5.7.24' },
+  '8': { name: 'Graphite', hex: '#616161', category: 'errand', movable: true, focus: 'partial', note: 'Shopping; no place in the calendar, so flexible as of 5.7.24' },
+  'default': { name: 'Calendar default (blue)', hex: '#4285F4', category: 'work', movable: false, focus: 'background', note: 'Work: the anchor balloon, placed at home' },
+  '1': { name: 'Lavender', hex: '#7986CB', category: 'other', movable: true, focus: 'partial', note: 'no event uses it yet' },
+  '2': { name: 'Sage', hex: '#33B679', category: 'other', movable: true, focus: 'partial', note: 'no event uses it yet' },
+  '4': { name: 'Flamingo', hex: '#E67C73', category: 'other', movable: true, focus: 'partial', note: 'no event uses it yet' },
+  '5': { name: 'Banana', hex: '#F6BF26', category: 'other', movable: true, focus: 'partial', note: 'no event uses it yet' },
+  '9': { name: 'Blueberry', hex: '#3F51B5', category: 'other', movable: true, focus: 'partial', note: 'no event uses it yet' },
+  '10': { name: 'Basil', hex: '#0B8043', category: 'other', movable: true, focus: 'partial', note: 'no event uses it yet' },
 };
-export const UNKNOWN_RULE = { name: 'No color', hex: '', category: 'other', flexible: false, movable: true, focus: 'partial', clear: false, note: 'the event has no color: placed, movable, partial' };
+export const UNKNOWN_RULE = { name: 'No color', hex: '', category: 'other', movable: true, focus: 'partial', note: 'the event has no color' };
 export const colorIdOf = (e) => {
   if (e && e.colorId != null && String(e.colorId) !== '') return String(e.colorId);
   const g = String((e && e.gcolor) || '').trim().toLowerCase();
   return GCOLOR_IDS[g] || '';
 };
 export const colorRule = (e) => COLOR_RULES[colorIdOf(e)] || UNKNOWN_RULE;
-// the table as rows for the report
-export const colorTable = (usedIds = null) => Object.entries(COLOR_RULES).filter(([id]) => !usedIds || usedIds.has(id)).map(([id, r]) => ({ colorId: id, color: r.name, hex: r.hex, category: r.category, kind: r.flexible ? 'flexible' : 'placed', movable: r.movable ? 'movable' : 'fixed', focus: r.focus, clear: r.clear, note: r.note }));
+// a real calendar location (non-empty loc field). An empty string is "no place", not home-as-a-spot, for this rule.
+export const hasRealLoc = (e) => String((e && e.loc) || '').trim().length > 0;
+// Location beats color. Work (anchor) and pausesWork balloons stay placed even with no address.
+export const defaultFlexible = (e) => {
+  if (e && (e.anchor === true || e.pay === 'work' || e.pausesWork === true)) return false;
+  return !hasRealLoc(e);
+};
+export const commitKindOf = (it) => {
+  if (!it || it.flexible) return null;
+  if (it.pay === 'ref' || it.category === 'ref') return 'ref';
+  if (it.lockMins || it.slowFall || it.category === 'outing' || (Number(it.commitMins) > 0)) return 'lights';
+  return null;
+};
+export const commitUntilOf = (it, fromClock) => {
+  const kind = commitKindOf(it);
+  if (kind === 'ref') return it.end;
+  if (kind === 'lights') {
+    const mins = Number.isFinite(Number(it.commitMins)) && Number(it.commitMins) > 0 ? Math.min(180, Math.max(1, Number(it.commitMins))) : COMMIT.lightsMins;
+    return fromClock + mins;
+  }
+  return null;
+};
+export const colorTable = (usedIds = null) => Object.entries(COLOR_RULES).filter(([id]) => !usedIds || usedIds.has(id)).map(([id, r]) => ({ colorId: id, color: r.name, hex: r.hex, category: r.category, kind: 'location decides', movable: r.movable ? 'movable' : 'fixed', focus: r.focus, note: r.note }));

@@ -171,8 +171,7 @@
       "loc": "Mercer County Fairgrounds, 1001 W Market St, Celina, OH 45822",
       "locSource": "calendar location field (read-only read, Dec 3 2026)",
       "colorId": "11",
-      "flexible": false,
-      "overrideNote": "Red (info-only) by color, but the calendar gives it a real place (Mercer County Fairgrounds), so it keeps its location and the Lights lock. Ask Don.",
+      "overrideNote": "Placed because the calendar gives it a real location (Mercer County Fairgrounds). The 15-minute Lights commitment (COMMIT.lightsMins) starts when he arrives.",
       "category": "outing"
     },
     {
@@ -281,5 +280,6 @@
   "placementNote": "5.7.17 placement: Work is always at the center. Compatible balloons drop near the center, spaced by MD_PLACE in js/myday.js so he can reach every simultaneously-active compatible balloon within its between-hits time at walk speed. Exclusive balloons (refs, Lights, Traitors, Oilers, Jokers) always drop at a side wall; two overlapping exclusives get opposite walls. Distance/reachFrac tuning is a follow-up.",
   "payNote": "5.7.20 (GAM-57): events with a pay key pay money when WON. ref = $30 per game (Bio, indoor, one ref). work = PLACEHOLDER rate only (Don's Capital One pay is not stored; shown as an estimate, not banked). Rates live in js/config.js PAY. The Spark trip is not in this file: this day already has 16 events (the hard 16-balloon limit); it is in today-spark.json (?today=spark).",
   "locNote": "5.7.22 (GAM-59): loc is the calendar event's location field, read read-only from Don's Google Calendar for Dec 3 2026 (primary + REFSIX). Empty = home. The sub-spot in parentheses or the title (Field 1 / Field 2) makes a separate spot at the same address. Overlapping balloons at different spots are rivals; two overlapping full-focus/exclusive balloons are always rivals; same spot is fine when at most one is full. anchor: Work is the anchor balloon (autoplay keeps a time reserve to get back to it).",
-  "colorIdNote": "colorId is from Don's color key (field gcolor), NOT a live read: no calendar connector returns colorId. See js/rules.js."
+  "colorIdNote": "colorId is from Don's color key (field gcolor), NOT a live read: no calendar connector returns colorId. See js/rules.js.",
+  "locRuleNote": "5.7.24 (Don, t705u): location decides placed vs flexible. colorId/gcolor still set category and focus only. Christmas Lights no longer needs flexible:false; the address places it."
 }
