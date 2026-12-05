@@ -184,6 +184,7 @@ export const PAY = {
   },
   // Work: game pay per hour of the Work balloon (a 9 h Work balloon pays 9 x 26 = $234.00). Banked in the wallet when it is won.
   workHourly: 26,
+  workMissHours: 0.5,   // a Work balloon that lands on the floor docks this much of an hour ($13 = 26 x 0.5) and keeps going (it rebounds); the docks come off Work's pay when it is won
   work: { label: 'Work' },
   // Christmas Lights COSTS money when it is caught (the first touch): dollars by weekday, taken out of the wallet. Days not listed use lightsCostDefault.
   lightsCost: { sun: 10, thu: 10, fri: 15, sat: 15 },

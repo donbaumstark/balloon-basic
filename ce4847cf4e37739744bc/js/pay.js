@@ -4,6 +4,7 @@ import { PAY } from './config.js?v=20261201v5cid';
 
 export const WALLET_KEY = 'balloon3.wallet.v1';
 export const cents = (dollars) => Math.round(Number(dollars) * 100);
+export const workDockCents = () => cents(PAY.workHourly * PAY.workMissHours);   // 5.7.26: one miss of the Work balloon
 export const fmtMoney = (c) => { const n = Math.round(Number(c) || 0), neg = n < 0, a = Math.abs(n); return `${neg ? '-' : ''}$${Math.floor(a / 100).toLocaleString('en-US')}.${String(a % 100).padStart(2, '0')}`; };
 
 export function loadWallet() {
@@ -28,7 +29,10 @@ export function payFor(it) {
   if (!it || !it.pay) return null;
   if (it.pay === 'ref') return { kind: 'ref', label: PAY.ref.label, cents: cents(PAY.ref.perGame), toWallet: true };
   if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), toWallet: true };
-  if (it.pay === 'work') return { kind: 'work', label: PAY.work.label, cents: cents(PAY.workHourly * ((it.end - it.start) / 60)), toWallet: true };
+  if (it.pay === 'work') {   // 5.7.26: each time Work landed it docked a half hour; the docks come off the pay (never below $0)
+    const gross = cents(PAY.workHourly * ((it.end - it.start) / 60)), docked = Math.min(gross, Math.max(0, it.docks || 0) * workDockCents());
+    return { kind: 'work', label: PAY.work.label, cents: gross - docked, gross, docked, toWallet: true };
+  }
   return null;
 }
 // What a Today item COSTS when it is caught (Christmas Lights): { cents, kind, label } or null. dateStr is the day as YYYY-MM-DD; the price is by weekday.
@@ -70,8 +74,8 @@ export function bankWin(w, it, dayKey, nowIso) {
     if (who) w.helpers[who] = (w.helpers[who] || 0) + helperC;
     if (banked) w.cents += playerC;
     w.paid[key] = nowIso || 1;
-    w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: p.kind, cents: p.cents, who: who || 'player', banked });
+    w.ledger.push({ at: nowIso || '', day: dayKey, title: it.title, kind: p.kind, cents: p.cents, docked: p.docked || 0, who: who || 'player', banked });
   }
   saveWallet(w);
-  return { cents: dup ? 0 : p.cents, playerCents: dup ? 0 : playerC, who: who || 'player', banked, dup, wallet: w.cents };
+  return { docked: dup ? 0 : (p.docked || 0), cents: dup ? 0 : p.cents, playerCents: dup ? 0 : playerC, who: who || 'player', banked, dup, wallet: w.cents };
 }

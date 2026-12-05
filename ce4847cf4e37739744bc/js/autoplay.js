@@ -8,7 +8,7 @@
 //     A balloon he already caught keeps its place. Every pick not settled by pay is logged as a DECISION for Don.
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
-import { payFor, fmtMoney } from './pay.js?v=20261201v5cid';
+import { payFor, fmtMoney, workDockCents } from './pay.js?v=20261201v5cid';
 import { colorTable, COMMIT, commitKindOf, commitUntilOf, TVS } from './rules.js?v=20261201v5cid';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
@@ -60,7 +60,7 @@ export function planDay(items, { committed = [], lockedTo = null, wasSkipped = n
 export class AutoPilot {
   constructor(sc, { drive = false } = {}) {
     this.sc = sc; this.drive = drive; this.mode = 'roam'; this.target = null; this.lastPlan = -1e9; this.plan = null;
-    this.prev = new Map(); this.firstCatch = new Map(); this.skipSeen = new Map(); this.decided = new Set();
+    this.prev = new Map(); this.dockSeen = new Map(); this.firstCatch = new Map(); this.skipSeen = new Map(); this.decided = new Set();
     this.log = []; this.decisions = []; this.flags = []; this.outcomes = []; this.report = null; this.anchorBounces = 0;
     this.startedAt = null;
     this.onErr = (e) => this.flag(null, `script error: ${(e && (e.message || (e.reason && e.reason.message))) || 'unknown'}`);
@@ -125,6 +125,7 @@ export class AutoPilot {
         const s = this.plan && this.plan.skip.get(it.idx);
         if (s && s.kind === 'rival') this.flag(it, `touched a rival the plan skipped (for ${t.items[s.by] ? t.items[s.by].short : '?'}): the two balloons sit too close`);
       }
+      if ((it.docks || 0) > (this.dockSeen.get(it.idx) || 0)) { this.dockSeen.set(it.idx, it.docks); if (this.drive) this.flag(it, `WORK DOCKED: it landed (${it.docks} so far, ${fmtMoney(workDockCents())} each)`); this.ev('dock', it, { docks: it.docks }); }
       const p = this.prev.get(it.idx);
       if (p === it.state) continue;
       this.prev.set(it.idx, it.state);
@@ -135,9 +136,9 @@ export class AutoPilot {
   }
   outcome(it) {
     const sc = this.sc, s = this.plan && this.plan.skip.get(it.idx), seen = this.skipSeen.get(it.idx);
-    const base = { balloon: name(it), time: span(it), at: fmtT(this.clock()), pay: payCents(it) ? fmtMoney(payCents(it)) : null, taps: it.tapCount || 0, tapsTarget: it.taps || null };
+    const base = { balloon: name(it), time: span(it), at: fmtT(this.clock()), pay: payCents(it) ? fmtMoney(payCents(it)) : null, taps: it.tapCount || 0, tapsTarget: it.taps || null, docks: it.docks || 0 };
     if (it.state === 'won') {
-      const o = { ...base, kind: 'caught', firstTouch: this.firstCatch.has(it.idx) ? fmtT(this.firstCatch.get(it.idx)) : 'never (its window closed before it landed)', paid: it.paid ? fmtMoney(it.paid) : null, spent: it.spent ? `-${fmtMoney(it.spent)}` : null };
+      const o = { ...base, kind: 'caught', firstTouch: this.firstCatch.has(it.idx) ? fmtT(this.firstCatch.get(it.idx)) : 'never (its window closed before it landed)', paid: it.paid ? fmtMoney(it.paid) + (it.dockedCents ? ` (after -${fmtMoney(it.dockedCents)} docked, ${it.docks} x ${fmtMoney(workDockCents())})` : '') : null, spent: it.spent ? `-${fmtMoney(it.spent)}` : null };
       this.outcomes.push(o); this.ev('won', it);
       return;
     }
@@ -173,7 +174,11 @@ export class AutoPilot {
     const workLeft = sc.mdGroundSecs(ab); if (!Number.isFinite(workLeft)) return false;
     const bx = (sc.mdTodayBalloon(it) && sc.mdTodayBalloon(it).body) ? sc.mdTodayBalloon(it).body.center.x : sc.guy.body.center.x;
     const walk = Math.abs(ab.body.center.x - bx) / sc.mdWalkSpeed();
-    return commitSecs + walk + AUTO_RULES.anchorMarginSecs >= workLeft;
+    // 5.7.26: Work landing now docks a half hour instead of losing Work. Skip a ref only when the docks it would cost are as much as the game pays; Lights (no pay) is a planned outing, so it is allowed and the docks are reported.
+    const horizon = commitSecs + walk + AUTO_RULES.anchorMarginSecs, P = sc.mdWorkCycle(anc);
+    const docks = horizon >= workLeft ? 1 + Math.floor((horizon - workLeft) / P) : 0;
+    if (!docks) return false;
+    return payCents(it) > 0 && docks * workDockCents() >= payCents(it);
   }
   steerTo(x) {
     const sc = this.sc, g = sc.guy.body.center.x, rem = x - g;
@@ -249,10 +254,10 @@ export class AutoPilot {
       version: build.version || null, cache: build.cache || null, day: t.label, date: t.date, mode: this.drive ? 'autoplay' : 'manual',
       daySpeed: sc.mdDaySpeed ? sc.mdDaySpeed() : null, from: fmtT(this.startedAt), to: fmtT(t.clock), savedAt: new Date().toISOString(),
       rules: { anchor: (t.items.find((i) => i.anchor) || {}).title || null, anchorMarginSecs: AUTO_RULES.anchorMarginSecs, pickOrder: AUTO_RULES.pickOrder },
-      totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedFlexible: by('missed-flexible').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.earnedCents || 0), spent: fmtMoney(sc.spentCents || 0), net: fmtMoney(sc.dayCents || 0) },
+      totals: { caught: by('caught').length, missedRival: by('missed-rival').length, missedFlexible: by('missed-flexible').length, missedUnexpected: by('missed-unexpected').length, of: t.items.length, earned: fmtMoney(sc.earnedCents || 0), docked: fmtMoney(sc.dockedCents || 0), spent: fmtMoney(sc.spentCents || 0), net: fmtMoney(sc.dayCents || 0) },
       caught: by('caught'), missedRival: by('missed-rival'), missedFlexible: by('missed-flexible'), missedUnexpected: by('missed-unexpected'),
       colorTable: colorTable(new Set(t.items.map((i) => i.colorId))), rules: t.items.map((i) => ruleRow(i)), unclear: t.items.filter((i) => !i.colorClear).map((i) => unclearRow(i)),
-      taps: t.items.map((i) => ({ balloon: name(i), time: span(i), target: i.taps || null, measured: i.tapCount || 0, finish: !!i.tapsFinish, rule: i.tapsRule || 'old focus timer', state: i.state, tv: !!i.isTv })), tvs: TVS,
+      taps: t.items.map((i) => ({ balloon: name(i), time: span(i), target: i.taps || null, measured: i.tapCount || 0, docks: i.docks || 0, finish: !!i.tapsFinish, rule: i.tapsRule || 'old focus timer', state: i.state, tv: !!i.isTv })), tvs: TVS,
       decisions: this.decisions, flags: this.flags, log: this.log,
     };
     try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.report)); } catch (e) { /* storage blocked */ }
@@ -270,11 +275,11 @@ export function reportText(r) {
   const L = [];
   L.push(`${r.day} \u00b7 ${r.mode} \u00b7 ${r.version || ''} \u00b7 Day speed ${r.daySpeed}`);
   L.push(`Caught ${r.totals.caught} of ${r.totals.of} \u00b7 missed rival ${r.totals.missedRival} \u00b7 skipped flexible ${r.totals.missedFlexible} \u00b7 missed unexpected ${r.totals.missedUnexpected}`);
-  L.push(`Money: earned ${r.totals.earned} \u00b7 spent ${r.totals.spent} \u00b7 NET ${r.totals.net}`);
+  L.push(`Money: earned ${r.totals.earned}${r.totals.docked && r.totals.docked !== '$0.00' ? ` (Work docks already taken off: ${r.totals.docked})` : ''} \u00b7 spent ${r.totals.spent} \u00b7 NET ${r.totals.net}`);
   L.push('', 'CAUGHT'); for (const o of r.caught) L.push(`+ ${o.time}  ${o.balloon}  (first touch ${o.firstTouch}${o.paid ? `, ${o.paid}` : ''}${o.spent ? `, ${o.spent}` : ''})`);
   L.push('', 'MISSED, RIVAL (expected)'); for (const o of r.missedRival) L.push(`- ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'SKIPPED, FLEXIBLE (optional, low priority)'); if (!(r.missedFlexible || []).length) L.push('none'); for (const o of r.missedFlexible || []) L.push(`~ ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
-  L.push('', `TAPS per balloon (measured vs target; ONE TV: TVS ${r.tvs})`); for (const k of r.taps || []) L.push(`${k.balloon.padEnd(26)} ${k.time.padEnd(18)} target ${String(k.target == null ? '-' : k.target).padStart(2)}  measured ${String(k.measured).padStart(2)}  ${k.state}${k.finish ? ' (won on its last tap)' : ''}`);
+  L.push('', `TAPS per balloon (measured vs target; ONE TV: TVS ${r.tvs})`); for (const k of r.taps || []) L.push(`${k.balloon.padEnd(26)} ${k.time.padEnd(18)} target ${String(k.target == null ? '-' : k.target).padStart(2)}  measured ${String(k.measured).padStart(2)}  ${k.state}${k.finish ? ' (won on its last tap)' : ''}${k.docks ? `  DOCKED ${k.docks} x half hour` : ''}`);
   L.push('', 'MISSED, UNEXPECTED'); if (!r.missedUnexpected.length) L.push('none'); for (const o of r.missedUnexpected) L.push(`! ${o.time}  ${o.balloon}  ${o.state} ${o.at}: ${o.reason}`);
   L.push('', 'DECISIONS for Don'); if (!r.decisions.length) L.push('none'); for (const d of r.decisions) L.push(`? ${d.pick} over ${d.over} (${d.rule}). ${d.why}`);
   L.push('', 'UNCLEAR FROM COLOR (ask Don one by one)'); if (!(r.unclear || []).length) L.push('none'); for (const u of r.unclear || []) L.push(`? ${u.balloon} ${u.time} [${u.color}] assumed: ${u.assumed}. ${u.why}`);

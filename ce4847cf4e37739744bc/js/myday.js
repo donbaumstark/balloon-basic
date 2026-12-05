@@ -2,7 +2,7 @@
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL } from './config.js?v=20261201v5cid';
-import { payFor, bankWin, spendCost, costFor, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cid';   // 5.7.20 money
+import { payFor, bankWin, spendCost, costFor, workDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cid';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cid';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cid';
 import { getSettings } from './settings.js?v=20261201v5cid';
@@ -464,7 +464,18 @@ export function makeMyDayScene(GameScene) {
       b.peakY = dest; b.pinned = false; b.mdParked = false; b.mdFloat = false;
       b.mdHitAt = this.time ? this.time.now : 0; b.mdBounces = (b.mdBounces || 0) + 1;
     }
+    mdWorkCycle(it) { return hitFallSecs(it) + 0.8; }   // real seconds from one floor hit of Work to the next if nobody taps it (rise about 0.8 s + its fall)
+    mdDockWork(b) {   // 5.7.26: Work landing does not lose Work: it docks this half hour and rebounds, he keeps tapping
+      const it = b.mdToday; it.docks = (it.docks || 0) + 1;
+      const c = workDockCents();
+      Rec.event(this.time.now, 'myday-dock', { title: it.title, docks: it.docks, cents: c });
+      const x = Math.min(WIDTH - 60, Math.max(60, b.body.center.x));
+      const lt = this.add.text(x, FLOOR_Y - 70, `-${fmtMoney(c)} docked`, { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff7b72', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+      this.tweens.add({ targets: lt, y: lt.y - 50, alpha: 0, duration: 1300, onComplete: () => lt.destroy() });
+      this.mdRebound(b);
+    }
     roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
+      if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
       if (b && b.mdSafe && b.mdToday && b.mdToday.state === 'up') { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
       super.roomPop(b);
       if (b.mdToday && b.mdToday.state === 'up') {
@@ -566,7 +577,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
       this.today = { ...day, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
-      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
+      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
@@ -590,7 +601,7 @@ export function makeMyDayScene(GameScene) {
     }
     // ---- 5.7.20 money: HUD counter, coin burst, wallet ----
     mdMoneyInit() {
-      this.wallet = loadWallet(); this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.helperCents = 0; this.moneyShown = 0; this.moneyHoldUntil = 0;
+      this.wallet = loadWallet(); this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.moneyHoldUntil = 0;
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal', stroke: '#0f1210', strokeThickness: 3 });
       this.moneyText = mk('16px', '#f2c94c', 'bold').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, 55).setDepth(9);   // centered under the clock and the won/lost line: clear of the "N up" count and the legend
       this.walletText = mk('10px', '#9a9e98').setOrigin(0.5, 0.5).setPosition(WIDTH / 2, 68).setDepth(9);
@@ -611,7 +622,7 @@ export function makeMyDayScene(GameScene) {
       }
       this.mdMoneyText();
     }
-    moneyState() { return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '' }; }
+    moneyState() { return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, dockedCents: this.dockedCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '' }; }
     mdAssignHelper(idx, helperId) {   // data only (no UI yet): that balloon's money goes to this helper instead of the player
       const it = this.today && this.today.items[idx]; if (!it) return false;
       it.helper = helperId ? String(helperId).slice(0, 24) : null; return true;
@@ -619,7 +630,7 @@ export function makeMyDayScene(GameScene) {
     mdPayWin(it, pos) {
       const r = bankWin(this.wallet, it, (this.today && this.today.date) || 'day', new Date().toISOString());
       if (!r || r.cents <= 0) return;
-      it.paid = r.cents; it.paidTo = r.who;
+      it.paid = r.cents; it.paidTo = r.who; it.dockedCents = r.docked || 0; this.dockedCents += r.docked || 0;
       this.dayCents += r.playerCents; this.earnedCents += r.playerCents; this.helperCents += r.cents - r.playerCents;
       this.moneyHoldUntil = this.time.now + 750;
       Rec.event(this.time.now, 'myday-pay', { title: it.title, cents: r.cents, to: r.who });
@@ -902,7 +913,7 @@ export function makeMyDayScene(GameScene) {
       const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold) => this.add.text(WIDTH / 2, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       objs.push(dim, tx(158, `${t.label} is over`, '14px', '#9a9e98'), tx(192, `You won ${c.won} of ${c.total}`, '28px', '#f2c94c', true));
-      const spent = this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '';
+      const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
       objs.push(tx(219, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '14px', '#7ee08a', true));   // 5.7.20: the day's pay
       const g = this.add.graphics().setDepth(21); objs.push(g);
       t.items.forEach((it, i) => {
