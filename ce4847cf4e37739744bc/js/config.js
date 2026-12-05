@@ -139,12 +139,13 @@ export const CHARACTER_PRESETS = {
   don: {
     name: 'Don',
     colors: {
-      hair: 0xa07a4c,        // light-brown buzz
-      hairTop: 0xb89468,     // a little thinner / lighter on the crown
+      hair: 0x5f4f40,        // 5.7.28 (from his photos): short gray-brown buzz
+      hairTop: 0x74655a,     // a little thinner / lighter on the crown
+      hairGray: 0x9d968c,    // a few gray flecks at the temples
       stubble: 0x8a6a4a,     // light jaw stubble
-      skin: 0xf0c4a8,        // fair, slightly ruddy
+      skin: 0xeabf9f,        // fair, slightly ruddy
       hands: 0xf0c4a8,
-      shirt: 0xa9b5a0,       // sage gray-green crew tee
+      shirt: 0xa5ac98,       // sage gray-green crew tee (5.7.28: a touch grayer, like the photos)
       shirtPrint: 0x6e8266,  // small faded green chest print
       shirtTrim: 0xa9b5a0,   // no stripe on this tee; kept so older draw code is safe
       shorts: 0x161616,      // black athletic shorts
@@ -159,14 +160,15 @@ export const CHARACTER_PRESETS = {
       cheeks: 0xe07a70,
       mouth: 0x8a3a3a,
       outline: 0x141a22,
-      earbuds: 0xffffff,
+      earbuds: 0xc4c6c0,     // 5.7.28: light gray ear-hook earbuds
+      earbudHook: 0xa7a9a3,  // the hook over the ear, a little darker
     },
     headFrac: 0.43,
     outlineWidth: 2,
     hairStyle: 'buzz',       // thin cap + stubble texture, no tuft
     stubble: true,
     earbuds: true,
-    shirtPrint: true,
+    shirtPrint: false,       // 5.7.28: a plain sage tee, like the photos
     shortsStripe: true,
     socks: true,
     laces: true,

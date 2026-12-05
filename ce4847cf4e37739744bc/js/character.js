@@ -143,7 +143,9 @@ export function drawKid(gg, body, opts) {
   ell(cx, cy, HR_X, HR_Y, C.skin, false);
   if (CHARACTER.hairStyle === 'buzz') {
     // a close buzz: stays inside the skull (not a beanie), thinner / lighter on the crown, no tuft
-    const hairline = cy - HR_Y * 0.18;
+    // 5.7.28 (from his photos): short and a little high on the forehead, receding at the temples (a soft M), buzzed down the sides to the ears
+    const HL = [[0, -0.34], [0.3, -0.42], [0.5, -0.66], [0.7, -0.4], [0.88, -0.18], [1, -0.02]];
+    const hlAt = (uu) => { for (let k = 1; k < HL.length; k += 1) if (uu <= HL[k][0]) { const [u0, f0] = HL[k - 1], [u1, f1] = HL[k]; return cy + HR_Y * (f0 + (f1 - f0) * ((uu - u0) / (u1 - u0))); } return cy + HR_Y * HL[HL.length - 1][1]; };
     const cap = [];
     for (let i = 0; i <= 20; i += 1) {
       const a = Math.PI + (Math.PI * i) / 20;
@@ -151,7 +153,7 @@ export function drawKid(gg, body, opts) {
     }
     for (let i = 20; i >= 0; i -= 1) {
       const t = i / 20, x = cx + (t * 2 - 1) * (HR_X - 0.2);
-      cap.push({ x: X(x), y: Y(hairline + Math.sin(t * Math.PI) * 0.8) });
+      cap.push({ x: X(x), y: Y(hlAt(Math.abs(t * 2 - 1))) });
     }
     gg.fillStyle(C.hair, 1).fillPoints(cap, true);
     // thinner on top: a lighter crown so a little scalp shows through
@@ -164,9 +166,11 @@ export function drawKid(gg, body, opts) {
       [11, -HR_Y * 0.2], [-11, -HR_Y * 0.2], [0, -HR_Y * 0.24], [5, -HR_Y * 0.12], [-5, -HR_Y * 0.12],
     ];
     for (const [dx, dy] of dots) {
+      if (dy > hlAt(Math.min(1, Math.abs(dx) / HR_X)) - cy - 1.2) continue;   // only on the hair, never on the forehead
       const onTop = dy < -HR_Y * 0.5;
       gg.fillStyle(C.hair, onTop ? 0.25 : 0.5).fillCircle(X(cx + dx), Y(cy + dy), (onTop ? 0.4 : 0.55) * u);
     }
+    for (const sd of [-1, 1]) for (const [dx, dy] of [[11.5, -HR_Y * 0.3], [13.5, -HR_Y * 0.16], [9.5, -HR_Y * 0.44]]) gg.fillStyle(C.hairGray || C.hair, 0.7).fillCircle(X(cx + sd * dx), Y(cy + dy), 0.6 * u);   // a few gray flecks at the temples
   } else {
     // tuft + a ragged fringe (kept for a later Max-style preset)
     const tuftBack = -face;
@@ -220,14 +224,18 @@ export function drawKid(gg, body, opts) {
   } else {
     gg.lineStyle(2.2 * u, C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 3), W(5), Math.PI * 0.12, Math.PI * 0.88, false); gg.strokePath();
   }
-  // small white earbuds in both ears
+  // 5.7.28: light gray ear-hook earbuds: a small pod at the ear canal and a hook that loops over the top of the ear
   if (CHARACTER.earbuds) {
-    const ec = C.earbuds || 0xffffff;
+    const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
     for (const side of [-1, 1]) {
-      const exx = cx + side * (HR_X - 0.15), eyy = cy + 3.3;
-      gg.fillStyle(ec, 1).fillCircle(X(exx), Y(eyy), 2.15 * u);
-      gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeCircle(X(exx), Y(eyy), 2.15 * u);
-      gg.lineStyle(1.25 * u, ec, 1).lineBetween(X(exx + side * 0.15), Y(eyy + 1.9), X(exx + side * 0.35), Y(eyy + 4.4));
+      const ex = cx + side * (HR_X - 0.5), ey = cy + 3;   // the ear (an ellipse 3.6 x 4.2)
+      const hook = [];
+      for (let i = 0; i <= 10; i += 1) { const a = (-0.2 + (i / 10) * 0.95) * Math.PI; hook.push({ x: X(ex + side * Math.cos(a) * 3.9), y: Y(ey - Math.sin(a) * 4.7) }); }   // over the top, down behind the ear
+      gg.lineStyle(2.1 * u, C.outline, 0.8).strokePoints(hook, false, false);
+      gg.lineStyle(1.25 * u, hc, 1).strokePoints(hook, false, false);
+      gg.fillStyle(ec, 1).fillCircle(X(ex - side * 0.3), Y(ey + 0.6), 1.7 * u);   // the pod in the ear
+      gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeCircle(X(ex - side * 0.3), Y(ey + 0.6), 1.7 * u);
+      gg.fillStyle(0x6a6c68, 1).fillCircle(X(ex - side * 0.3), Y(ey + 0.6), 0.45 * u);   // its little button
     }
   }
 
