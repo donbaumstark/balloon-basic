@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY } from './config.js?v=20261201v5cic';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL } from './config.js?v=20261201v5cic';
 import { payFor, bankWin, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cic';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cic';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cic';
@@ -214,6 +214,54 @@ export function makeMyDayScene(GameScene) {
     walkOnly() { return false; }
     hopLocked() { return false; }
     sprintLocked() { return true; }
+
+    // ---- 5.7.25 FEEL: smooth start / stop / turn, a finger that settles fast, hops that land where you aim, a slower energy drain ----
+    // His sideways speed eases toward what the finger (or keys) ask for instead of jumping there. Hops keep their own speed in the air.
+    ch1Step(time, s, delta, vx) {
+      vx = super.ch1Step(time, s, delta, vx);
+      if (this.hopping || this.diving) return vx;
+      const body = this.guy.body, dt = Math.min(50, delta) / 1000;
+      let want = vx;
+      const k = this.keys, keyDown = !!k && (k.RIGHT.isDown || k.D.isDown || k.LEFT.isDown || k.A.isDown);
+      const tx = this.steerTargetX();
+      if (tx !== null && !keyDown) {   // finger: full speed from fullSpeedPx away, a creep speed (not zero) down to the dead zone
+        const dx = tx - body.center.x, adx = Math.abs(dx);
+        want = 0;
+        if (adx > FEEL.deadPx && !this.isRecovering(time)) {
+          const sp = this.guySpeed(s), lo = Math.min(FEEL.minSpeed, sp);
+          want = Math.sign(dx) * (lo + (sp - lo) * Math.min(1, (adx - FEEL.deadPx) / Math.max(1, FEEL.fullSpeedPx - FEEL.deadPx)));
+        }
+      }
+      const cur = body.velocity.x;
+      const turning = cur !== 0 && want !== 0 && Math.sign(cur) !== Math.sign(want);
+      const rate = turning ? FEEL.turn : (Math.abs(want) > Math.abs(cur) ? FEEL.accel : FEEL.decel);
+      let nv = cur + Math.max(-rate * dt, Math.min(rate * dt, want - cur));
+      if (want === 0 && Math.abs(nv) < 2) nv = 0;
+      const gl = this.roomGuyLimits(), gx = body.center.x;
+      if ((gx <= gl.lo + 0.5 && nv < 0) || (gx >= gl.hi - 0.5 && nv > 0)) nv = 0;   // at a wall he just stops: no push-and-snap-back jitter
+      return nv;
+    }
+    stepEnergy(time, s, delta, vx) {
+      const m = FEEL.drainMul;
+      return super.stepEnergy(time, { ...s, walkDrain: (s.walkDrain || 0) * m, runDrain: (s.runDrain || 0) * m, sprintDrain: (s.sprintDrain || 0) * m, airSteerDrain: (s.airSteerDrain || 0) * m, energyRegen: (s.energyRegen || 0) * FEEL.regenMul }, delta, vx);
+    }
+    requestSideHop(dir, info = {}) {   // the hop lands on the finger / tap when that is nearer than a full hop, and never past a wall
+      const ok = super.requestSideHop(dir, info);
+      if (!ok || !this.hopVx) return ok;
+      const s = getSettings(), body = this.guy.body, gx = body.center.x, flight = (2 * -body.velocity.y) / GUY.gravity;
+      if (s.energyOn) this.energy = Math.min(100, this.energy + Math.max(0, s.jumpCost ?? 8) * (1 - FEEL.drainMul));   // the hop's one-time cost follows the same slower drain
+      let dist = Math.abs(this.hopVx) * flight, aim = null;
+      const tx = this.steerTargetX();
+      if (tx !== null && Math.sign(tx - gx) === dir) aim = Math.abs(tx - gx);
+      else if (info.x != null && info.source !== 'debug' && Math.sign(info.x - gx) === dir) aim = Math.abs(info.x - gx);
+      if (aim !== null && aim < dist - FEEL.hopAimSlack) dist = Math.max(FEEL.hopMin, aim);
+      const gl = this.roomGuyLimits(), gap = dir > 0 ? gl.hi - gx : gx - gl.lo;
+      dist = Math.max(0, Math.min(dist, gap));
+      this.hopVx = dir * dist / flight;
+      body.setVelocityX(this.hopVx);
+      this.mdHopAim = { aim: aim === null ? null : Math.round(aim), dist: Math.round(dist) };
+      return ok;
+    }
 
     // ---- the room: reuse the boards 1-4 room machinery (rise to a stop, soft bump, floor pop, touch reach) with one fixed screen ----
     roomOn() { return true; }

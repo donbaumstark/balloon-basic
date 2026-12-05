@@ -79,7 +79,7 @@ export const FEEL = {
   // -- walking: smooth start, stop and turn (px/s^2 on his sideways speed; keys and finger both go through this)
   accel: 2400,          // speeding up: 0 -> 280 px/s in about 0.12 s (a 16 px slide)
   decel: 3200,          // easing to a stop: 280 -> 0 in about 0.09 s (a 13 px slide)
-  turn: 4200,           // reversing: through zero and back up in about 0.14 s each way
+  turn: 4200,           // reversing: full speed one way to full speed the other in about 0.13 s
   // -- steering by finger: the speed ramps with the finger's distance from him
   fullSpeedPx: 110,     // finger this far away (or more) = full run speed (was 150)
   minSpeed: 46,         // creep speed until he is inside the dead zone, so a close finger never takes seconds to reach (was 0: the taper never ended)
