@@ -1000,21 +1000,24 @@ export function makeMyDayScene(GameScene) {
     }
     mdTodayShowSummary() {   // the day is over: "You won X of N" with every balloon, won ones in color
       const t = this.today, c = this.mdTodayCounts(), objs = [];
-      const dim = this.add.rectangle(WIDTH / 2, 330, WIDTH - 40, 400, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
-      const tx = (y, str, size, color, bold) => this.add.text(WIDTH / 2, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
+      const dim = this.add.rectangle(WIDTH / 2, 336, WIDTH - 40, 420, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
+      const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       const st = starsFor(t.items), starStr = [1, 2, 3].map((n) => (n <= st.stars ? '\u2605' : '\u2606')).join(' ');   // 5.7.27: 1 to 3 stars, shown big
-      objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(210, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));
+      objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(214, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));
       const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
-      objs.push(tx(234, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '13px', '#7ee08a', true));   // 5.7.20: the day's pay
+      objs.push(tx(238, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '13px', '#7ee08a', true));   // 5.7.20: the day's pay
       const g = this.add.graphics().setDepth(21); objs.push(g);
       t.items.forEach((it, i) => {
         const x = 70 + (i % 4) * 83, y = 270 + Math.floor(i / 4) * 62, won = it.state === 'won', col = parseInt(it.color.slice(1), 16);
         if (won) g.fillStyle(col, 1).fillEllipse(x, y, 30, 36); else g.fillStyle(0x6f6d66, 0.25).fillEllipse(x, y, 30, 36).lineStyle(1.5, 0x6f6d66, 0.9).strokeEllipse(x, y, 30, 36);
         g.lineStyle(1, 0x9a9890, 0.8).lineBetween(x, y + 18, x - 2, y + 28);
-        objs.push(tx(y + 34, (won ? '' : 'x ') + it.short + (won && it.paid ? ` ${fmtMoney(it.paid).replace('.00', '')}` : '') + (it.spent ? ` -${fmtMoney(it.spent).replace('.00', '')}` : ''), '10px', won ? '#eceae4' : '#7d8590'));
+        // 5.7.28: each label sits under its own balloon (they were all centred on the screen and piled up), shrunk to fit its 83px column
+        const lbl = tx(y + 34, (won ? '' : 'x ') + it.short + (won && it.paid ? ` ${fmtMoney(it.paid).replace('.00', '')}` : '') + (it.spent ? ` -${fmtMoney(it.spent).replace('.00', '')}` : ''), '10px', won ? '#eceae4' : '#7d8590', false, x);
+        if (lbl.width > 80) lbl.setScale(80 / lbl.width);
+        objs.push(lbl);
       });
-      objs.push(tx(498, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
-      objs.push(tx(520, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
+      objs.push(tx(516, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
+      objs.push(tx(538, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
       t.summary = { stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
       this.mdTodayUi();
