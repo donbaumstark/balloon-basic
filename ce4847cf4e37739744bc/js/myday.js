@@ -7,7 +7,8 @@ import * as Rec from './recorder.js?v=20261201v5cij';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cij';
 import { getSettings } from './settings.js?v=20261201v5cij';
 import { playChime } from './sound.js?v=20261201v5cij';
-import { recordDay } from './stars.js?v=20261201v5cij';
+import { recordDay, progressNow, debugSeed, loadHatOn, saveHatOn } from './stars.js?v=20261201v5cij';
+import { setHat } from './character.js?v=20261201v5cij';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cij';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor } from './rules.js?v=20261201v5cij';   // 5.7.24 location rule + commitment
 
@@ -653,6 +654,7 @@ export function makeMyDayScene(GameScene) {
     create() {
       this.mdItems = loadDay();
       super.create();
+      this.mdHatRefresh();   // 5.7.32: the unlocked LED beanie (cosmetic) from the saved total
       this.input.on('pointerdown', (p, over) => { if (over && over.some((o) => o.mdUi)) { this.presses.delete(p.id); if (this.ch1Swipes) this.ch1Swipes.delete(p.id); } });   // 5.7.29: a press on the Lunch chip / picker never runs or hops him (this runs after the main handler recorded it)
       this.best = Number.MAX_SAFE_INTEGER;   // never overwrite the real best hit count from here
       this.guy.body.reset(WIDTH / 2, FLOOR_Y - GUY.height / 2);
@@ -748,7 +750,7 @@ export function makeMyDayScene(GameScene) {
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
-      this.mdLunchUiInit();
+      this.mdLunchUiInit(); this.mdHatChipSync();
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -872,7 +874,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
-      this.mdLunchUiDestroy();
+      this.mdLunchUiDestroy(); this.mdHatChipDestroy();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1120,6 +1122,35 @@ export function makeMyDayScene(GameScene) {
       if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
     }
+    // ---- 5.7.32 the LED beanie (first star unlock): cosmetic only. Worn by default once unlocked; a small chip top left toggles it and the choice is saved on the device ----
+    mdHatRefresh(prog, justUnlocked = false) {
+      const pr = prog || progressNow({ seed: debugSeed() });
+      this.mdHatAvail = pr.reached.some((u) => u.id === 'ledBeanie');
+      if (this.mdHatOn === undefined) this.mdHatOn = loadHatOn();
+      if (justUnlocked) { this.mdHatOn = true; if (!this.mdSaveOff()) saveHatOn(true); }   // default on the moment it is earned
+      setHat(this.mdHatAvail && this.mdHatOn ? 'ledBeanie' : null);
+      this.mdHatChipSync();
+    }
+    mdHatToggle() {
+      if (!this.mdHatAvail) return;
+      this.mdHatOn = !this.mdHatOn; setHat(this.mdHatOn ? 'ledBeanie' : null);
+      if (!this.mdSaveOff()) saveHatOn(this.mdHatOn);   // autoplay and test runs never write
+      this.mdHatChipSync();
+    }
+    mdHatChipDestroy() { for (const o of [this.mdHatChip, this.mdHatChipText]) if (o) o.destroy(); this.mdHatChip = this.mdHatChipText = null; }
+    mdHatChipSync() {
+      const want = !!(this.mdHatAvail && this.mdMode === 'today' && this.today);
+      if (!want) { this.mdHatChipDestroy(); return; }
+      if (!this.mdHatChip) {
+        const cx = 60, cy = 62;
+        this.mdHatChip = this.add.rectangle(cx, cy, 84, 22, 0x14202a, 0.96).setStrokeStyle(1.5, 0x7fd4ff, 0.9).setDepth(10).setInteractive({ useHandCursor: true });
+        this.mdHatChip.mdUi = true; this.mdHatChip.on('pointerdown', () => this.mdHatToggle());
+        this.mdHatChipText = this.add.text(cx, cy, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(11);
+      }
+      const txt = `Beanie ${this.mdHatOn ? 'on' : 'off'}`;
+      if (this.mdHatChipText.text !== txt) this.mdHatChipText.setText(txt);
+      this.mdHatChip.setAlpha(this.mdHatOn ? 1 : 0.65); this.mdHatChipText.setAlpha(this.mdHatOn ? 1 : 0.65);
+    }
     mdSaveOff() {   // 5.7.31: autoplay and test runs never write saved progress (?save=1 forces saving, for testing the saving itself)
       let q = null; try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
       if (this.mdAutoOn || (this.today && this.today.autoUsed)) return true;   // autoplay always wins, even over ?save=1
@@ -1129,10 +1160,10 @@ export function makeMyDayScene(GameScene) {
     }
     mdTodayShowSummary() {   // the day is over: "You won X of N" with every balloon, won ones in color
       const t = this.today, c = this.mdTodayCounts(), objs = [];
-      const dim = this.add.rectangle(WIDTH / 2, 355, WIDTH - 40, 458, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
+      const dim = this.add.rectangle(WIDTH / 2, 366, WIDTH - 40, 480, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       const st = starsFor(t.items);
-      const noSave = this.mdSaveOff(), prog = recordDay(t.date, st.stars, this.saraSmiles || 0, { write: !noSave, nowIso: new Date().toISOString() });   // 5.7.31: saved stars (autoplay and test runs only read)
+      const noSave = this.mdSaveOff(), prog = recordDay(t.date, st.stars, this.saraSmiles || 0, { write: !noSave, nowIso: new Date().toISOString(), seed: debugSeed() });   // 5.7.31: saved stars (autoplay and test runs only read)
       const starStr = [1, 2, 3].map((n) => (n <= st.stars ? '\u2605' : '\u2606')).join(' ');   // 5.7.27: 1 to 3 stars, shown big
       objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(214, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));
       const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
@@ -1142,10 +1173,13 @@ export function makeMyDayScene(GameScene) {
         if (prog.newBest) objs.push(this.add.text(bt.x + bt.width / 2 + 8, 260, 'New best!', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#7ee08a', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(21));
         else if (noSave) objs.push(this.add.text(bt.x + bt.width / 2 + 8, 260, 'not saved', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#7d8590' }).setOrigin(0, 0.5).setDepth(21));
         objs.push(tx(277, `Total stars: ${prog.total}`, '11px', '#c9d1c9', false));
+        if (prog.newUnlocks.length) objs.push(tx(295, `Unlocked: ${prog.newUnlocks.map((u) => u.name).join(', ')}!`, '14px', '#8ee3ff', true));   // 5.7.32: said once, the moment the total reaches it
+        else if (prog.next) objs.push(tx(294, `Next unlock: ${prog.next.name}, ${Math.min(prog.total, prog.next.stars)}/${prog.next.stars} stars`, '10px', '#8ecbff', false));
+        this.mdHatRefresh(prog, prog.newUnlocks.some((u) => u.id === 'ledBeanie'));
       }
       const g = this.add.graphics().setDepth(21); objs.push(g);
       t.items.forEach((it, i) => {
-        const x = 70 + (i % 4) * 83, y = 300 + Math.floor(i / 4) * 62, won = it.state === 'won', col = parseInt(it.color.slice(1), 16);
+        const x = 70 + (i % 4) * 83, y = 322 + Math.floor(i / 4) * 62, won = it.state === 'won', col = parseInt(it.color.slice(1), 16);
         if (won) g.fillStyle(col, 1).fillEllipse(x, y, 30, 36); else g.fillStyle(0x6f6d66, 0.25).fillEllipse(x, y, 30, 36).lineStyle(1.5, 0x6f6d66, 0.9).strokeEllipse(x, y, 30, 36);
         g.lineStyle(1, 0x9a9890, 0.8).lineBetween(x, y + 18, x - 2, y + 28);
         // 5.7.28: each label sits under its own balloon (they were all centred on the screen and piled up), shrunk to fit its 83px column
@@ -1153,9 +1187,9 @@ export function makeMyDayScene(GameScene) {
         if (lbl.width > 80) lbl.setScale(80 / lbl.width);
         objs.push(lbl);
       });
-      objs.push(tx(538, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
-      if ((this.saraSmiles || 0) > 0 || t.items.some((i) => i.lockMins)) objs.push(tx(555, `Sara smiles: ${this.saraSmiles || 0}` + (prog.valid && prog.bestSmiles > (this.saraSmiles || 0) ? `  \u00b7  best ${prog.bestSmiles}` : ''), '11px', '#ff9fbd', true));   // 5.7.30: bonus taps on Lights; no money, no stars
-      objs.push(tx(572, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
+      objs.push(tx(560, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
+      if ((this.saraSmiles || 0) > 0 || t.items.some((i) => i.lockMins)) objs.push(tx(577, `Sara smiles: ${this.saraSmiles || 0}` + (prog.valid && prog.bestSmiles > (this.saraSmiles || 0) ? `  \u00b7  best ${prog.bestSmiles}` : ''), '11px', '#ff9fbd', true));   // 5.7.30: bonus taps on Lights; no money, no stars
+      objs.push(tx(594, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
       t.summary = { progress: prog, smiles: this.saraSmiles || 0, stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
       this.mdTodayUi();
