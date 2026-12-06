@@ -22,6 +22,10 @@ export const getBuds = () => BUDS;
 let BEATS = false;
 export const setBeats = (on) => { BEATS = !!on; };
 export const getBeats = () => BEATS;
+// 5.9.4: bought glasses worn on the face. Draw only; myday.js sets this after a paid (or free) catch. Drawn on the default look and on Dean (noGear does not hide these).
+let FACE_GLASSES = false;
+export const setGlasses = (on) => { FACE_GLASSES = !!on; };
+export const getGlasses = () => FACE_GLASSES;
 export const SWING_MS = 400;   // same cosmetic arm swing as the stick figure (it is set from main.js)
 
 // squash on a hit: a quick squash, then a stretch, then settle (about 0.3 s). Returns -1 (squash) .. +0.33 (stretch) .. 0.
@@ -432,6 +436,19 @@ export function drawKid(gg, body, opts) {
       const x = cx + side * ex + look, br = [{ x: X(x - side * 4.6), y: Y(ey - 7.6 + 5.4 * mad + 1.4 * tired) }, { x: X(x - side * 0.6), y: Y(ey - 10.6 + 5.6 * mad + 1.8 * tired) }, { x: X(x + side * 4.8), y: Y(ey - 8.4 + 0.2 * mad) }];   // raised and arched; angry: slanted down toward the nose
       gg.lineStyle(3.4 * u, C.hair, 1).strokePoints(br, false, false);
     }
+  }
+  if (!NPC && FACE_GLASSES) {   // 5.9.4: bought glasses sit on the eyes (default skin and Dean). Bold plain frames, same look as the falling pair.
+    const gy = ey + 0.15, sep = ex, rx = (LK && LK.wild ? 6.4 : 5.6), ry = (LK && LK.wild ? 7.0 : 6.4);
+    const gf = 0x1a1d1a, gold = 0xc4a36a;
+    for (const side of [-1, 1]) {
+      const x = X(cx + look + side * sep), y = Y(gy);
+      gg.fillStyle(0xa8d8f0, 0.42).fillEllipse(x, y, W(rx * 2), Hh(ry * 2));
+      gg.lineStyle(2.6 * u, gf, 1).strokeEllipse(x, y, W(rx * 2), Hh(ry * 2));
+      gg.lineStyle(1.4 * u, gold, 0.95).strokeEllipse(x, y, W(rx * 2), Hh(ry * 2));
+    }
+    gg.lineStyle(2.2 * u, gf, 1).lineBetween(X(cx + look - 2.1), Y(gy - 0.2), X(cx + look + 2.1), Y(gy - 0.2));   // the bridge
+    gg.lineStyle(2.1 * u, gf, 1).lineBetween(X(cx + look - sep - rx + 0.4), Y(gy - 0.6), X(cx - HR_X + 1.0), Y(gy - 2.4));
+    gg.lineStyle(2.1 * u, gf, 1).lineBetween(X(cx + look + sep + rx - 0.4), Y(gy - 0.6), X(cx + HR_X - 1.0), Y(gy - 2.4));   // the arms
   }
   const mx = cx + look * 0.7, my = cy + 11;
   if (happy) {   // open, laughing mouth

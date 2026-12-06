@@ -486,8 +486,20 @@ export const FAKE_DAY = {
   floorMul: 0.40,
   realSecs: 80,         // 5.9.1: only the ?path= autoplay demo uses this (hand-play ?fakes=1 keeps the normal day speed)
   hitSecs: 3.0,         // real seconds (hitFixed): Path B can still cross; a stacked-drag Path A cannot
-  boosts: 3,            // 5.9.2: reveal power-up drops in ?fakes=1 (glasses). Each catch raises the revealed share of fakes by 1/3
+  boosts: 3,            // 5.9.4: limited glasses pairs per day (was endless-feeling in 5.9.2). Each bought pair is one reveal step
   boostFall: 3.4        // real seconds, ceiling to floor
+};
+
+// 5.9.4: glasses are buyable gear worn on his face. A limited number of pairs drop (FAKE_DAY.boosts).
+// Catch with enough game money: the price is deducted, the glasses go on his face, and the reveal step applies.
+// Catch without enough money: no purchase, no reveal, a stress hit (the existing negative counter, sized here).
+// First pair is free by default; later upgrades cost. All values are dials.
+export const GLASSES = {
+  firstFree: true,      // first pair is free; later pairs cost priceCents (or the matching entry in prices)
+  priceCents: 500,      // $5.00 for each pair after the first free one
+  prices: null,         // optional per-step list in cents (wins over firstFree/priceCents when set)
+  stress: 1,            // added to the stress/negative counter on a can't-afford catch
+  startCents: 1500      // pocket money on a ?fakes=1 day, so later pairs can be bought from game money in one day
 };
 
 // 5.9.3: the AirPods upgrade in My Day Today. Catching a drop, already owning the 50-star earbuds, or ?pods=1

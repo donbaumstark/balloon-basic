@@ -1,14 +1,14 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS } from './config.js?v=20261201v5cjk';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES } from './config.js?v=20261201v5cjk';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjk';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjk';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjk';
 import { getSettings } from './settings.js?v=20261201v5cjk';
 import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5cjk';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjk';
-import { setHat, setShoes, setBuds, setBeats, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjk';
+import { setHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjk';
 import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5cjk';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cjk';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cjk';   // 5.7.24 location rule + commitment
@@ -1359,7 +1359,11 @@ export function makeMyDayScene(GameScene) {
       const drops = boostsPlace(t.wake, t.end, rng);
       if (w.path) this.mdBoostsNudge(drops, t.items);
       const rankByIdx = fakeRanks(t.items, pathsRng((FAKE_DAY.seed + 91) >>> 0));
-      this.mdFakes = { reveal, drag: 0, decays: [], caught: 0, caughtGood: 0, caughtFake: 0, wonGood: 0, missedGood: 0, skippedFake: 0, path: w.path, seq: !!w.seq, handed: false, startedB: false, boost: 0, drops, rankByIdx };
+      this.mdFakes = { reveal, drag: 0, decays: [], caught: 0, caughtGood: 0, caughtFake: 0, wonGood: 0, missedGood: 0, skippedFake: 0, path: w.path, seq: !!w.seq, handed: false, startedB: false, boost: 0, stress: 0, drops, rankByIdx };
+      const bank = Math.max(0, Math.round((GLASSES && GLASSES.startCents) || 0));
+      if (bank) { this.dayCents = (this.dayCents || 0) + bank; this.moneyShown = this.dayCents; this.mdMoneyText && this.mdMoneyText(); }
+      this.stress = 0;
+      try { setGlasses(false); } catch (e) { /* draw only */ }
       this.mdFakesBtnMake();
     }
     mdFakesRestart(path) {
@@ -1438,8 +1442,8 @@ export function makeMyDayScene(GameScene) {
             }
           } else { p._bAim = null; p._bAimLeft = null; }
         } else { p._bAim = null; p._bAimLeft = null; }
-        const bo = this.mdBoostsLive();   // Path B also grabs every reveal drop, but never at the cost of a required balloon
-        if (bo && Math.abs(bo.x - g) >= 58) {   // already in catch reach: stay under the good, the drop is collected in mdBoostsStep
+        const bo = this.mdBoostsLive(), canBuy = !!(bo && this.mdGlassesCanBuy());   // Path B only grabs a pair he can afford, never at the cost of a required balloon
+        if (canBuy && Math.abs(bo.x - g) >= 58) {   // already in catch reach: stay under the good, the drop is collected in mdBoostsStep
           const travel = Math.abs(bo.x - g) / Math.max(40, speed);
           const gLeft = best && this.mdGroundSecs ? this.mdGroundSecs(best) : 9;
           const back = best ? Math.abs(best.body.center.x - bo.x) / Math.max(40, speed) : 0;
@@ -1454,7 +1458,7 @@ export function makeMyDayScene(GameScene) {
       this.steer.id = 99; this.steer.sx = Math.abs(tx - g) > 8 ? g + Math.sign(tx - g) * 170 : tx;
       const nearFake = p.path === 'b' && ups.some((b) => b.mdToday.mdFake && Math.abs(b.body.center.x - g) < 70 && b.body.center.y > FLOOR_Y - 240);
       const wallPair = p.path === 'b' && want.length === 2 && (Math.max(...want.map((b) => b.body.center.x)) - Math.min(...want.map((b) => b.body.center.x)) > 200);
-      const holdHop = wallPair || want.length <= 1 || !!this.mdBoostsLive();
+      const holdHop = wallPair || want.length <= 1 || !!(this.mdBoostsLive() && this.mdGlassesCanBuy());
       if (!holdHop && !nearFake && best && best.body.center.y < FLOOR_Y - 150 && Math.abs(best.body.center.x - g) < 48 && this.onGround && this.onGround()) this.requestSideHop(this.lastFacing || 1, { source: 'fakes' });
     }
 
@@ -1482,11 +1486,38 @@ export function makeMyDayScene(GameScene) {
       if (this.mdBoostsG) { this.mdBoostsG.destroy(); this.mdBoostsG = null; }
       const p = this.mdFakes; if (p && p.drops) for (const d of p.drops) { if (d.state === 'up') d.state = 'wait'; d.y = null; }
     }
-    mdBoostsCatch(d) {   // one catch raises the revealed share by 1/3; a quiet tick, no label
-      const p = this.mdFakes; if (!p || !d || d.state === 'got') return false;
+    mdGlassesPrice(step) {   // cents for the next pair (step = how many he already owns)
+      const G = GLASSES || {};
+      if (Array.isArray(G.prices) && G.prices[step] != null) return Math.max(0, Math.round(Number(G.prices[step]) || 0));
+      if (G.firstFree !== false && step === 0) return 0;
+      return Math.max(0, Math.round(G.priceCents != null ? G.priceCents : 0));
+    }
+    mdGlassesCanBuy() {
+      const p = this.mdFakes; if (!p) return false;
+      return (this.dayCents || 0) >= this.mdGlassesPrice(p.boost || 0);
+    }
+    mdGlassesSpend(c, pos) {   // take the price out of today's game money and show the money tick (hand play only; autoplay stays unlabeled)
+      const n = Math.max(0, Math.round(c || 0)); if (!n) return;
+      this.dayCents = (this.dayCents || 0) - n; this.spentCents = (this.spentCents || 0) + n;
+      this.moneyHoldUntil = (this.time && this.time.now) ? this.time.now + 750 : 0;
+      if (!this.mdFakesAuto() && pos) this.mdCoinOut(pos.x, pos.y, n);
+      this.mdMoneyText && this.mdMoneyText();
+    }
+    mdBoostsCatch(d) {   // 5.9.4: buy the pair if he can afford it (first may be free); glasses go on his face; can't afford = stress, no reveal
+      const p = this.mdFakes; if (!p || !d || d.state === 'got' || d.state === 'miss') return false;
       if (this.mdFakesAuto() && p.path === 'a') return false;   // Path A ignores the drops
+      const price = this.mdGlassesPrice(p.boost || 0);
+      if (this.mdFakesAuto() && p.path === 'b' && (this.dayCents || 0) < price) return false;   // Path B only grabs pairs it can afford
+      if ((this.dayCents || 0) < price) {   // hand play: no purchase, no reveal, a stress hit; the pair is spent
+        d.state = 'miss';
+        const hit = Math.max(0, (GLASSES && GLASSES.stress) || 1);
+        p.stress = (p.stress || 0) + hit; this.stress = (this.stress || 0) + hit;
+        return false;
+      }
       d.state = 'got'; p.boost = Math.min(FAKE_DAY.boosts || 3, (p.boost || 0) + 1);
-      try { playTick(); } catch (e) { /* no audio */ }
+      if (price > 0) this.mdGlassesSpend(price, { x: d.x, y: d.y });
+      try { setGlasses(true); } catch (e) { /* draw only */ }
+      try { playTick(); } catch (e2) { /* no audio */ }
       return true;
     }
     mdBoostsStep(time, delta) {
@@ -1503,7 +1534,7 @@ export function makeMyDayScene(GameScene) {
         }
         if (d.state === 'up') {
           d.y = (d.y || y0) + v * dt;
-          if (gb && !(this.mdFakesAuto() && p.path === 'a')) {
+          if (gb && !(this.mdFakesAuto() && p.path === 'a') && !(this.mdFakesAuto() && p.path === 'b' && !this.mdGlassesCanBuy())) {
             const gx = gb.center.x, gy = gb.center.y;
             if (Math.abs(d.x - gx) < 58 && Math.abs(d.y - gy) < GUY.height / 2 + 18) this.mdBoostsCatch(d);
           }
@@ -1614,7 +1645,7 @@ export function makeMyDayScene(GameScene) {
       this.mdMode = 'today';
       this.today = { ...day, ...(this.mdRealUnlocks = { tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), earbuds: getEarbuds() && !(data && data.board) ? { pings: 0, cap: getBeatsOn() ? EARBUDS.pingsPerDayBeats : EARBUDS.pingsPerDay } : null, spark: getSpark() }), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.mdApplyUnlockView();   // 5.8.7: in the Dean skin the unlocks do not count (the saved state is untouched)
-      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
+      this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.stress = 0; try { setGlasses(false); } catch (e) { /* draw only */ } this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
       this.mdSumText = mk('11px', '#9a9e98').setOrigin(0.5, 0).setPosition(WIDTH / 2, 32).setDepth(9);
@@ -1662,7 +1693,7 @@ export function makeMyDayScene(GameScene) {
       }
       this.mdMoneyText();
     }
-    moneyState() { return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, dockedCents: this.dockedCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '' }; }
+    moneyState() { return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, dockedCents: this.dockedCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '', stress: this.stress || 0, glasses: !!getGlasses() }; }
     mdAssignHelper(idx, helperId) {   // data only (no UI yet): that balloon's money goes to this helper instead of the player
       const it = this.today && this.today.items[idx]; if (!it) return false;
       it.helper = helperId ? String(helperId).slice(0, 24) : null; return true;
@@ -1760,7 +1791,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
       this.mdLunchUiDestroy(); this.mdLunchArmed = false; this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
       if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtn = null; } if (this.mdFakesBtnG) { this.mdFakesBtnG.destroy(); this.mdFakesBtnG = null; } this.mdBoostsClear(); this.mdFakes = null;   // 5.9.0 / 5.9.2
-      this.mdPodsClear(); this.mdPodsDrop = null; setPodsMul(1); stopDayMusic();
+      this.mdPodsClear(); this.mdPodsDrop = null; setPodsMul(1); stopDayMusic(); try { setGlasses(false); } catch (e) { /* draw only */ }
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
