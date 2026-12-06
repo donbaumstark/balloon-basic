@@ -4,7 +4,7 @@
 //   color  the earned color
 //   icon   simple 48x48 drawing, SVG shapes using currentColor (stroke) and the earned/gray color
 //   earned (progress) => bool: what earns it today
-import { loadProgress, hasJump, hasRun, hasPush, hasSteer, hasBall, hasDive } from './progress.js?v=20261201v5ciz';
+import { loadProgress, hasJump, hasRun, hasPush, hasSteer, hasBall, hasDive } from './progress.js?v=20261201v5cja';
 
 // 5.5: Jump is earned by the fifth green hit on board 2 (saved ability; boards 3+ imply it). Run: board 3 and later.
 const gotJump = (p) => hasJump(p);
