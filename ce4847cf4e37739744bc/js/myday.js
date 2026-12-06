@@ -1,14 +1,14 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS } from './config.js?v=20261201v5ciy';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN } from './config.js?v=20261201v5ciy';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5ciy';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5ciy';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5ciy';
 import { getSettings } from './settings.js?v=20261201v5ciy';
 import { playChime } from './sound.js?v=20261201v5ciy';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5ciy';
-import { setHat, setShoes, setBuds, setBeats, drawCat } from './character.js?v=20261201v5ciy';
+import { setHat, setShoes, setBuds, setBeats, setSkin, drawCat } from './character.js?v=20261201v5ciy';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5ciy';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5ciy';   // 5.7.24 location rule + commitment
 
@@ -34,6 +34,13 @@ export const MYDAY_COLORS = [
 // 5.7.15: the My Day feel settings (saved with the gear's tune values in localStorage). Everything is clamped here too.
 const clampN = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 export const DAY_FALL = { min: 1, max: 10, def: 3 };      // Easy (1) to Hard (10): how fast a balloon drifts down
+// 5.8.7 SKINS. A skin is: a label, a character palette (character.js SKIN_PALETTES), a balloon draw entry (a method name on the scene) and optional rules hooks.
+// To add one later: add an entry here, a palette in character.js, a draw method (like mdDrawTurd) and, if it has rules, hooks (like the Dean splat ones). Normal has none of these.
+const SKIN_KEY = 'balloon3.skin.v1';
+const MD_SKINS = {
+  normal: { label: 'Normal' },
+  dean: { label: 'Dean', balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },
+};
 export const DAY_LIFT = { min: 1, max: 10, def: 10 };      // 5.7.16: Bounce height, Low (1) to Ceiling (10). Any touch goes to the ceiling at the default; lower settings stop short of it
 export const DAY_SPEED = { min: 1, max: 20, def: 4 };     // day minutes per real second
 export const dayFallMulN = (n) => 0.35 * Math.pow(2.5 / 0.35, (clampN(n, DAY_FALL.min, DAY_FALL.max, DAY_FALL.def) - 1) / 9);
@@ -584,8 +591,83 @@ export function makeMyDayScene(GameScene) {
         g.fillStyle(i % 2 ? 0xffffff : col, 1 - k).fillCircle(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 3.2 * (1 - 0.6 * k));
       }
     }
+    mdSkinResolve() {   // ?skin=dean (a direct link) wins; else the saved pick (balloon3.skin.v1); anything else is Normal
+      let n = null; try { const p = new URLSearchParams(location.search).get('skin'); if (p && MD_SKINS[p]) n = p; else n = localStorage.getItem(SKIN_KEY); } catch (e) { n = null; }
+      return n && n !== 'normal' && MD_SKINS[n] ? n : null;
+    }
+    mdSkinOn() {
+      if (this.mdSkinName === undefined) { this.mdSkinName = this.mdSkinResolve(); setSkin(this.mdSkinName); }
+      return this.mdSkinName !== null;
+    }
+    mdSkinDef() { return this.mdSkinOn() ? MD_SKINS[this.mdSkinName] : null; }
+    mdSkinSet(name, persist) {   // the picker: switches live; the pick is remembered only when persist
+      const n = name && name !== 'normal' && MD_SKINS[name] ? name : null;
+      if (n !== this.mdSkinName) { this.mdSkinHook('reset'); this.mdSkinName = n; setSkin(n); }
+      if (persist) { try { localStorage.setItem(SKIN_KEY, n || 'normal'); } catch (e) { /* no storage */ } }
+    }
+    mdSkinHook(k, ...a) { const d = this.mdSkinDef(), f = d && d.rules && d.rules[k]; return f ? this[f](...a) : undefined; }
+    // ---- 5.8.7 Dean rules: splats on the floor (SKIN_DEAN.splat) ----
+    mdSplatReset() { if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdStepUntil = null; }
+    mdSplatLand(b) {   // a turd reached the floor (it pops, docks or rebounds as always): it leaves a splat where it landed
+      const t = this.today, S = SKIN_DEAN.splat; if (!t || !b || !b.body || t.over) return;
+      const x = Math.min(WIDTH - WALL - S.halfW, Math.max(WALL + S.halfW, b.body.center.x));
+      this.mdSplats = this.mdSplats || [];
+      this.mdSplats.push({ x, dryAt: t.clock + S.dryMins, born: t.clock, stepped: false, k: (this.mdSplatN = (this.mdSplatN || 0) + 1) });
+      while (this.mdSplats.length > S.max) this.mdSplats.shift();   // at most max on the floor
+      this.roomPopFx = null;   // a splat, not the pop ring
+    }
+    mdSplatMul() { const t = this.today; return t && this.mdStepUntil != null && t.clock < this.mdStepUntil ? SKIN_DEAN.splat.slowMul : 1; }
+    mdSplatStep(time, dt) {
+      const t = this.today, S = SKIN_DEAN.splat; if (!t) return;
+      this.mdSplats = (this.mdSplats || []).filter((s) => t.clock < s.dryAt);   // dried up
+      const gb = this.guy.body, grounded = this.onGround();
+      if (grounded) for (const s of this.mdSplats) {
+        if (Math.abs(gb.center.x - s.x) > S.halfW + gb.halfWidth * 0.4) continue;
+        this.mdStepUntil = t.clock + S.slowMins;   // refreshed, never stacked
+        if (!s.stepped) {
+          s.stepped = true;
+          if ((this.saraSmiles || 0) > 0) { this.saraSmiles = Math.max(0, this.saraSmiles - S.smileLoss); this.mdSplatPop('-' + S.smileLoss + ' smile'); }
+        }
+      }
+      const slowed = this.mdSplatMul() < 1;
+      if (!this.mdSplats.length && !slowed) { if (this.mdSplatG) this.mdSplatG.clear(); if (this.mdSplatChip) this.mdSplatChip.setVisible(false); return; }
+      if (!this.mdSplatG) this.mdSplatG = this.add.graphics().setDepth(1.6);
+      const g = this.mdSplatG; g.clear();
+      for (const s of this.mdSplats) {
+        const dry = Math.max(0, Math.min(1, (t.clock - s.born) / S.dryMins)), a = dry > 0.75 ? 1 - (dry - 0.75) / 0.25 * 0.7 : 1, col = dry > 0.5 ? 0x9a7443 : 0x7a4a1f, w = S.halfW * 2;
+        g.fillStyle(col, a).fillEllipse(s.x, FLOOR_Y - 3, w, 9).fillEllipse(s.x - w * 0.18, FLOOR_Y - 6, w * 0.5, 8).fillEllipse(s.x + w * 0.22, FLOOR_Y - 5, w * 0.34, 6);
+        g.fillCircle(s.x - w * 0.46, FLOOR_Y - 8, 2.4).fillCircle(s.x + w * 0.4, FLOOR_Y - 10, 2).fillCircle(s.x + w * 0.1, FLOOR_Y - 12, 1.6);   // drips
+        g.fillStyle(0xb98550, a * 0.8).fillEllipse(s.x - w * 0.22, FLOOR_Y - 7, w * 0.2, 2.5);
+      }
+      if (!this.mdSplatChip) this.mdSplatChip = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#f3dca2', backgroundColor: '#5a3a1acc', padding: { x: 6, y: 2 } }).setOrigin(0.5).setDepth(9);
+      if (slowed) {   // the chip over his head and wavy stink lines
+        const left = Math.max(1, Math.ceil(this.mdStepUntil - t.clock)), cx = gb.center.x, top = gb.top;
+        this.mdSplatChip.setText('Stepped in it! ' + fmtLeft(left)).setPosition(Math.min(WIDTH - 62, Math.max(62, cx)), top - 26).setVisible(true);
+        g.lineStyle(2, 0x9bd16b, 0.8);
+        for (let i = -1; i <= 1; i++) { const x0 = cx + i * 14, ph = (time || 0) / 260 + i; g.beginPath(); g.moveTo(x0, top - 2); for (let k = 1; k <= 4; k++) g.lineTo(x0 + Math.sin(ph + k) * 4, top - 2 - k * 4); g.strokePath(); }
+      } else this.mdSplatChip.setVisible(false);
+    }
+    mdSplatPop(msg) {
+      const tx = this.add.text(this.guy.body.center.x, this.guy.body.top - 50, msg, { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ff9fbd', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9.5);
+      this.tweens.add({ targets: tx, y: tx.y - 30, alpha: 0, duration: 1100, onComplete: () => tx.destroy() });
+    }
+    mdDrawTurd(g, b) {   // 5.8.7 the Dean skin: a cartoon swirl (three stacked tiers and a curled tip) inside the balloon's own circle, so its size, hit box, string, knot and label are the same; the outline keeps the type color
+      const bb = b.body, x = bb.center.x, y = bb.center.y, r = b.r, c = parseInt(String(this.shownColor(b)).replace('#', ''), 16);
+      g.lineStyle(1.5, 0x9a9890, 0.8); g.beginPath(); g.moveTo(x, y + r + 7); g.lineTo(x - 3, y + r + 18); g.lineTo(x + 2, y + r + 30); g.strokePath();   // the string, as before
+      g.fillStyle(c, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8);   // the knot, as before
+      const wob = (this.roomWobble ? this.roomWobble(b) : 0) * SKIN_DEAN.squishMul, wx = 1 + wob, hy = 1 - wob;   // a turd squishes more than a balloon (draw only)
+      const E = (dx, dy, w, h, fill, line) => { const px = x + dx * r * wx, py = y + dy * r * hy, pw = w * r * wx, ph = h * r * hy; g.fillStyle(fill, 1).fillEllipse(px, py, pw, ph); if (line) g.lineStyle(2.4, c, 1).strokeEllipse(px, py, pw, ph); };
+      const BROWN = 0x8a5a2b, DARK = 0x6a4120, LIGHT = 0xb27a43;
+      E(0, 0.5, 1.7, 0.9, BROWN, true); E(0, 0.02, 1.35, 0.84, BROWN, true); E(0, -0.42, 0.92, 0.7, BROWN, true);   // bottom, middle and top tier
+      const tip = [{ x: x - 0.26 * r * wx, y: y - 0.6 * r * hy }, { x: x + 0.26 * r * wx, y: y - 0.6 * r * hy }, { x: x + 0.16 * r * wx, y: y - 0.98 * r * hy }];
+      g.fillStyle(BROWN, 1).fillPoints(tip, true); g.lineStyle(2.4, c, 1).strokePoints([tip[0], tip[2], tip[1]], false, false);   // the little curled tip
+      g.fillStyle(BROWN, 1).fillEllipse(x, y - 0.55 * r * hy, 0.5 * r * wx, 0.22 * r * hy);
+      g.lineStyle(2, DARK, 0.9);   // the swirl lines, a darker brown across each tier
+      for (const [dy, hw] of [[0.62, 0.62], [0.16, 0.5], [-0.3, 0.34]]) { g.beginPath(); g.arc(x, y + dy * r * hy, hw * r * wx, Math.PI * 0.12, Math.PI * 0.88, false); g.strokePath(); }
+      g.fillStyle(LIGHT, 0.9).fillEllipse(x - 0.45 * r * wx, y + 0.38 * r * hy, 0.34 * r * wx, 0.2 * r * hy).fillEllipse(x - 0.28 * r * wx, y - 0.08 * r * hy, 0.28 * r * wx, 0.16 * r * hy).fillEllipse(x - 0.18 * r * wx, y - 0.5 * r * hy, 0.2 * r * wx, 0.12 * r * hy);   // little shines
+    }
     drawBalloon(g, b) {
-      super.drawBalloon(g, b);
+      const sk = this.mdSkinDef(); if (sk && sk.balloon && b && b.body) this[sk.balloon](g, b); else super.drawBalloon(g, b);
       this.mdDrawCatchFx(g, b);
       const it = b.mdToday, t = this.today;
       if (!it || !t || !b.body || !dayTimersOn()) return;   // Today: a ring around the balloon shows the time left in its window
@@ -693,6 +775,7 @@ export function makeMyDayScene(GameScene) {
     roomPop(b) {   // a floor hit pops it for real;
       if (this.mdCatBatNow(b)) return;   // 5.7.36: the cat catches a flexible balloon that reached the floor before its leap landed the saved balloon stays in the list so it can be put back
       if (b && b.mdWorkPaused && b.mdToday && b.mdToday.pay === 'work') { this.mdPauseWork(); return; }   // 5.7.26: held at the top by Team Ties / Lunch: it cannot land, so no dock
+      if (this.mdSkinOn()) this.mdSkinHook('land', b);   // 5.8.7: a landing turd leaves a splat
       if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
       if (b && b.mdSafe && b.mdToday && (b.mdToday.state === 'up' || b.mdBonus)) { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
       const tp = b && b.mdToday && b.mdToday.tetherTo && b.mdToday.state === 'up' ? this.mdTetherPair() : null;   // 5.7.26: Team Ties landing snaps the string, then Work resumes
@@ -707,6 +790,7 @@ export function makeMyDayScene(GameScene) {
         }
       }
       super.roomPop(b);
+      if (this.mdSkinOn()) this.roomPopFx = null;   // 5.8.7: no pop ring for a turd (a splat stays instead)
       if (b.mdToday && b.mdToday.state === 'up') {
         if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone
           b.mdToday.state = 'gone'; this.mdTodayUi();
@@ -727,6 +811,7 @@ export function makeMyDayScene(GameScene) {
       this.mdItems = loadDay();
       super.create();
       this.mdHatRefresh();   // 5.7.32: the unlocked LED beanie (cosmetic) from the saved total
+      this.mdSkinOn();   // 5.8.7: reads ?skin= once and tells character.js
       this.input.on('pointerdown', (p, over) => { if (over && over.some((o) => o.mdUi)) { this.presses.delete(p.id); if (this.ch1Swipes) this.ch1Swipes.delete(p.id); } });   // 5.7.29: a press on the Lunch chip / picker never runs or hops him (this runs after the main handler recorded it)
       this.best = Number.MAX_SAFE_INTEGER;   // never overwrite the real best hit count from here
       this.guy.body.reset(WIDTH / 2, FLOOR_Y - GUY.height / 2);
@@ -809,6 +894,7 @@ export function makeMyDayScene(GameScene) {
       this.balloons = [];
       const day = buildToday(data);
       this.mdLockedTo = null;
+      this.mdSplatReset();   // 5.8.7
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
       this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), earbuds: getEarbuds() && !(data && data.board) ? { pings: 0, cap: getBeatsOn() ? EARBUDS.pingsPerDayBeats : EARBUDS.pingsPerDay } : null, spark: getSpark(), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
@@ -945,6 +1031,7 @@ export function makeMyDayScene(GameScene) {
       return false;
     }
     mdTodayStop(restore = true) {
+      this.mdSplatReset();   // 5.8.7
       for (const b of [...this.balloons]) this.removeBalloonSprite(b);
       this.balloons = []; this.mdLockedTo = null;
       if (this.mdPilot) { this.mdPilot.destroy(); this.mdPilot = null; }
@@ -987,7 +1074,7 @@ export function makeMyDayScene(GameScene) {
     // 5.7.35 Running shoes: the day's walking / run speed multiplier is fixed at day start (today.speedMul). Placement (mdWalkSpeed above) keeps the base speed so layouts do not change.
     mdSpeedMul() { return (this.today && this.today.speedMul) || getSpeedMul(); }
     mdWalkSpeedNow() { return this.mdWalkSpeed() * this.mdSpeedMul(); }
-    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul(); }   // only walking / running: hops, taps, falls and locks do not use it
+    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1); }   // only walking / running: hops, taps, falls and locks do not use it
     mdCompatReach(it) {
       const T = hitFallSecs(it), d = this.mdWalkSpeed() * MD_PLACE.reachFrac * T;
       return Math.min(MD_PLACE.maxCompat, Math.max(MD_PLACE.minCompat, d));
@@ -1222,6 +1309,7 @@ export function makeMyDayScene(GameScene) {
         t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
+      if (this.mdSkinOn()) { t.skinUsed = true; this.mdSkinHook('step', time, dt); } else if (this.mdSplatG) this.mdSplatReset();   // 5.8.7
       this.mdPingSync();
       for (const it of t.items) {
         if (it.state === 'up' && it.tapDone) { if (it.lockMins && LIGHTS.bonusMax > 0 && !it.bonus && t.clock <= it.end - LIGHTS.minLeftMins && this.mdTodayBalloon(it)) this.mdLightsWin(it); else this.mdTodayEnd(it); continue; }   // 5.7.26: a chore is won on its Nth tap; 5.7.30: Lights stays up for bonus taps
@@ -1527,6 +1615,7 @@ export function makeMyDayScene(GameScene) {
       let q = null; try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
       if (this.mdAutoOn || (this.today && this.today.autoUsed)) return true;   // autoplay always wins, even over ?save=1
       if (q && q.get('save') === '1') return false;
+      if (this.mdSkinOn() || (this.today && this.today.skinUsed)) return true;   // 5.8.7: a day played in a skin never writes stars unless ?save=1
       let wd = false; try { wd = !!navigator.webdriver; } catch (e) { wd = false; }
       return !!((q && (q.has('debug') || q.get('nosave') === '1')) || wd);
     }
@@ -1695,6 +1784,7 @@ export function bindMyDay(getScene) {
   };
   const render = () => {
     const s = sc(); renderToday(s);
+    if ($('md-skin') && s && s.mdSkinOn && document.activeElement !== $('md-skin')) $('md-skin').value = s.mdSkinName || 'normal';
     const tn = getTune(); if (document.activeElement !== $('md-fall')) $('md-fall').value = String(tn.dayFall); if (document.activeElement !== $('md-bounce')) $('md-bounce').value = String(tn.dayLift); if ($('md-timers')) $('md-timers').checked = Number(tn.dayTimers) !== 0; const items = s && s.mdItems ? s.mdItems : [];
     if (editId != null && !items.some((x) => x.id === editId)) editId = null;
     const full = items.length >= MYDAY_MAX;
@@ -1741,6 +1831,8 @@ export function bindMyDay(getScene) {
   });
   $('md-fall').addEventListener('input', () => setTune('dayFall', Number($('md-fall').value)));
   $('md-bounce').addEventListener('input', () => setTune('dayLift', Number($('md-bounce').value)));
+  if ($('md-skin')) { const sel = $('md-skin'); for (const [k, d] of Object.entries(MD_SKINS)) { const o = document.createElement('option'); o.value = k; o.textContent = d.label; sel.appendChild(o); }
+    sel.addEventListener('change', () => { const s = sc(); if (s) s.mdSkinSet(sel.value, true); }); }   // 5.8.7 the Skin picker (Normal / Dean), remembered in balloon3.skin.v1
   $('md-timers').addEventListener('change', () => setTune('dayTimers', $('md-timers').checked ? 1 : 0));
   $('md-today-load').addEventListener('click', () => { const s = sc(); if (s) { s.mdAutoOn = false; s.mdTodayLoad(); } render(); });
   $('md-spark-load').addEventListener('click', () => { const s = sc(); if (s) { s.mdAutoOn = false; s.mdTodayLoad('spark'); } render(); });

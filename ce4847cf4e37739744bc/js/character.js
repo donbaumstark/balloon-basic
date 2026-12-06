@@ -33,8 +33,29 @@ export const hitWobble = (ms) => {
 };
 
 // opts: { now, phase, swingAt, handScale, armsUp, sprint, facing, moving, aim: {x, y} | null }
+// 5.8.7: SKINS. setSkin(name) (called from myday.js) picks a look; null = the normal character, which draws exactly as before.
+// A skin has a PALETTE (colors laid over CHARACTER.colors) and a LOOK (shape and outfit flags this file reads while drawing). Everything is draw only, painted
+// over the same invisible box, so hit boxes, reach, speed and both arms are unchanged. To add a skin: a palette + a look here, then an entry in myday.js MD_SKINS.
+// DEAN (a prank skin, from private photos that are NOT in the repo; only the cartoon is): stocky, broad and round-faced, short brown hair swept back, a short beard,
+// no glasses; dressed as "the Dude": a loose open plaid bathrobe over a baggy faded white V-neck, baggy khaki shorts, black-and-white slides, sunglasses pushed up
+// on his head, and a wide-eyed, raised-brow stare.
+export const SKIN_PALETTES = {
+  dean: {
+    hair: 0x5b4130, hairTop: 0x6d503b, skin: 0xf0c6a6, hands: 0xf3cbae, stubble: 0x5b4535, eyes: 0x5a3b22, cheeks: 0xe58a78, mouth: 0x4a1f1f,
+    shirt: 0xe9e6db, shorts: 0xb9a37c, socks: 0xffffff, shoes: 0x1c1c1e,
+    robe: 0x9b7e57, robeDark: 0x6a5238, robeLight: 0xc7ad7e, robeTrim: 0x5b4630, glassFrame: 0x17171a,
+  },
+};
+export const SKIN_LOOKS = {
+  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true },
+};
+let SKIN = null;
+export const setSkin = (name) => { SKIN = name && SKIN_PALETTES[name] ? name : null; };
+export const getSkin = () => SKIN;
+const skinColors = (base) => { const pal = SKIN ? SKIN_PALETTES[SKIN] : null; return pal && Object.keys(pal).length ? { ...base, ...pal } : base; };
 export function drawKid(gg, body, opts) {
-  const C = CHARACTER.colors;
+  const C = skinColors(CHARACTER.colors);
+  const LK = SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
   const now = opts.now || 0, face = opts.facing || 1, sprint = !!opts.sprint && !opts.armsUp;
@@ -83,13 +104,19 @@ export function drawKid(gg, body, opts) {
     const tuck = air ? 8 : 0;
     const fx = side * 5.6 + (air ? side * 1.5 : phase) + face * 0.8;
     const fy = shoeY - lift - tuck;
-    limb(side * 5, legY0, fx, fy - 3, 5.2, C.skin);
+    limb(side * 5, legY0, fx, fy - 3, LK ? LK.legW : 5.2, C.skin);
     if (CHARACTER.socks) {   // white ankle sock, sitting just above the shoe
       gg.fillStyle(C.socks, 1).fillEllipse(X(fx), Y(fy - 4.4), W(5.2), Hh(4.2));
       gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeEllipse(X(fx), Y(fy - 4.4), W(5.2), Hh(4.2));
       gg.fillStyle(C.socks, 1).fillRect(X(fx - 2.6), Y(fy - 5.4), W(5.2), Hh(1.3));   // a short cuff
     }
     // maroon sneaker, white sole, white laces
+    if (LK && LK.slides) {   // Dean: black-and-white slides (a flat black sole, a white strap with a black stripe), over the white socks
+      ell(fx + face * 1.6, fy + 3, 8.6, 2.9, 0x1c1c1e);
+      gg.fillStyle(0xffffff, 1).fillRoundedRect(X(fx - 3.6 + face * 1.2), Y(fy - 1.2), W(8.6), Hh(3.4), 1.2 * u); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeRoundedRect(X(fx - 3.6 + face * 1.2), Y(fy - 1.2), W(8.6), Hh(3.4), 1.2 * u);
+      gg.fillStyle(0x1c1c1e, 1).fillRect(X(fx - 2.4 + face * 1.2), Y(fy - 0.2), W(6.2), Hh(1.1));
+      continue;
+    }
     ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, SHOES ? 0xff5a1f : C.shoes);   // 5.7.35 running shoes: bright orange body
     gg.fillStyle(SHOES ? 0xffffff : (C.shoeSole || C.shoeTrim || 0xffffff), 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.8), W(SHOES ? 9.4 : 8.6), Hh(SHOES ? 2.9 : 2.3));
     if (SHOES) {   // a lime stripe from heel to toe, a lime heel tab and a pale mesh patch on the toe, so they read at phone size
@@ -107,19 +134,40 @@ export function drawKid(gg, body, opts) {
   // --- upper body (rides the bob)
   const bx = lean * 0.55, by = bob;
   // black athletic shorts, bright green side stripe
-  rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
-  if (CHARACTER.shortsStripe && C.shortsStripe != null) {
+  if (LK) {   // Dean: baggy khaki shorts, wide and long, with a pocket seam each side, and a belly under the tee
+    const sh = LK.shortsHalf; rrect(-sh + bx, 51 + by, sh * 2, LK.shortsH, 4.5, C.shorts);
+    gg.lineStyle(OW * 0.7, C.outline, 0.75).lineBetween(X(bx), Y(58 + by), X(bx), Y(51 + by + LK.shortsH));
+    for (const sd of [-1, 1]) { gg.lineStyle(OW * 0.6, 0x8a7656, 0.9).lineBetween(X(sd * (sh - 3.4) + bx), Y(54 + by), X(sd * (sh - 5.2) + bx), Y(60 + by)); gg.lineStyle(OW * 0.6, 0x8a7656, 0.8).lineBetween(X(sd * sh * 0.55 + bx), Y(61 + by), X(sd * sh * 0.55 + bx), Y(51 + by + LK.shortsH - 1)); }
+  } else rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
+  if (!LK && CHARACTER.shortsStripe && C.shortsStripe != null) {
     gg.fillStyle(C.shortsStripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
     gg.fillStyle(C.shortsStripe, 1).fillRect(X(7.2 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
   }
   gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(64 + by));
   // sage crew tee (no chest stripe); a small faded green print
-  rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, C.shirt);
+  if (LK) {   // Dean: a wide, baggy, faded white tee with a belly and a V neck
+    const th = LK.torsoHalf; rrect(-th + bx, 33 + by, th * 2, 25, 6, C.shirt);
+    gg.fillStyle(0xd9d5c8, 0.55).fillEllipse(X(bx - 3), Y(51 + by), W(9), Hh(4)).fillEllipse(X(bx + 5), Y(41 + by), W(6), Hh(3));   // faded patches
+    if (LK.vneck) { const v = [{ x: X(bx - 5.4), y: Y(33 + by) }, { x: X(bx + 5.4), y: Y(33 + by) }, { x: X(bx), y: Y(43.5 + by) }]; gg.fillStyle(C.skin, 1).fillPoints(v, true); gg.lineStyle(OW * 0.8, C.outline, 1).strokePoints([v[0], v[2], v[1]], false, false); }
+  } else rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, C.shirt);
   if (CHARACTER.shirtPrint && C.shirtPrint != null) {
     gg.fillStyle(C.shirtPrint, 0.42).fillEllipse(X(bx + face * 0.4), Y(43.6 + by), W(6.4), Hh(7.6));
     gg.lineStyle(1.15 * u, C.shirtPrint, 0.4).lineBetween(X(bx + face * 0.4), Y(47.2 + by), X(bx + face * 0.4 - 1.1), Y(50.4 + by));
   }
 
+  if (LK && LK.robe) {   // Dean: the open plaid bathrobe, two long loose panels either side of the tee, flaring a little at the hem (the arms are drawn after it, so they are never hidden)
+    for (const sd of [-1, 1]) {
+      const xo = (y) => sd * (11.8 + 6 * (y - 34) / 38) + bx, xi = (y) => sd * (4.6 + 2.2 * (y - 33) / 38) + bx;
+      const poly = [{ x: X(xo(34)), y: Y(34 + by) }, { x: X(xi(33)), y: Y(33 + by) }, { x: X(xi(71)), y: Y(71 + by) }, { x: X(xo(72)), y: Y(72 + by) }];
+      gg.fillStyle(C.robe, 1).fillPoints(poly, true);
+      for (const ly of [41, 49, 57, 65]) gg.lineStyle(1.5 * u, C.robeLight, 0.7).lineBetween(X(xo(ly)), Y(ly + by), X(xi(ly)), Y(ly + by));   // the plaid
+      for (const f of [0.35, 0.68]) { const y0 = 34, y1 = 71; gg.lineStyle(1.4 * u, C.robeDark, 0.75).lineBetween(X(lerp(xo(y0), xi(y0), f)), Y(y0 + by), X(lerp(xo(y1), xi(y1), f)), Y(y1 + by)); }
+      gg.lineStyle(OW, C.outline, 1).strokePoints([poly[0], poly[3], poly[2], poly[1]], false, false);
+      gg.lineStyle(3.2 * u, C.robeTrim, 1).lineBetween(X(xi(34)), Y(34 + by), X(xi(71)), Y(71 + by));   // the shawl collar / front edge
+    }
+    gg.lineStyle(2.6 * u, C.robeTrim, 1).lineBetween(X(-LK.torsoHalf - 2 + bx), Y(54 + by), X(-4.6 + bx), Y(54.4 + by)).lineBetween(X(4.6 + bx), Y(54.4 + by), X(LK.torsoHalf + 2 + bx), Y(54 + by));   // the sash
+    gg.lineStyle(2.2 * u, C.robeTrim, 1).lineBetween(X(-LK.torsoHalf - 2 + bx), Y(54 + by), X(-LK.torsoHalf - 3.4 + bx), Y(64 + by));   // its loose end
+  }
   // --- arms: sleeve, skin, mitten. rest -> reaching up (the same V as the hit boxes, hands up by the head)
   let raise = air ? 1 : 0;
   if (!air && swinging) { const t = clamp((elapsed / SWING_MS - 0.5) * 2, 0, 1); raise = 1 - t; }   // up, hold, back down
@@ -135,18 +183,18 @@ export function drawKid(gg, body, opts) {
   const arm = (side) => {
     const r = Math.max(raise, reachSide(side));
     pose.raise[side] = +r.toFixed(2);
-    const shx = side * 11 + bx, shy = 38 + by;
+    const shx = side * (LK ? LK.shoulder : 11) + bx, shy = 38 + by;
     const aimLean = aim ? clamp((aim.x - gx) * 0.06, -5, 5) : 0;
     // rest pose: hangs by his side and sways a little as he walks
-    const restElb = [side * 17 + bx, 48 + by], restHand = [side * 17 - side * 1 + (moving ? -side * sw * 0.6 : 0) + bx, 60 + by];
+    const restElb = [side * (LK ? LK.restElb : 17) + bx, 48 + by], restHand = [side * (LK ? LK.restElb : 17) - side * 1 + (moving ? -side * sw * 0.6 : 0) + bx, 60 + by];
     // up pose: out past the head to a hand beside and above it (inside the hit box of the hand)
     const spread = 21 + (hs - 1) * 15;
     const upElb = [side * 26 + bx * 0.4, 24 + by * 0.4], upHand = [side * spread + aimLean + bx * 0.2, -8];
     const e = [lerp(restElb[0], upElb[0], r), lerp(restElb[1], upElb[1], r)];
     const h = [lerp(restHand[0], upHand[0], r), lerp(restHand[1], upHand[1], r)];
-    limb(shx, shy, e[0], e[1], 7, C.shirt);                    // sleeve + upper arm
+    limb(shx, shy, e[0], e[1], LK && LK.robe ? 9.6 : 7, LK && LK.robe ? C.robe : C.shirt);   // sleeve + upper arm (Dean: a wide bathrobe sleeve)
     limb(lerp(shx, e[0], 0.55), lerp(shy, e[1], 0.55), e[0], e[1], 5.4, C.skin);
-    limb(e[0], e[1], h[0], h[1], 5.4, C.skin);                 // forearm
+    limb(e[0], e[1], h[0], h[1], LK ? 6.2 : 5.4, C.skin);      // forearm
     // mitten: a round palm and a little thumb toward the body (bigger with the hands power-up)
     const mr = 5.6 * (1 + (hs - 1) * 0.5);
     ell(h[0], h[1], mr, mr * 0.95, C.hands);
@@ -156,13 +204,26 @@ export function drawKid(gg, body, opts) {
 
   // --- head: big and round, hair, ears, face
   const hx = lean, hy = by;
-  const HR_Y = (CHARACTER.headFrac * GUY.height) / 2, HR_X = HR_Y * 1.06;   // about 43 % of the body height
+  const HR_Y = (CHARACTER.headFrac * GUY.height) / 2, HR_X = HR_Y * (LK ? LK.headW : 1.06);   // about 43 % of the body height
   const cy = HR_Y + hy, cx = hx;
   // ears (earbuds go on after the hair so they sit in front)
   ell(cx - HR_X + 0.5, cy + 3, 3.6, 4.2, C.skin); ell(cx + HR_X - 0.5, cy + 3, 3.6, 4.2, C.skin);
   // the face, then the hair
   ell(cx, cy, HR_X, HR_Y, C.skin, false);
-  if (CHARACTER.hairStyle === 'buzz') {
+  if (LK && LK.swept) {   // Dean: short brown hair, a bit fuller on top and swept back, sideburns down to the ears
+    const hl = (t) => cy + HR_Y * (-0.52 + 0.5 * Math.pow(Math.abs(t * 2 - 1), 2.2));
+    const bump = [];
+    for (let i = 0; i <= 16; i += 1) { const a = Math.PI + (Math.PI * i) / 16; bump.push({ x: X(cx - face * 1.4 + Math.cos(a) * HR_X * 0.82), y: Y(cy - HR_Y + 1.2 + Math.sin(a) * 4.6) }); }
+    gg.fillStyle(C.hair, 1).fillPoints(bump, true); gg.lineStyle(OW, C.outline, 1).strokePoints(bump, false, false);
+    const cap = [];
+    for (let i = 0; i <= 20; i += 1) { const a = Math.PI + (Math.PI * i) / 20; cap.push({ x: X(cx + Math.cos(a) * (HR_X - 0.15)), y: Y(cy + Math.sin(a) * (HR_Y - 0.15)) }); }
+    for (let i = 20; i >= 0; i -= 1) { const t = i / 20; cap.push({ x: X(cx + (t * 2 - 1) * (HR_X - 0.2)), y: Y(hl(t)) }); }
+    gg.fillStyle(C.hair, 1).fillPoints(cap, true);
+    gg.fillStyle(C.hairTop || C.hair, 0.7).fillEllipse(X(cx - face * 1.5), Y(cy - HR_Y * 0.82), W(HR_X * 1.0), Hh(HR_Y * 0.36));   // a sheen on the top
+    gg.lineStyle(1.2 * u, 0x33241a, 0.8);
+    for (const k of [-3, -1.5, 0, 1.5, 3]) gg.lineBetween(X(cx + k * HR_X * 0.2), Y(hl(0.5 + k * 0.1) + 1.2), X(cx + k * HR_X * 0.26 - face * 2.2), Y(cy - HR_Y * 0.98 - 1.2 + Math.abs(k) * 0.5));   // strands swept back
+    for (const sd of [-1, 1]) gg.fillStyle(C.hair, 0.95).fillRect(X(cx + sd * (HR_X - 2.6)), Y(cy - 3), W(2.2), Hh(10));   // sideburns
+  } else if (CHARACTER.hairStyle === 'buzz') {
     // a close buzz: stays inside the skull (not a beanie), thinner / lighter on the crown, no tuft
     // 5.7.28 (from his photos): short and a little high on the forehead, receding at the temples (a soft M), buzzed down the sides to the ears
     const HL = [[0, -0.34], [0.3, -0.42], [0.5, -0.66], [0.7, -0.4], [0.88, -0.18], [1, -0.02]];
@@ -209,6 +270,12 @@ export function drawKid(gg, body, opts) {
     gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
   }
   gg.lineStyle(OW, C.outline, 1).strokeEllipse(X(cx), Y(cy), W(HR_X * 2), Hh(HR_Y * 2));
+  if (LK && LK.shades) {   // Dean: dark sunglasses pushed up on his head (a hat covers them)
+    const gy = cy - HR_Y * 0.7, gf = C.glassFrame || 0x17171a;
+    gg.lineStyle(1.8 * u, gf, 1).lineBetween(X(cx - 11.6), Y(gy - 0.4), X(cx - HR_X + 0.8), Y(gy + 3.6)).lineBetween(X(cx + 11.6), Y(gy - 0.4), X(cx + HR_X - 0.8), Y(gy + 3.6));   // the arms
+    for (const sd of [-1, 1]) { gg.fillStyle(gf, 1).fillEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.lineStyle(OW * 0.6, 0x6a6d75, 1).strokeEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.fillStyle(0xffffff, 0.55).fillEllipse(X(cx + sd * 6.6 - 2.2), Y(gy - 1.1), W(3.4), Hh(1.3)); }
+    gg.lineStyle(1.6 * u, gf, 1).lineBetween(X(cx - 1.2), Y(gy - 0.6), X(cx + 1.2), Y(gy - 0.6));   // the bridge
+  }
   if (HAT === 'ledBeanie') {
     // 5.7.32 LED beanie (from his photo, drawn fresh, no label art): a charcoal knit beanie with a folded ribbed cuff to the brow and a small
     // rounded light panel on the front with four bright LEDs and a soft cool glow. It sits over the hair; the face, ears, arms and hit boxes are untouched.
@@ -273,8 +340,17 @@ export function drawKid(gg, body, opts) {
     gg.fillStyle(0xd8f23a, 1).fillRoundedRect(X(lx - 5.4), Y(ly + 0.1), W(10.8), Hh(2.5), 1.1 * u);
     gg.fillStyle(0xfbffd0, 1).fillRoundedRect(X(lx - 4.8), Y(ly + 0.35), W(9.6), Hh(1.1), 0.6 * u);
   }
+  if (LK && LK.beard) {   // Dean: a short, trimmed beard and moustache with a clear patch around the mouth
+    const out = [], inn = [[-0.82, 0.36], [-0.5, 0.58], [-0.25, 0.52], [0, 0.5], [0.25, 0.52], [0.5, 0.58], [0.82, 0.36]];
+    for (let i = 0; i <= 18; i += 1) { const a = Math.PI * (0.02 + 0.96 * i / 18); out.push({ x: X(cx + Math.cos(a) * (HR_X - 0.5)), y: Y(cy + Math.sin(a) * (HR_Y - 0.5)) }); }
+    const bpoly = out.slice().reverse().concat(inn.map(([fx, fy]) => ({ x: X(cx + fx * HR_X), y: Y(cy + fy * HR_Y) })));
+    gg.fillStyle(C.stubble, 0.55).fillPoints(bpoly, true);
+    gg.fillStyle(C.stubble, 0.9).fillEllipse(X(cx), Y(cy + 7.8), W(13), Hh(3.4));   // the moustache
+    gg.fillStyle(C.skin, 0.95).fillEllipse(X(cx + face * 1.1), Y(cy + 10.8), W(11.4), Hh(6.4));   // the skin around the mouth
+    for (const [dx, dy] of [[-11, 12], [-8, 15], [-4, 16.6], [0, 17.2], [4, 16.6], [8, 15], [11, 12], [-9, 8], [9, 8], [-13, 6], [13, 6]]) gg.fillStyle(0x2a1f18, 0.5).fillCircle(X(cx + dx), Y(cy + dy), 0.7 * u);
+  }
   // light jaw stubble
-  if (CHARACTER.stubble) {
+  if (CHARACTER.stubble && !(LK && LK.beard)) {
     const st = C.stubble || C.hair;
     const jots = [
       [-11, 12.5], [-8, 14.8], [-5, 16.2], [-2, 17], [2, 17], [5, 16.2], [8, 14.8], [11, 12.5],
@@ -286,7 +362,7 @@ export function drawKid(gg, body, opts) {
   // cheeks, eyes, smile (looks the way he faces; blinks now and then; a happy face on a hit)
   const ex = 7.2, ey = cy + 3.2, look = face * 1.6;
   gg.fillStyle(C.cheeks, 0.55).fillEllipse(X(cx - 12.6 + look * 0.4), Y(cy + 10.5), W(5.6), Hh(3.6)).fillEllipse(X(cx + 12.6 + look * 0.4), Y(cy + 10.5), W(5.6), Hh(3.6));
-  const blink = (now % 3600) < 130;
+  const blink = LK && LK.wild ? (now % 9000) < 120 : (now % 3600) < 130;   // Dean stares: he hardly blinks
   const happy = swinging && elapsed < 260; pose.happy = happy;
   for (const side of [-1, 1]) {
     const x = cx + side * ex + look;
@@ -294,6 +370,12 @@ export function drawKid(gg, body, opts) {
       gg.lineStyle(2.2 * u, C.pupil || C.eyes, 1).beginPath(); gg.arc(X(x), Y(ey + 1.5), W(3.4), Math.PI * 1.08, Math.PI * 1.92, false); gg.strokePath();
     } else if (blink) {
       gg.lineStyle(2 * u, C.pupil || C.eyes, 1).lineBetween(X(x - 3.2), Y(ey + 1), X(x + 3.2), Y(ey + 1));
+    } else if (LK && LK.wild) {   // Dean: huge wide eyes, a small hard pupil, white all around (the stare)
+      gg.fillStyle(0xffffff, 1).fillEllipse(X(x), Y(ey), W(9.2), Hh(11.8));
+      gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeEllipse(X(x), Y(ey), W(9.2), Hh(11.8));
+      gg.fillStyle(C.eyes, 1).fillCircle(X(x + look * 0.2), Y(ey + 0.4), 2.7 * u);
+      gg.fillStyle(C.pupil || 0x1a1a24, 1).fillCircle(X(x + look * 0.24), Y(ey + 0.5), 1.45 * u);
+      gg.fillStyle(0xffffff, 1).fillCircle(X(x + 0.9), Y(ey - 1.2), 0.8 * u);
     } else {
       gg.fillStyle(0xffffff, 1).fillEllipse(X(x), Y(ey), W(7), Hh(9.4));
       gg.lineStyle(OW * 0.6, C.outline, 0.55).strokeEllipse(X(x), Y(ey), W(7), Hh(9.4));
@@ -302,10 +384,19 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(0xffffff, 1).fillCircle(X(x + 1.15), Y(ey - 1.7), 1.25 * u);
     }
   }
+  if (LK && LK.wild) {   // Dean: thick, high, arched brows over the stare
+    for (const side of [-1, 1]) {
+      const x = cx + side * ex + look, br = [{ x: X(x - side * 4.6), y: Y(ey - 7.6) }, { x: X(x - side * 0.6), y: Y(ey - 10.6) }, { x: X(x + side * 4.8), y: Y(ey - 8.4) }];
+      gg.lineStyle(3.4 * u, C.hair, 1).strokePoints(br, false, false);
+    }
+  }
   const mx = cx + look * 0.7, my = cy + 11;
   if (happy) {   // open, laughing mouth
     gg.fillStyle(C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 2.2), W(5.2), 0, Math.PI, false); gg.closePath(); gg.fillPath();
     gg.fillStyle(0xff8f8f, 1).fillEllipse(X(mx), Y(my + 1.3), W(4.4), Hh(2.6));
+  } else if (LK && LK.wild) {   // Dean: a tight, clenched grimace, teeth showing
+    gg.fillStyle(C.mouth, 1).fillRoundedRect(X(mx - 5.4), Y(my - 2.6), W(10.8), Hh(5), 2 * u); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeRoundedRect(X(mx - 5.4), Y(my - 2.6), W(10.8), Hh(5), 2 * u);
+    gg.fillStyle(0xffffff, 1).fillRect(X(mx - 4.4), Y(my - 2), W(8.8), Hh(2.1)); gg.lineStyle(0.7 * u, 0x8a8a8a, 0.8).lineBetween(X(mx - 1.5), Y(my - 2), X(mx - 1.5), Y(my + 0.1)).lineBetween(X(mx + 1.5), Y(my - 2), X(mx + 1.5), Y(my + 0.1));
   } else {
     gg.lineStyle(2.2 * u, C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 3), W(5), Math.PI * 0.12, Math.PI * 0.88, false); gg.strokePath();
   }

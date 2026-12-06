@@ -456,3 +456,11 @@ export const debugEnabled = () =>
 // 5.6 board 3: when the blue appears the camera glides to it (ms), holds (ms), and glides back, with play paused.
 export const PEEK_PAN_MS = 450;
 export const PEEK_HOLD_MS = 500;
+
+// 5.8.7 the Dean skin (a prank skin, ?skin=dean or the Skin picker in the My Day panel). Draw-only turds plus one rule: a turd that lands leaves a splat on the floor.
+// Walking through a splat slows his RUN speed only (arms, taps, hops and falls are untouched) and costs a Sara smile the first time he steps in that splat.
+// Stepping in again refreshes the slowdown (never stacks); splats dry up after dryMins; at most max are on the floor (the oldest goes first). Minutes are game minutes.
+export const SKIN_DEAN = {
+  squishMul: 2.2,        // a hit squishes the turd this much more than a balloon (draw only; same timing)
+  splat: { slowMul: 0.5, slowMins: 30, dryMins: 120, max: 6, smileLoss: 1, halfW: 30 },
+};
