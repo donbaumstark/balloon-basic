@@ -201,13 +201,17 @@ export const STARS = {
 // (the existing Spark-leg engine). Flat pay per delivered order; a missed leg loses the order (no pay, no dock). Hard limits: maxOrders orders, and the board ends at endAt.
 export const SPARK = {
   startAt: '18:00', endAt: '21:00',   // about 3 game hours
-  perOrder: 8,                        // dollars per delivered order
-  maxOrders: 5,                       // hard limit
-  // at = when the order appears; pickMins / dropMins = the fall time (game minutes) of the pickup leg and of the drop-off leg; orders never overlap
-  orders: [
-    { at: '18:05', pickMins: 12, dropMins: 16 }, { at: '18:42', pickMins: 10, dropMins: 15 }, { at: '19:15', pickMins: 12, dropMins: 18 },
-    { at: '19:55', pickMins: 10, dropMins: 15 }, { at: '20:30', pickMins: 11, dropMins: 14 },
-  ],
+  // 5.8.2: orders run back to back from firstAt (gapMins between them); none may end after lastEnd, and there are never more than maxOrders (hard limits).
+  // Each evening's mix is picked from the date (the same date = the same evening, so a replay is fair). The first order is always Food.
+  firstAt: '18:05', gapMins: 3, lastEnd: '20:55', maxOrders: 6,
+  // legs = the taps in order, each with its own fall time in game minutes; cents = pay for a delivered order; weight = how often it is picked; max = most of this type per evening
+  types: {
+    food:      { label: 'Food',      cents: 800,  weight: 8, max: 6, color: '#e08a3c', legs: [{ n: 'pickup', m: 10 }, { n: 'drop-off', m: 14 }] },                                  // short window
+    groceries: { label: 'Groceries', cents: 1200, weight: 3, max: 2, color: '#2fa84f', legs: [{ n: 'pickup', m: 12 }, { n: 'carry', m: 12 }, { n: 'drop-off', m: 16 }] },   // longer window, 3 taps
+    shop:      { label: 'Shop',      cents: 1500, weight: 1, max: 1, color: '#8a7be8', legs: [{ n: 'pickup', m: 9 }, { n: 'drop-off', m: 12 }] },                                   // rare, best pay, tight
+  },
+  // evening stars (best per date, saved apart from My Day, count toward Total): 1 = any order delivered; 2 = at least twoFrac of the orders (rounded up); 3 = every order
+  stars: { twoFrac: 0.8 },
 };
 export const CAT = {
   savesPerDay: 1,   // bats per day

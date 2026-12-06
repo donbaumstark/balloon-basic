@@ -1,6 +1,6 @@
 // 5.7.20 money for My Day. Whole cents everywhere (no float drift). A persistent wallet in localStorage (the player's spendable total, for later
 // upgrades: watch, car, glasses; there is no store yet), a per-day ledger, and a data-only helper hook (the helper gets the money, not the player).
-import { PAY } from './config.js?v=20261201v5cit';
+import { PAY, SPARK } from './config.js?v=20261201v5cit';
 
 export const WALLET_KEY = 'balloon3.wallet.v1';
 export const cents = (dollars) => Math.round(Number(dollars) * 100);
@@ -60,6 +60,35 @@ export function sparkLegs() {
   return PAY.spark.stops.map((s) => ({ at: hm(s.at), note: s.note || '', heavy: !!s.heavy }));
 }
 export const sparkPickup = () => { const [h, m] = PAY.spark.pickup.at.split(':').map(Number); return h * 60 + m; };
+
+// 5.8.2 the Spark evening's order list: Food / Groceries / Shop in a mix picked from the date (same date = same evening). Pure and testable.
+// Orders run back to back from SPARK.firstAt (SPARK.gapMins between), never end after SPARK.lastEnd, never more than SPARK.maxOrders, never more of a type than its max. The first is always Food.
+// Returns [{ kind, label, color, cents, at, legs:[{ n, at }] }] in minutes of the day (legs[i].at = when that tap's timer ends).
+export function sparkPlan(seed = '', cfg = SPARK, force = null) {
+  const hm = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  let h = 2166136261; for (const ch of `spark|${seed}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const rnd = () => { h = (h + 0x6D2B79F5) >>> 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (((t ^ (t >>> 14)) >>> 0) % 100000) / 100000; };   // small seeded random
+  const types = cfg.types, ids = Object.keys(types), counts = {}, out = [], last = hm(cfg.lastEnd), cap = Math.max(0, Math.round(cfg.maxOrders));
+  const dur = (id) => types[id].legs.reduce((a, l) => a + l.m, 0);
+  let t = hm(cfg.firstAt);
+  while (out.length < cap) {
+    let id;
+    if (force) { if (out.length >= force.length) break; id = types[force[out.length]] ? force[out.length] : ids[0]; }   // debug only: ?spark=food,groceries,...
+    else {
+      const open = ids.filter((k) => (counts[k] || 0) < (types[k].max == null ? 99 : types[k].max));
+      if (!open.length) break;
+      if (!out.length && open.includes(ids[0])) id = ids[0];
+      else { const tot = open.reduce((a, k) => a + types[k].weight, 0); let r = rnd() * tot; id = open[open.length - 1]; for (const k of open) { r -= types[k].weight; if (r < 0) { id = k; break; } } }
+      if (t + dur(id) > last) id = open.filter((k) => t + dur(k) <= last).sort((a, b) => dur(a) - dur(b))[0];   // the one picked does not fit: the shortest that does, else stop
+    }
+    if (!id || t + dur(id) > last) break;
+    counts[id] = (counts[id] || 0) + 1;
+    const ty = types[id]; let at = t; const legs = ty.legs.map((l) => { at += l.m; return { n: l.n, at }; });
+    out.push({ kind: id, label: ty.label, color: ty.color, cents: Math.round(ty.cents), at: t, legs });
+    t = at + Math.round(cfg.gapMins);
+  }
+  return out;
+}
 
 // Helper hook (data only): who gets this balloon's money. null = the player.
 export function recipientOf(it) { return it && typeof it.helper === 'string' && it.helper ? it.helper.slice(0, 24) : null; }

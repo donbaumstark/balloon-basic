@@ -1,7 +1,7 @@
 // 5.7.31 saved progress for stars. On this device only (localStorage, namespaced key). Per calendar date played we keep the BEST stars and the BEST Sara smiles;
 // a replay can only raise them. Total stars = the sum of the best per date. STARS.unlocks (config.js) gates things on that total (5.7.32: the LED beanie).
 // Autoplay and test runs never write (myday.js decides with mdSaveOff). Every storage call is in try/catch so private mode / blocked storage never crashes the game.
-import { STARS } from './config.js?v=20261201v5cit';
+import { STARS, SPARK } from './config.js?v=20261201v5cit';
 
 export const STARS_KEY = 'balloon3.stars.v1';
 export const HAT_KEY = 'balloon3.hat.v1';   // 5.7.32/5.7.34: which hat is worn (see loadHatChoice)
@@ -10,7 +10,7 @@ const int = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(n) || 0))
 const store = () => { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch (e) { return null; } };
 
 export function loadStarSave(ls = store()) {
-  const out = { v: 1, days: {}, seen: {} };
+  const out = { v: 1, days: {}, seen: {}, spark: {} };
   try {
     const r = JSON.parse((ls && ls.getItem(STARS_KEY)) || 'null');
     if (r && typeof r === 'object') {
@@ -18,9 +18,10 @@ export function loadStarSave(ls = store()) {
       if (r.seen && typeof r.seen === 'object') for (const [k, v] of Object.entries(r.seen)) if (/^[A-Za-z0-9_-]{1,24}$/.test(k)) out.seen[k] = typeof v === 'string' ? v.slice(0, 30) : '1';   // unlock messages already shown
     }
   } catch (e) { /* unreadable or blocked: start empty */ }
+  out.spark = loadSparkSave(ls).days;   // 5.8.2: the Spark evening's best per date (stored apart, counted in the total)
   return out;
 }
-export const totalStars = (save) => Object.values((save && save.days) || {}).reduce((s, e) => s + (e.stars || 0), 0);
+export const totalStars = (save) => [(save && save.days) || {}, (save && save.spark) || {}].reduce((t, m) => t + Object.values(m).reduce((s, e) => s + (e.stars || 0), 0), 0);   // 5.8.2: My Day best + Spark evening best per date
 
 // debug only: ?stars=N (with ?debug in the URL) pretends N extra stars from other dates, never saved. A normal URL cannot use it.
 export function debugSeed() {
@@ -31,10 +32,44 @@ export const unlockList = () => (Array.isArray(STARS.unlocks) ? STARS.unlocks : 
 export const unlocksReached = (total) => unlockList().filter((u) => total >= u.stars);
 export const nextUnlock = (total) => unlockList().find((u) => total < u.stars) || null;
 
-// 5.8.0 the Spark cut scene is shown once per device (debug, autoplay and test runs never write this: myday.js decides)
+// 5.8.0 the Spark cut scene is shown once per device (debug, autoplay and test runs never write this: myday.js decides).
+// 5.8.2 the same key also holds the Spark evening's BEST stars per date (separate from My Day's STARS_KEY so that save is untouched): { v:1, seen, days:{ 'YYYY-MM-DD': { stars, orders, at } } }.
+// Total stars = My Day best + Spark evening best, per date (a date is worth up to 3 + 3).
 export const SPARK_KEY = 'balloon3.spark.v1';
-export const sparkSeen = (ls = store()) => { try { const r = JSON.parse((ls && ls.getItem(SPARK_KEY)) || 'null'); return !!(r && r.seen); } catch (e) { return false; } };
-export function markSparkSeen(ls = store()) { try { if (ls) { ls.setItem(SPARK_KEY, JSON.stringify({ v: 1, seen: true })); return true; } } catch (e) { /* private mode */ } return false; }
+export function loadSparkSave(ls = store()) {
+  const out = { seen: false, days: {} };
+  try {
+    const r = JSON.parse((ls && ls.getItem(SPARK_KEY)) || 'null');
+    if (r && typeof r === 'object') {
+      out.seen = !!r.seen;
+      if (r.days && typeof r.days === 'object') for (const [d, e] of Object.entries(r.days)) if (DATE_RE.test(d) && e && typeof e === 'object') out.days[d] = { stars: int(e.stars, 0, 3), orders: int(e.orders, 0, 99), at: typeof e.at === 'string' ? e.at.slice(0, 30) : '' };
+    }
+  } catch (e) { /* unreadable or blocked: start empty */ }
+  return out;
+}
+const putSpark = (sv, ls) => { try { if (ls) { ls.setItem(SPARK_KEY, JSON.stringify({ v: 1, seen: !!sv.seen, days: sv.days })); return true; } } catch (e) { /* private mode */ } return false; };
+export const sparkSeen = (ls = store()) => loadSparkSave(ls).seen;
+export function markSparkSeen(ls = store()) { const sv = loadSparkSave(ls); sv.seen = true; return putSpark(sv, ls); }
+export const sparkTotal = (ls = store()) => Object.values(loadSparkSave(ls).days).reduce((a, e) => a + (e.stars || 0), 0);
+// the evening's stars from what was delivered (rule: SPARK.stars in config; written in briefs/spark-board.md)
+export function sparkStars(delivered, total) {
+  const d = Math.max(0, Math.round(Number(delivered) || 0)), n = Math.max(0, Math.round(Number(total) || 0));
+  if (d < 1 || n < 1) return 0;
+  if (d >= n) return 3;
+  return d >= Math.ceil(n * SPARK.stars.twoFrac) ? 2 : 1;
+}
+// Record one finished Spark evening: the best per date can only go up. write:false (autoplay / debug / tests) only reads.
+export function recordSpark(date, stars, orders, { write = true, ls = store(), nowIso = '', seed = 0 } = {}) {
+  const sv = loadSparkSave(ls), valid = DATE_RE.test(String(date || '')), prev = valid ? sv.days[date] : null, s = int(stars, 0, 3);
+  const prevBest = prev ? prev.stars : 0, r = { date: valid ? date : '', valid, prevBest, best: prevBest, newBest: false, saved: false };
+  if (valid && write) {
+    r.best = Math.max(prevBest, s); r.newBest = s > prevBest;
+    sv.days[date] = { stars: r.best, orders: Math.max(prev ? prev.orders : 0, int(orders, 0, 99)), at: (r.newBest || !prev) ? String(nowIso || '') : (prev.at || '') };
+    r.saved = putSpark(sv, ls); if (!r.saved) { r.best = prevBest; r.newBest = false; }
+  }
+  const total = totalStars(loadStarSave(ls)) + int(seed, 0, 999), reached = unlocksReached(total);
+  return { ...r, total, reached, next: nextUnlock(total), newUnlocks: [] };
+}
 
 // 5.7.38 the Unlocks screen (read only): every unlock in order with its state. fromTomorrow = earned at today's report and its perk (a note) starts next day.
 export function unlockRows(total, fromTomorrow = []) {
