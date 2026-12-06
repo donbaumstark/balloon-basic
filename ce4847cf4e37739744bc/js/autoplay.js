@@ -87,7 +87,7 @@ export class AutoPilot {
   flag(it, why) { const f = { at: fmtT(this.clock()), balloon: it ? `${name(it)} ${span(it)}` : null, why }; this.flags.push(f); this.ev('FLAG', it, { why }); }
   decide(key, d) { if (this.decided.has(key)) return; this.decided.add(key); this.decisions.push({ at: fmtT(this.clock()), ...d }); }
   replan() {
-    const sc = this.sc, t = sc.today, items = t.items, v = sc.mdWalkSpeed(), gx = sc.guy.body.center.x;
+    const sc = this.sc, t = sc.today, items = t.items, v = sc.mdWalkSpeedNow(), gx = sc.guy.body.center.x;
     const old = this.plan;
     const committed = items.filter((it) => it.state === 'up' && this.firstCatch.has(it.idx) && (!old || old.keep.has(it.idx)));
     const reachable = (it) => { const b = sc.mdTodayBalloon(it); if (!b || !b.body) return false; return Math.abs(b.body.center.x - gx) / v + 0.3 < sc.mdGroundSecs(b); };
@@ -175,7 +175,7 @@ export class AutoPilot {
     const commitSecs = Math.max(0, (until - t.clock) / (sc.mdDaySpeed ? sc.mdDaySpeed() : 4));
     const workLeft = sc.mdGroundSecs(ab); if (!Number.isFinite(workLeft)) return false;
     const bx = (sc.mdTodayBalloon(it) && sc.mdTodayBalloon(it).body) ? sc.mdTodayBalloon(it).body.center.x : sc.guy.body.center.x;
-    const walk = Math.abs(ab.body.center.x - bx) / sc.mdWalkSpeed();
+    const walk = Math.abs(ab.body.center.x - bx) / sc.mdWalkSpeedNow();
     // 5.7.26: Work landing now docks a half hour instead of losing Work. Skip a ref only when the docks it would cost are as much as the game pays; Lights (no pay) is a planned outing, so it is allowed and the docks are reported.
     const horizon = commitSecs + walk + AUTO_RULES.anchorMarginSecs, P = sc.mdWorkCycle(anc);
     const docks = horizon >= workLeft ? 1 + Math.floor((horizon - workLeft) / P) : 0;
@@ -193,7 +193,7 @@ export class AutoPilot {
     this.watch();
     if (t.over) { if (t.summary && !this.report) this.finish(); if (this.drive) sc.steer.id = null; return; }
     if (!this.drive) return;
-    const v = sc.mdWalkSpeed(), g = sc.guy.body.center.x, items = t.items;
+    const v = sc.mdWalkSpeedNow(), g = sc.guy.body.center.x, items = t.items;
     if (sc.mdLockedTo) {   // 5.7.24: stay on the committed balloon; he cannot leave or catch anything else until it lifts
       const lb = sc.mdTodayBalloon(sc.mdLockedTo);
       if (lb && lb.body) { this.steerTo(lb.body.center.x); if (this.label) this.label.setText(`AUTO \u00b7 LOCKED ${sc.mdLockedTo.short}`); this.target = lb; return; }

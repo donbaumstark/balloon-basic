@@ -91,6 +91,7 @@ export const TAPS = {
   },
 };
 // 5.7.26 TVS: how many TV shows he can keep up at once (he starts with one TV). Red TV shows exclude each other: while one is up, an overlapping show cannot be counted.
+export const SPEED_MUL = 1;   // 5.7.35: the base walking / run speed multiplier; the Running shoes unlock (STARS.unlocks, speedMul) raises it through setSpeedMul in rules.js, from the next day
 export const TVS = 1;   // the base; the 2nd TV unlock (STARS.unlocks, tvs: 2) raises it through setTvs in rules.js
 
 export const FEEL = {
@@ -186,7 +187,8 @@ export const STARS = {
   unlocks: [
     { id: 'ledBeanie', name: 'LED beanie', stars: 5, chip: 'Beanie' },
     { id: 'tv2', name: '2nd TV', stars: 10, tvs: 2, note: '(from tomorrow)' },
-    { id: 'clipCap', name: 'Clip-light cap', stars: 15, chip: 'Cap' },   // 5.7.34: a black baseball cap with a clip-on LED light on the brim; hats are worn one at a time (the chip cycles Beanie, Cap, none)
+    { id: 'clipCap', name: 'Clip-light cap', stars: 15, chip: 'Cap' },
+    { id: 'runShoes', name: 'Running shoes', stars: 20, speedMul: 1.10, shoes: true, note: '(from tomorrow)' },   // 5.7.35: bright running shoes; walking / run speed x1.10 from the next day (fixed at day start). Jump, taps, falls and locks are unchanged   // 5.7.34: a black baseball cap with a clip-on LED light on the brim; hats are worn one at a time (the chip cycles Beanie, Cap, none)
     //: TVS becomes 2 (two overlapping shows can both be watched), from the next day
   ],
 };

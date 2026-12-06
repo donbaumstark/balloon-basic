@@ -8,9 +8,9 @@ import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cim';
 import { getSettings } from './settings.js?v=20261201v5cim';
 import { playChime } from './sound.js?v=20261201v5cim';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE } from './stars.js?v=20261201v5cim';
-import { setHat } from './character.js?v=20261201v5cim';
+import { setHat, setShoes } from './character.js?v=20261201v5cim';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cim';
-import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs } from './rules.js?v=20261201v5cim';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul } from './rules.js?v=20261201v5cim';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -736,7 +736,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLockedTo = null;
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
-      this.today = { ...day, tvs: getTvs(), clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
@@ -907,6 +907,10 @@ export function makeMyDayScene(GameScene) {
     // 5.7.16/5.7.17 placement. Exclusive types (ref games, Lights, and the like) always drop on a side wall, never in the middle next to compatible balloons.
     // Overlapping events that can be done together drop close (one easy reach); the rest spread out as before.
     mdWalkSpeed() { const s = getSettings(); return (s.runSpeed || 280) * (s.walkMul || 0.45); }   // default 126 px/s
+    // 5.7.35 Running shoes: the day's walking / run speed multiplier is fixed at day start (today.speedMul). Placement (mdWalkSpeed above) keeps the base speed so layouts do not change.
+    mdSpeedMul() { return (this.today && this.today.speedMul) || getSpeedMul(); }
+    mdWalkSpeedNow() { return this.mdWalkSpeed() * this.mdSpeedMul(); }
+    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul(); }   // only walking / running: hops, taps, falls and locks do not use it
     mdCompatReach(it) {
       const T = hitFallSecs(it), d = this.mdWalkSpeed() * MD_PLACE.reachFrac * T;
       return Math.min(MD_PLACE.maxCompat, Math.max(MD_PLACE.minCompat, d));
@@ -1127,6 +1131,8 @@ export function makeMyDayScene(GameScene) {
     mdHatRefresh(prog, justUnlocked = false) {
       const pr = prog || progressNow({ seed: debugSeed() });
       this.mdHatReached = pr.reached;
+      setSpeedMul(Math.max(1, ...pr.reached.map((u) => u.speedMul || 0)));   // 5.7.35: Running shoes; counts from the next day like the TVs
+      setShoes(pr.reached.some((u) => u.shoes));   // the shoes are drawn as soon as they are earned
       setTvs(Math.max(TVS, ...pr.reached.map((u) => u.tvs || 0)));   // 5.7.33: the 2nd TV unlock; a day in play keeps the TVs it started with (today.tvs), so this counts from the next day
       if (this.mdHatChoice === undefined) this.mdHatChoice = loadHatChoice();
       const fresh = justUnlocked && hatsReached(pr.newUnlocks).length;   // a hat earned just now: wear the newest
@@ -1197,6 +1203,7 @@ export function makeMyDayScene(GameScene) {
           objs.push(tx(295, `Unlocked: ${line}`, line.length > 30 ? '12px' : '14px', '#8ee3ff', true));
         }   // 5.7.32: said once, the moment the total reaches it
         else if (prog.next) objs.push(tx(294, `Next unlock: ${prog.next.name}, ${Math.min(prog.total, prog.next.stars)}/${prog.next.stars} stars`, '10px', '#8ecbff', false));
+        else if (prog.reached.length) objs.push(tx(294, 'All unlocks earned', '10px', '#8ee3a0', false));   // 5.7.35: nothing left to earn
         this.mdHatRefresh(prog, prog.newUnlocks.length > 0);
       }
       const g = this.add.graphics().setDepth(21); objs.push(g);

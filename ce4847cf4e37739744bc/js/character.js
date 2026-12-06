@@ -10,6 +10,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 let HAT = null;
 export const setHat = (h) => { HAT = h || null; };
 export const getHat = () => HAT;
+// 5.7.35: bright running shoes (the 20-star unlock). Draw only, like the hat.
+let SHOES = false;
+export const setShoes = (on) => { SHOES = !!on; };
+export const getShoes = () => SHOES;
 export const SWING_MS = 400;   // same cosmetic arm swing as the stick figure (it is set from main.js)
 
 // squash on a hit: a quick squash, then a stretch, then settle (about 0.3 s). Returns -1 (squash) .. +0.33 (stretch) .. 0.
@@ -78,8 +82,13 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(C.socks, 1).fillRect(X(fx - 2.6), Y(fy - 5.4), W(5.2), Hh(1.3));   // a short cuff
     }
     // maroon sneaker, white sole, white laces
-    ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, C.shoes);
-    gg.fillStyle(C.shoeSole || C.shoeTrim || 0xffffff, 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.8), W(8.6), Hh(2.3));
+    ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, SHOES ? 0xff5a1f : C.shoes);   // 5.7.35 running shoes: bright orange body
+    gg.fillStyle(SHOES ? 0xffffff : (C.shoeSole || C.shoeTrim || 0xffffff), 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.8), W(SHOES ? 9.4 : 8.6), Hh(SHOES ? 2.9 : 2.3));
+    if (SHOES) {   // a lime stripe from heel to toe, a lime heel tab and a pale mesh patch on the toe, so they read at phone size
+      gg.lineStyle(1.7 * u, 0xd6ff2e, 1).lineBetween(X(fx - face * 4.6), Y(fy + 2.3), X(fx + face * 5.4), Y(fy - 0.4));
+      gg.fillStyle(0xd6ff2e, 1).fillEllipse(X(fx - face * 5.6), Y(fy + 0.2), W(2.2), Hh(3.4));
+      gg.fillStyle(0xffd9c2, 0.9).fillEllipse(X(fx + face * 5.4), Y(fy + 1.6), W(3.2), Hh(2.4));
+    }
     gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(fx - 7), Y(fy + 4.8), X(fx + 9), Y(fy + 4.8));
     if (CHARACTER.laces) {
       gg.lineStyle(1.15 * u, C.laces || 0xffffff, 1);

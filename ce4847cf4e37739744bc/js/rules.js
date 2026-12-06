@@ -1,4 +1,4 @@
-import { TAPS, TVS, STARS } from './config.js?v=20261201v5cim';
+import { TAPS, TVS, STARS, SPEED_MUL } from './config.js?v=20261201v5cim';
 // 5.7.24: location decides placed vs flexible (Don, t705u, "Location."). Color still sets category and default focus.
 // IMPORTANT: no calendar connector returns colorId (Google Calendar, Google Calendar-xai and Zapier were all checked on Dec 4, 2026), so the
 // colorId on each today.json event comes from Don's color key (GAM-54, applied by hand, field gcolor), not a live read. If a live colorId ever
@@ -82,6 +82,10 @@ export { TVS };
 // 5.7.33: the TVs he has right now: TVS (1) until a star unlock raises it (myday.js sets it from the saved total). Day-long constant; a day remembers its own (today.tvs).
 let tvsNow = TVS;
 export const getTvs = () => tvsNow;
+// 5.7.35 walking / run speed multiplier (the Running shoes unlock). Same idea as the TVs: a day keeps the value it started with.
+let speedNow = SPEED_MUL;
+export const getSpeedMul = () => speedNow;
+export const setSpeedMul = (n) => { speedNow = Math.max(SPEED_MUL, Math.min(1.5, Number(n) || SPEED_MUL)); };
 export const setTvs = (n) => { tvsNow = Math.max(TVS, Math.min(4, Math.round(Number(n)) || TVS)); };
 
 // 5.7.27 end-of-day stars: { stars 0..3, work, mustDo, flexible, notes[] }. Rival refs lost to a lock never cost a star (only refs he committed to count); a TV show skipped for the one TV does not count (one win per overlapping TV group is enough).
