@@ -90,10 +90,16 @@ export const setSpeedMul = (n) => { speedNow = Math.max(SPEED_MUL, Math.min(1.5,
 let catNow = false;
 export const getCat = () => catNow;
 export const setCat = (on) => { catNow = !!on; };
+// 5.7.37 the phone (the 30-star unlock): one extra screen for TV shows. Show slots = TVs + 1, except during a focus lock (a ref game or a meeting / Team Ties: cameras on, no screens),
+// when only the TVs count. On or off for the day; a day keeps the value it started with (today.phone).
+let phoneNow = false;
+export const getPhone = () => phoneNow;
+export const setPhone = (on) => { phoneNow = !!on; };
+export const showSlots = (tvs, phone, focusLocked = false) => Math.max(1, Math.round(Number(tvs) || 1)) + (phone && !focusLocked ? 1 : 0);
 export const setTvs = (n) => { tvsNow = Math.max(TVS, Math.min(4, Math.round(Number(n)) || TVS)); };
 
 // 5.7.27 end-of-day stars: { stars 0..3, work, mustDo, flexible, notes[] }. Rival refs lost to a lock never cost a star (only refs he committed to count); a TV show skipped for the one TV does not count (one win per overlapping TV group is enough).
-export function starsFor(items, tvs = tvsNow) {
+export function starsFor(items, tvs = tvsNow, phone = phoneNow) {
   const list = Array.isArray(items) ? items : [];
   const won = (i) => i.state === 'won', notes = [];
   const wk = list.find((i) => i.pay === 'work');
@@ -107,11 +113,23 @@ export function starsFor(items, tvs = tvsNow) {
   }
   let flex = true;
   const tvs0 = list.filter((i) => isTv(i)), seen = new Set();
-  const nTv = Math.max(1, Math.round(Number(tvs) || 1));   // 5.7.33: a group of overlapping shows needs min(TVs, group size) wins: with one TV one win is enough, with two TVs two shows that overlap are both needed; a show skipped only because every TV is busy never costs a star
+  const nTv = Math.max(1, Math.round(Number(tvs) || 1));   // 5.7.33: a group of overlapping shows needs min(slots, group size) wins: with one TV one win is enough, with two TVs two shows that overlap are both needed; a show skipped only because every screen is busy never costs a star
+  // 5.7.37: with the phone the slots are TVs + 1, but the phone cannot be used during a focus lock (a meeting, or a ref he committed to). If any stretch where the group needs the extra
+  // screen (more shows up than TVs) touches such a lock, the phone does not count for that group: a show only the phone could cover is blocked, so it never costs a star.
+  const locks = list.filter((i) => i.meeting || ((i.pay === 'ref' || i.category === 'ref') && ((i.tapCount || 0) > 0 || i.commitUntil != null)));
+  const phoneFree = (grp) => {
+    const pts = [...new Set(grp.flatMap((g) => [g.start, g.end]))].sort((a, b) => a - b);
+    for (let k = 0; k + 1 < pts.length; k += 1) {
+      const a = pts[k], b = pts[k + 1], up = grp.filter((g) => g.start < b && a < g.end).length;
+      if (up > nTv && locks.some((l) => l.start < b && a < l.end)) return false;
+    }
+    return true;
+  };
   for (const a of tvs0) {
     if (seen.has(a)) continue; const grp = [a]; seen.add(a);
     for (let k = 0; k < grp.length; k++) for (const b of tvs0) if (!seen.has(b) && b.start < grp[k].end && grp[k].start < b.end) { grp.push(b); seen.add(b); }
-    if (grp.filter(won).length < Math.min(nTv, grp.length)) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')}${nTv > 1 ? `, ${nTv} TVs` : ''})`); }
+    const usePhone = !!phone && phoneFree(grp), slots = nTv + (usePhone ? 1 : 0);
+    if (grp.filter(won).length < Math.min(slots, grp.length)) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')}${slots > 1 ? `, ${nTv} TV${nTv > 1 ? 's' : ''}${usePhone ? ' + phone' : ''}` : ''})`); }
   }
   for (const i of list) {
     const ref = i.pay === 'ref' || i.category === 'ref';

@@ -190,6 +190,7 @@ export const STARS = {
     { id: 'clipCap', name: 'Clip-light cap', stars: 15, chip: 'Cap' },
     { id: 'runShoes', name: 'Running shoes', stars: 20, speedMul: 1.10, shoes: true, note: '(from tomorrow)' },   // 5.7.35: bright running shoes; walking / run speed x1.10 from the next day (fixed at day start). Jump, taps, falls and locks are unchanged   // 5.7.34: a black baseball cap with a clip-on LED light on the brim; hats are worn one at a time (the chip cycles Beanie, Cap, none)
     { id: 'cat', name: 'Cat', stars: 25, cat: true, note: '(from tomorrow)' },   // 5.7.36: a small house cat helper (see CAT); on from the next day, fixed at day start like the TVs and the speed
+    { id: 'phone', name: 'Phone', stars: 30, phone: true, note: '(from tomorrow)' },   // 5.7.37: one extra screen for TV shows (show slots = TVs + 1); not usable during a focus lock (refs, meetings: cameras on). On from the next day, fixed at day start
     //: TVS becomes 2 (two overlapping shows can both be watched), from the next day
   ],
 };
