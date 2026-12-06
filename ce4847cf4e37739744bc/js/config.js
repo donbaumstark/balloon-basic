@@ -241,6 +241,7 @@ export const LUNCH = {
   label: 'Lunch',       // shown on the balloon while orange
   slackMins: 3,
   slots: [690, 720, 750, 780, 810],   // 5.7.29: lunch time choices on the Lunch chip (game minutes): 11:30 12:00 12:30 1:00 1:30; the calendar lunch is always one of them
+  windowStart: 690, windowEnd: 810,   // 5.8.4: lunch can be started on a Work tap at any time from 11:30 AM to 1:30 PM (the "Lunch now" button on the Lunch chip arms it; the next Work tap starts it). One lunch a day; not while a meeting / focus lock is up
   dueFallSecs: 2.5,     // 5.7.27: Work coming back from Team Ties after the lunch start falls this fast (real seconds, ceiling to hands) so lunch goes out soon after 12:30         // a Work tap this many game minutes before the lunch start still starts lunch (a tap that lands at 12:30 on the dot)
 };
 export const PAY = {

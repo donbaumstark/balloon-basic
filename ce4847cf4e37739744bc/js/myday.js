@@ -157,6 +157,19 @@ export function lunchSlotState(items, work, clock, s) {
   if (items.some((o) => o !== work && !o.allDay && (o.meeting || o.pausesWork) && o.start < e && s < o.end)) return 'meeting';
   return 'ok';
 }
+// 5.8.4: may lunch start NOW (a Work tap after the player armed "Lunch now")? 'ok', or why not: 'locked' (lunch already started / done / no lunch), 'early' / 'late' (outside 11:30 AM to 1:30 PM),
+// 'work' (it would run past the Work window), 'focus' (committed to a ref game / Lights), 'meeting' (a meeting, Team Ties or ref game overlaps the 30 minutes)
+export function lunchNowState(items, work, clock, focusLocked = false) {
+  if (!work || !work.lunch || work.lunchState !== 'before') return 'locked';
+  if (clock >= work.lunch.start - LUNCH.slackMins && clock < work.lunch.end) return 'locked';   // the planned lunch is due: the next Work tap starts it anyway (no need to arm)
+  if (clock < LUNCH.windowStart) return 'early';
+  if (clock > LUNCH.windowEnd) return 'late';
+  const e = clock + (work.lunchDefault || work.lunch).mins;
+  if (clock < work.start || e > work.end) return 'work';
+  if (focusLocked) return 'focus';
+  if (items.some((o) => o !== work && !o.allDay && (o.meeting || o.pausesWork || o.pay === 'ref' || o.category === 'ref') && o.start < e && clock < o.end)) return 'meeting';
+  return 'ok';
+}
 export const fmtClock = (min) => { const t = Math.floor(min), h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 // 5.7.22 (GAM-59) location: every event has a spot from its calendar location field. The address plus a sub-spot (Field 1 / Field 2, from the
 // location text or the title) is one spot; an empty location is home. Overlapping events at different spots are rivals; two overlapping
@@ -435,20 +448,23 @@ export function makeMyDayScene(GameScene) {
     mdLunchSlots(w) { const set = new Set([...LUNCH.slots, w.lunchDefault ? w.lunchDefault.start : w.lunch.start]); return [...set].sort((a, b) => a - b); }
     mdLunchUiTick() {   // every frame: the chip text, and the panel closes the moment lunch is locked (started, passed or the day ended)
       const w = this.mdLunchWork(), chip = this.mdLunchChip; if (!w || !chip) return;
-      const t = this.today, locked = lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked' || t.over;
-      const txt = `Lunch ${fmtLunch(w.lunch.start)}` + (locked ? '' : ' \u25be');
+      const t = this.today, nowSt = lunchNowState(t.items, w, t.clock, !!this.mdLockedTo), locked = (lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked' && nowSt !== 'ok') || t.over;
+      if (this.mdLunchArmed && nowSt !== 'ok') this.mdLunchArmed = false;   // 5.8.4: a meeting / focus lock came up, the window closed or lunch started: the armed tap is cancelled
+      const txt = this.mdLunchArmed ? 'Lunch: tap Work' : `Lunch ${fmtLunch(w.lunch.start)}` + (locked ? '' : ' \u25be');
+      chip.setStrokeStyle(this.mdLunchArmed ? 2.5 : 1.5, this.mdLunchArmed ? 0xffe27a : 0xf4511e, 0.95); this.mdLunchChipText.setColor(this.mdLunchArmed ? '#fff0b8' : '#ffb199');
       if (this.mdLunchChipText.text !== txt) this.mdLunchChipText.setText(txt);
       chip.setAlpha(locked ? 0.55 : 1); this.mdLunchChipText.setAlpha(locked ? 0.55 : 1);
       if (locked && this.mdLunchPanel) this.mdLunchClose();
-      if (this.mdLunchPanel) { const sig = this.mdLunchSlots(w).map((s) => lunchSlotState(t.items, w, t.clock, s)).join() + '|' + w.lunch.start; if (sig !== this.mdLunchSig) this.mdLunchOpen(); }
+      if (this.mdLunchPanel) { const sig = this.mdLunchSlots(w).map((s) => lunchSlotState(t.items, w, t.clock, s)).join() + '|' + w.lunch.start + '|' + nowSt + (this.mdLunchArmed ? 'A' : ''); if (sig !== this.mdLunchSig) this.mdLunchOpen(); }
     }
     mdLunchOpen() {
       const w = this.mdLunchWork(), t = this.today; if (!w || !t || t.over) return;
-      if (lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked') return;
+      const nowSt = lunchNowState(t.items, w, t.clock, !!this.mdLockedTo);
+      if (lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked' && nowSt !== 'ok') return;
       this.mdLunchClose();
       const slots = this.mdLunchSlots(w), n = slots.length, gap = 6, pw = WIDTH - 24, bw = (pw - 20 - gap * (n - 1)) / n, x0 = 12 + 10 + bw / 2, top = 80, by = top + 62;
       const objs = [], push = (o) => { objs.push(o); return o; };
-      const bg = push(this.add.rectangle(WIDTH / 2, top + 50, pw, 100, 0x14100d, 0.97).setStrokeStyle(2, 0xf4511e, 0.9).setDepth(30).setInteractive()); bg.mdUi = true;   // swallows taps inside the panel
+      const bg = push(this.add.rectangle(WIDTH / 2, top + 69, pw, 138, 0x14100d, 0.97).setStrokeStyle(2, 0xf4511e, 0.9).setDepth(30).setInteractive()); bg.mdUi = true;   // swallows taps inside the panel
       const tx = (x, y, str, size, color, bold) => push(this.add.text(x, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(0.5).setDepth(32));
       tx(WIDTH / 2 - 14, top + 14, `Pick your lunch (${w.lunchDefault.mins} min, unpaid)`, '13px', '#ffd2c2', true);
       const x = push(this.add.rectangle(WIDTH - 30, top + 14, 28, 24, 0x2a1d15, 1).setStrokeStyle(1, 0xf4511e, 0.7).setDepth(31).setInteractive({ useHandCursor: true })); x.mdUi = true;
@@ -463,7 +479,19 @@ export function makeMyDayScene(GameScene) {
         tx(cxx, by + 13, sub, '10px', cur ? '#ffd2c2' : ok ? '#9ad7a3' : '#6f6d66');
         if (ok && !cur) r.on('pointerdown', () => this.mdLunchPick(s));
       });
-      this.mdLunchPanel = objs; this.mdLunchSig = sigs.join() + '|' + w.lunch.start;
+      // 5.8.4 "Lunch now": arms the next Work tap to start lunch right away (any time 11:30 AM to 1:30 PM). The picked / usual time above is only the plan; this overrides it.
+      const okNow = nowSt === 'ok', armed = !!this.mdLunchArmed, why = { early: 'opens at 11:30', late: 'closed after 1:30', work: 'Work ends too soon', focus: 'focus lock', meeting: 'meeting', locked: 'lunch is set' }[nowSt] || '';
+      const nb = push(this.add.rectangle(WIDTH / 2, top + 108, pw - 20, 28, armed ? 0x5a4a12 : okNow ? 0x1d2b20 : 0x1a1a18, 1).setStrokeStyle(armed ? 2.5 : 1.5, armed ? 0xffe27a : okNow ? 0x7ee08a : 0x4a4a46, 1).setDepth(31).setInteractive({ useHandCursor: okNow })); nb.mdUi = true;
+      tx(WIDTH / 2, top + 108, armed ? 'Cancel: lunch on your next Work tap' : okNow ? 'Lunch now: then tap Work' : `Lunch now: ${why}`, '13px', armed ? '#fff0b8' : okNow ? '#eceae4' : '#6f6d66', true);
+      if (okNow) nb.on('pointerdown', () => this.mdLunchArm());
+      this.mdLunchPanel = objs; this.mdLunchSig = sigs.join() + '|' + w.lunch.start + '|' + nowSt + (armed ? 'A' : '');
+    }
+    mdLunchArm() {   // 5.8.4: arm (or cancel) a lunch that starts on the player's next Work tap; deliberate (the chip, then the button), so keep-up taps never start it
+      const w = this.mdLunchWork(), t = this.today; if (!w || !t || t.over) return false;
+      if (this.mdLunchArmed) this.mdLunchArmed = false;
+      else if (lunchNowState(t.items, w, t.clock, !!this.mdLockedTo) === 'ok') this.mdLunchArmed = true; else return false;
+      Rec.event(this.time.now, 'myday-lunch-arm', { armed: this.mdLunchArmed, clock: t.clock });
+      this.mdLunchClose(); this.mdLunchUiTick(); return true;
     }
     mdLunchPick(s) {   // the hard limits live in lunchSlotState: once lunch has started or passed nothing changes; never into a meeting hold
       const w = this.mdLunchWork(), t = this.today; if (!w || !t) return false;
@@ -478,8 +506,10 @@ export function makeMyDayScene(GameScene) {
     mdLunchTap(b, it) {   // a tap on Work: before lunch it is a normal tap; from the lunch start on, the next tap turns it orange (out); a tap while orange punches back in
       const t = this.today, c = t.clock, x = Math.min(WIDTH - 70, Math.max(70, b.body.center.x));
       const say = (txt, col) => { const f = this.add.text(x, Math.max(80, b.body.center.y - 50), txt, { fontFamily: 'system-ui, sans-serif', fontSize: '14px', fontStyle: 'bold', color: col, stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9); this.tweens.add({ targets: f, y: f.y - 46, alpha: 0, duration: 1300, onComplete: () => f.destroy() }); };
-      if (it.lunchState === 'before' && c >= it.lunch.start - LUNCH.slackMins) {
-        if (c >= it.lunch.end) { it.lunchState = 'done'; return; }   // lunch time already over: no lunch today
+      const armedOk = !!this.mdLunchArmed && lunchNowState(t.items, it, c, !!this.mdLockedTo) === 'ok';   // 5.8.4: "Lunch now" was armed, and nothing blocks it
+      if (it.lunchState === 'before' && (armedOk || c >= it.lunch.start - LUNCH.slackMins)) {
+        if (!armedOk && c >= it.lunch.end) { if (c > LUNCH.windowEnd) it.lunchState = 'done'; return; }   // the planned lunch time is over: lunch stays available (Lunch now) until 1:30 PM, then no lunch today
+        if (armedOk) { const mins = (it.lunchDefault || it.lunch).mins; it.lunch = { start: c, end: c + mins, mins }; this.mdLunchArmed = false; Rec.event(this.time.now, 'myday-lunch-now', { clock: c }); }   // the tap overrides the planned time
         it.lunchState = 'out'; it.lunchOutAt = c; b.mdLunch = true; say('LUNCH (unpaid)', '#ffb199');
         Rec.event(this.time.now, 'myday-lunch-out', { clock: c });
       } else if (it.lunchState === 'out') {
@@ -914,7 +944,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
-      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
+      this.mdLunchUiDestroy(); this.mdLunchArmed = false; this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
