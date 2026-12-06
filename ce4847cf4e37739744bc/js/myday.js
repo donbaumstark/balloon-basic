@@ -1315,7 +1315,7 @@ export function makeMyDayScene(GameScene) {
       const finish = () => { if (over) return; over = true; tweens.forEach((tw) => tw.stop()); timers.forEach((tm) => tm.remove(false)); objs.forEach((o) => o.destroy()); this.mdSparkIntroObjs = null; done(); };
       bg.on('pointerdown', finish); sk.on('pointerdown', finish);
       tweens.push(this.tweens.add({ targets: car, x: WIDTH / 2, duration: 1400, ease: 'Cubic.easeOut' }));
-      timers.push(this.time.delayedCall(1300, () => tweens.push(this.tweens.add({ targets: [t1, t2], alpha: 1, duration: 450 }))));
+      tweens.push(this.tweens.add({ targets: [t1, t2], alpha: 1, duration: 450, delay: 1300 }));
       timers.push(this.time.delayedCall(3200, finish));
       this.mdSparkIntroObjs = objs;
     }
