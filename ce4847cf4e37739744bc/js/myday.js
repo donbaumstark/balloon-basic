@@ -59,6 +59,7 @@ const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bou
 export const hitFallSecs = (it, now = null) => {
   if (it.bonus && it.state === 'won') return Math.max(FEEL.fallMinSecs, LIGHTS.bonusFallSecs);   // 5.7.30: Lights bonus stage: a steady fall, so a smile is a few seconds apart
   if (it.pay === 'work' && it.lunch && it.taps >= 1) {   // 5.7.26: lunch inside Work
+    if (it.lunchDrop && it.lunchState === 'before') return LUNCH.dueFallSecs;   // 5.8.5: Work dropped to his hands after a meeting tether ended (once a day): the same quick fall as a due lunch
     if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / daySpeed());
     if (it.lunchState === 'before' && now != null && now >= it.lunch.start - LUNCH.slackMins && now < it.lunch.end) return LUNCH.dueFallSecs;   // 5.7.27: lunch is due (Work back from Team Ties): drop to his hands quickly so lunch goes out about when it starts   // the orange balloon falls over the lunch length
     const rem = it.lunch.start - (now == null ? -1e9 : now), gap = (it.end - it.start) / it.taps;
@@ -114,6 +115,7 @@ export const MD_PLACE = {
   innerGap: 95,         // 5.7.22: a third or fourth overlapping rival drops this far in from a wall, so he never touches it while he keeps the one at the wall
 };
 export const MD_X_MIN = MD_PLACE.wallLo, MD_X_MAX = MD_PLACE.wallHi;
+const MD_DROP_TOP = 130, MD_DROP_VX = 190;   // 5.8.5: the lunch drop slides sideways only once its top is below the HUD text rows (y 130), at most 190 px/s
 export const MD_NEAR = 84;   // kept for custom-balloon slots; Today placement uses MD_PLACE
 const SLOT_X = [62, 124, 266, 328];
 const SLOT_Y = [612, 556, 500, 444];
@@ -448,7 +450,7 @@ export function makeMyDayScene(GameScene) {
     mdLunchSlots(w) { const set = new Set([...LUNCH.slots, w.lunchDefault ? w.lunchDefault.start : w.lunch.start]); return [...set].sort((a, b) => a - b); }
     mdLunchUiTick() {   // every frame: the chip text, and the panel closes the moment lunch is locked (started, passed or the day ended)
       const w = this.mdLunchWork(), chip = this.mdLunchChip; if (!w || !chip) return;
-      const t = this.today, nowSt = lunchNowState(t.items, w, t.clock, !!this.mdLockedTo), locked = (lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked' && nowSt !== 'ok') || t.over;
+      const t = this.today, nowSt = lunchNowState(t.items, w, t.clock, this.mdLunchLocked()), locked = (lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked' && nowSt !== 'ok') || t.over;
       if (this.mdLunchArmed && nowSt !== 'ok') this.mdLunchArmed = false;   // 5.8.4: a meeting / focus lock came up, the window closed or lunch started: the armed tap is cancelled
       const txt = this.mdLunchArmed ? 'Lunch: tap Work' : `Lunch ${fmtLunch(w.lunch.start)}` + (locked ? '' : ' \u25be');
       chip.setStrokeStyle(this.mdLunchArmed ? 2.5 : 1.5, this.mdLunchArmed ? 0xffe27a : 0xf4511e, 0.95); this.mdLunchChipText.setColor(this.mdLunchArmed ? '#fff0b8' : '#ffb199');
@@ -459,7 +461,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdLunchOpen() {
       const w = this.mdLunchWork(), t = this.today; if (!w || !t || t.over) return;
-      const nowSt = lunchNowState(t.items, w, t.clock, !!this.mdLockedTo);
+      const nowSt = lunchNowState(t.items, w, t.clock, this.mdLunchLocked());
       if (lunchSlotState(t.items, w, t.clock, w.lunch.start) === 'locked' && nowSt !== 'ok') return;
       this.mdLunchClose();
       const slots = this.mdLunchSlots(w), n = slots.length, gap = 6, pw = WIDTH - 24, bw = (pw - 20 - gap * (n - 1)) / n, x0 = 12 + 10 + bw / 2, top = 80, by = top + 62;
@@ -489,7 +491,7 @@ export function makeMyDayScene(GameScene) {
     mdLunchArm() {   // 5.8.4: arm (or cancel) a lunch that starts on the player's next Work tap; deliberate (the chip, then the button), so keep-up taps never start it
       const w = this.mdLunchWork(), t = this.today; if (!w || !t || t.over) return false;
       if (this.mdLunchArmed) this.mdLunchArmed = false;
-      else if (lunchNowState(t.items, w, t.clock, !!this.mdLockedTo) === 'ok') this.mdLunchArmed = true; else return false;
+      else if (lunchNowState(t.items, w, t.clock, this.mdLunchLocked()) === 'ok') this.mdLunchArmed = true; else return false;
       Rec.event(this.time.now, 'myday-lunch-arm', { armed: this.mdLunchArmed, clock: t.clock });
       this.mdLunchClose(); this.mdLunchUiTick(); return true;
     }
@@ -506,7 +508,8 @@ export function makeMyDayScene(GameScene) {
     mdLunchTap(b, it) {   // a tap on Work: before lunch it is a normal tap; from the lunch start on, the next tap turns it orange (out); a tap while orange punches back in
       const t = this.today, c = t.clock, x = Math.min(WIDTH - 70, Math.max(70, b.body.center.x));
       const say = (txt, col) => { const f = this.add.text(x, Math.max(80, b.body.center.y - 50), txt, { fontFamily: 'system-ui, sans-serif', fontSize: '14px', fontStyle: 'bold', color: col, stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9); this.tweens.add({ targets: f, y: f.y - 46, alpha: 0, duration: 1300, onComplete: () => f.destroy() }); };
-      const armedOk = !!this.mdLunchArmed && lunchNowState(t.items, it, c, !!this.mdLockedTo) === 'ok';   // 5.8.4: "Lunch now" was armed, and nothing blocks it
+      this.mdDropClear(b, it);   // 5.8.5: any hit on Work ends the lunch drop (it is the hit it was for)
+      const armedOk = !!this.mdLunchArmed && lunchNowState(t.items, it, c, this.mdLunchLocked()) === 'ok';   // 5.8.4: "Lunch now" was armed, and nothing blocks it
       if (it.lunchState === 'before' && (armedOk || c >= it.lunch.start - LUNCH.slackMins)) {
         if (!armedOk && c >= it.lunch.end) { if (c > LUNCH.windowEnd) it.lunchState = 'done'; return; }   // the planned lunch time is over: lunch stays available (Lunch now) until 1:30 PM, then no lunch today
         if (armedOk) { const mins = (it.lunchDefault || it.lunch).mins; it.lunch = { start: c, end: c + mins, mins }; this.mdLunchArmed = false; Rec.event(this.time.now, 'myday-lunch-now', { clock: c }); }   // the tap overrides the planned time
@@ -777,6 +780,7 @@ export function makeMyDayScene(GameScene) {
           if (d <= 3 || leftMin <= 0) this.mdFinishLockRise(b);
           else b.body.setVelocityY(-d / left);
         } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || DROP_V));
+        if (b.mdDrop) this.mdDropStep(b);   // 5.8.5
         // 5.7.18: a safe balloon (oneHit after its first touch, or Lights after its locked rise) auto-rebounds near the floor and never pops
         if (b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);
       }
@@ -1088,6 +1092,50 @@ export function makeMyDayScene(GameScene) {
       b.mdWorkPaused = false; b.pinned = false; b.mdParked = false; b.mdFloat = false;
       this.mdSetFall(b, b.body.center.y, 0);
       b.body.setVelocity(0, 0);
+      this.mdLunchDrop(b);   // 5.8.5
+    }
+    mdHudRects() {   // 5.8.5: the tappable HUD (chips, buttons, panels, earbud pings) as {l, r, t, b} boxes
+      const out = [], add = (o) => { if (!o || !o.active || !o.visible || !o.getBounds) return; const g = o.getBounds(); out.push({ l: g.x, r: g.x + g.width, t: g.y, b: g.y + g.height }); };
+      for (const o of this.children.list) if (o.mdUi) add(o);
+      for (const p of (this.mdPings || [])) if (!p.gone) add(p.bg);
+      return out;
+    }
+    mdDropClear(b, it) { if (b) b.mdDrop = null; if (it) it.lunchDrop = false; }
+    mdLunchLocked() {   // 5.8.5: a real focus lock (ref game, Lights, a meeting he is in). The commitment of a balloon that ends this very step (Team Ties letting go of Work) is not one.
+      const lk = this.mdLockedTo, t = this.today; return !!(lk && t && lk.state === 'up' && t.clock < lk.end);
+    }
+    mdLunchDrop(b) {   // 5.8.5: a meeting tether (Team Ties, any meeting that holds Work) just ended after the planned or armed lunch start: Work drops toward his hands so one hit starts lunch. Once a day, only while lunch can still start
+      const t = this.today, it = b && b.mdToday; if (!t || !it || !it.lunch || it.lunchState !== 'before' || t.lunchDropDone) return false;
+      const c = t.clock, mins = (it.lunchDefault || it.lunch).mins;
+      if (c > LUNCH.windowEnd || c + mins > it.end || this.mdLunchLocked()) return false;
+      const ok = lunchNowState(t.items, it, c, false) === 'ok';
+      const armedOk = !!this.mdLunchArmed && ok;
+      const due = c >= it.lunch.start - LUNCH.slackMins && c < it.lunch.end;
+      const lapsed = c >= it.lunch.end && ok;   // the meeting ran past the planned lunch: lunch is still startable, so the drop arms "Lunch now" (the one hit starts it)
+      if (!armedOk && !due && !lapsed) return false;
+      if (lapsed && !armedOk) { this.mdLunchArmed = true; Rec.event(this.time.now, 'myday-lunch-arm', { clock: c, auto: true }); this.mdLunchUiTick(); }
+      t.lunchDropDone = true; it.lunchDrop = true; b.mdDrop = { at: this.time.now };
+      this.mdSetFall(b, b.body.center.y, 0);
+      Rec.event(this.time.now, 'myday-lunch-drop', { clock: c, armed: armedOk });
+      const x = Math.min(WIDTH - 70, Math.max(70, b.body.center.x));
+      const f = this.add.text(x, b.body.center.y + b.r + 14, 'Lunch: hit Work', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffb199', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+      this.tweens.add({ targets: f, y: f.y + 30, alpha: 0, duration: 1400, onComplete: () => f.destroy() });
+      return true;
+    }
+    mdDropStep(b) {   // 5.8.5: while the dropped Work falls it slides toward his x, but only below the HUD text rows, never into the HUD boxes or another balloon
+      const it = b.mdToday, d = b.mdDrop; if (!d) return;
+      if (!it || it.lunchState !== 'before' || b.mdWorkPaused || b.body.velocity.y < 0 || !this.guy || !this.guy.body) { this.mdDropClear(b, it); return; }
+      const x = b.body.center.x, y = b.body.center.y, r = b.r;
+      const tx = Math.min(MD_X_MAX, Math.max(MD_X_MIN, this.guy.body.center.x));
+      let vx = 0;
+      if (y - r >= MD_DROP_TOP && Math.abs(tx - x) > 3) vx = Math.max(-MD_DROP_VX, Math.min(MD_DROP_VX, (tx - x) * 6));
+      if (vx) {
+        const dt = Math.max(1 / 120, (this.game.loop.delta || 16.7) / 1000), nx = x + vx * dt + Math.sign(vx) * 1, hud = this.mdHudRects();
+        const hitHud = (px) => hud.some((q) => q.b > y - r && Math.max(q.l - px, px - q.r, 0) < r + 1);   // a HUD box at or below his top: the lane he would fall down must be clear of it (the box is static, so this is the whole way down)
+        const hitBal = (px) => this.balloons.some((o) => o !== b && o.body && o.mdToday && o.mdToday.state === 'up' && Math.hypot(px - o.body.center.x, y - o.body.center.y) < r + o.r + 4);
+        if ((hitHud(nx) && !hitHud(x)) || (hitBal(nx) && !hitBal(x))) vx = 0;
+      }
+      b.body.setVelocityX(vx);
     }
     mdTodayPutBack(idx) {   // allowed while the window is still open; a put-back balloon can only be lost, never won
       const t = this.today; const it = t && t.items[idx];
