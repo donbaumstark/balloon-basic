@@ -100,6 +100,10 @@ export const setSpark = (on) => { sparkNow = !!on; };
 let earbudsNow = false;
 export const getEarbuds = () => earbudsNow;
 export const setEarbuds = (on) => { earbudsNow = !!on; };
+// 5.8.6 Black Beats (the 60-star unlock): the daily ping cap is 5 instead of 3; a day keeps the value it started with (today.earbuds.cap)
+let beatsNow = false;
+export const getBeatsOn = () => beatsNow;
+export const setBeatsOn = (on) => { beatsNow = !!on; };
 let phoneNow = false;
 export const getPhone = () => phoneNow;
 export const setPhone = (on) => { phoneNow = !!on; };

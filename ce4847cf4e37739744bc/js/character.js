@@ -18,6 +18,10 @@ export const getShoes = () => SHOES;
 let BUDS = false;
 export const setBuds = (on) => { BUDS = !!on; };
 export const getBuds = () => BUDS;
+// 5.8.6: black Beats-style ear-hook earbuds (the 60-star unlock, drawn from scratch). Draw only; they replace the white pair.
+let BEATS = false;
+export const setBeats = (on) => { BEATS = !!on; };
+export const getBeats = () => BEATS;
 export const SWING_MS = 400;   // same cosmetic arm swing as the stick figure (it is set from main.js)
 
 // squash on a hit: a quick squash, then a stretch, then settle (about 0.3 s). Returns -1 (squash) .. +0.33 (stretch) .. 0.
@@ -310,6 +314,15 @@ export function drawKid(gg, body, opts) {
     const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
     for (const side of [-1, 1]) {
       const ex = cx + side * (HR_X - 0.5), ey = cy + 3;   // the ear (an ellipse 3.6 x 4.2)
+      if (BEATS) {   // 5.8.6 black Beats: a thick black wing-hook over the top of the ear, a black pod in the ear and a rounded body behind the lobe, a small red dot
+        const hk = [];
+        for (let i = 0; i <= 10; i += 1) { const a = (-0.25 + (i / 10) * 1.05) * Math.PI; hk.push({ x: X(ex + side * Math.cos(a) * 4.3), y: Y(ey - Math.sin(a) * 5.3) }); }
+        gg.lineStyle(4.6 * u, 0xb4bac4, 0.95).strokePoints(hk, false, false); gg.lineStyle(3.2 * u, 0x14161a, 1).strokePoints(hk, false, false);   // a light rim keeps the black readable on dark hair
+        gg.fillStyle(0x14161a, 1).fillEllipse(X(ex + side * 1.7), Y(ey + 4.6), 4.4 * u, 6.2 * u); gg.lineStyle(OW * 0.9, 0xb4bac4, 1).strokeEllipse(X(ex + side * 1.7), Y(ey + 4.6), 4.4 * u, 6.2 * u);
+        gg.fillStyle(0x14161a, 1).fillCircle(X(ex - side * 0.3), Y(ey + 0.6), 2.4 * u); gg.lineStyle(OW * 0.9, 0xb4bac4, 1).strokeCircle(X(ex - side * 0.3), Y(ey + 0.6), 2.4 * u);
+        gg.fillStyle(0xe5322d, 1).fillCircle(X(ex + side * 1.7), Y(ey + 3.8), 0.75 * u);
+        continue;
+      }
       if (BUDS) {   // 5.8.3 white earbuds: a bright pod in the ear and a short stem hanging down past the lobe, no hook
         const px = X(ex - side * 0.3), py = Y(ey + 0.6), sx = X(ex - side * 0.1), sy0 = Y(ey + 1.2), sy1 = Y(ey + 8.6);
         gg.lineStyle(3.5 * u, C.outline, 0.9).lineBetween(sx, sy0, sx, sy1); gg.lineStyle(2.1 * u, 0xf6f7f4, 1).lineBetween(sx, sy0, sx, sy1);
