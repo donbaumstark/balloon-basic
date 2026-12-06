@@ -72,3 +72,35 @@ export function playClink() {
     osc.stop(t + 0.16);
   });
 }
+
+// 5.8.8 the Dean skin: a wet splat when a turd lands and a squelch when he steps in one. WebAudio only (filtered noise plus a falling sine), no files.
+const noiseBuf = (secs) => { const n = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i += 1) d[i] = Math.random() * 2 - 1; return b; };
+export let splatCount = 0;
+export function playSplat() {
+  splatCount += 1;
+  if (!ctx) unlockAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const nz = ctx.createBufferSource(); nz.buffer = noiseBuf(0.22);
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.setValueAtTime(2200, t); bp.frequency.exponentialRampToValueAtTime(420, t + 0.16);
+  const ng = ctx.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.22, t + 0.012); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+  nz.connect(bp).connect(ng).connect(ctx.destination); nz.start(t); nz.stop(t + 0.22);
+  const osc = ctx.createOscillator(), og = ctx.createGain(); osc.type = 'sine'; osc.frequency.setValueAtTime(230, t); osc.frequency.exponentialRampToValueAtTime(70, t + 0.14);
+  og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.16, t + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+  osc.connect(og).connect(ctx.destination); osc.start(t); osc.stop(t + 0.2);
+}
+export let squelchCount = 0;
+export function playSquelch() {
+  squelchCount += 1;
+  if (!ctx) unlockAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const nz = ctx.createBufferSource(); nz.buffer = noiseBuf(0.3);
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(260, t + 0.26);
+  const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 22; lg.gain.value = 180; lfo.connect(lg).connect(bp.frequency);
+  const ng = ctx.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.2, t + 0.03); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+  nz.connect(bp).connect(ng).connect(ctx.destination); nz.start(t); nz.stop(t + 0.3); lfo.start(t); lfo.stop(t + 0.3);
+  const osc = ctx.createOscillator(), og = ctx.createGain(); osc.type = 'triangle'; osc.frequency.setValueAtTime(150, t); osc.frequency.exponentialRampToValueAtTime(55, t + 0.24);
+  og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.12, t + 0.03); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+  osc.connect(og).connect(ctx.destination); osc.start(t); osc.stop(t + 0.28);
+}

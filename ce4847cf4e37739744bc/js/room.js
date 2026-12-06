@@ -164,7 +164,7 @@ const roomMethods = {
   roomPop(b) {
     if (this.over || !b || b.popped) return;
     b.popped = true; b.settling = false;
-    if (getSettings().sound) playPop();
+    if (getSettings().sound && !this.roomQuietPop) playPop();   // 5.8.8: the Dean skin plays a splat instead (roomQuietPop is only ever set in myday.js)
     this.roomPopFx = { x: b.body.center.x, y: b.body.center.y, at: this.time.now, color: b.kind.color };
     // 5.7.9 board 2: both the green and the new blue are needed (the clear requires both still up). Either popping is out.
     const needed = this.roomSection() === 2 ? !!(b.roomGreen || b.jumpBalloon) : ((b.roomGreen && this.boardStep === 1) || !!b.jumpBalloon);

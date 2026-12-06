@@ -1,14 +1,14 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN } from './config.js?v=20261201v5ciz';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, SPEED_MUL } from './config.js?v=20261201v5ciz';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5ciz';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5ciz';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5ciz';
 import { getSettings } from './settings.js?v=20261201v5ciz';
-import { playChime } from './sound.js?v=20261201v5ciz';
+import { playChime, playSplat, playSquelch } from './sound.js?v=20261201v5ciz';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5ciz';
-import { setHat, setShoes, setBuds, setBeats, setSkin, drawCat } from './character.js?v=20261201v5ciz';
+import { setHat, setShoes, setBuds, setBeats, setSkin, setCup, drawCat } from './character.js?v=20261201v5ciz';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5ciz';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5ciz';   // 5.7.24 location rule + commitment
 
@@ -39,7 +39,8 @@ export const DAY_FALL = { min: 1, max: 10, def: 3 };      // Easy (1) to Hard (1
 const SKIN_KEY = 'balloon3.skin.v1';
 const MD_SKINS = {
   normal: { label: 'Normal' },
-  dean: { label: 'Dean', balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },
+  // noTech: he "doesn't believe in technology except FSD": every unlock counts as not earned for play (shoes speed, cat, 2nd TV, phone, earbud pings); the Tesla (Spark evening) stays, shown as FSD.
+  dean: { label: 'Dean', cup: true, noTech: true, fsd: true, balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },
 };
 export const DAY_LIFT = { min: 1, max: 10, def: 10 };      // 5.7.16: Bounce height, Low (1) to Ceiling (10). Any touch goes to the ceiling at the default; lower settings stop short of it
 export const DAY_SPEED = { min: 1, max: 20, def: 4 };     // day minutes per real second
@@ -602,18 +603,27 @@ export function makeMyDayScene(GameScene) {
     mdSkinDef() { return this.mdSkinOn() ? MD_SKINS[this.mdSkinName] : null; }
     mdSkinSet(name, persist) {   // the picker: switches live; the pick is remembered only when persist
       const n = name && name !== 'normal' && MD_SKINS[name] ? name : null;
-      if (n !== this.mdSkinName) { this.mdSkinHook('reset'); this.mdSkinName = n; setSkin(n); }
+      if (n !== this.mdSkinName) { this.mdSkinHook('reset'); this.mdSkinName = n; setSkin(n); this.mdApplyUnlockView(true); }
       if (persist) { try { localStorage.setItem(SKIN_KEY, n || 'normal'); } catch (e) { /* no storage */ } }
+    }
+    mdApplyUnlockView(live) {   // the unlocks that count TODAY: the real (saved) ones, or in a noTech skin none of them except the Tesla. Real objects are kept, so switching back restores them
+      const t = this.today, R = this.mdRealUnlocks; if (!t || !R) return;
+      const d = this.mdSkinDef(), off = !!(d && d.noTech);
+      t.tvs = off ? TVS : R.tvs; t.speedMul = off ? SPEED_MUL : R.speedMul; t.cat = off ? null : R.cat; t.phone = off ? false : R.phone; t.earbuds = off ? null : R.earbuds; t.spark = R.spark;
+      if (live && this.mdMode === 'today') { this.mdCatInit(); this.mdTvIconSync(); }   // switching skins mid-day: the cat and the screens icon follow at once
     }
     mdSkinHook(k, ...a) { const d = this.mdSkinDef(), f = d && d.rules && d.rules[k]; return f ? this[f](...a) : undefined; }
     // ---- 5.8.7 Dean rules: splats on the floor (SKIN_DEAN.splat) ----
-    mdSplatReset() { if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdStepUntil = null; }
+    mdSplatReset() { if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); }
     mdSplatLand(b) {   // a turd reached the floor (it pops, docks or rebounds as always): it leaves a splat where it landed
       const t = this.today, S = SKIN_DEAN.splat; if (!t || !b || !b.body || t.over) return;
       const x = Math.min(WIDTH - WALL - S.halfW, Math.max(WALL + S.halfW, b.body.center.x));
       this.mdSplats = this.mdSplats || [];
       this.mdSplats.push({ x, dryAt: t.clock + S.dryMins, born: t.clock, stepped: false, k: (this.mdSplatN = (this.mdSplatN || 0) + 1) });
       while (this.mdSplats.length > S.max) this.mdSplats.shift();   // at most max on the floor
+      this.mdDrops = this.mdDrops || [];
+      for (let i = 0; i < S.drops; i++) { const a = -Math.PI * (0.12 + 0.76 * (i + Math.random() * 0.6) / S.drops), v = 130 + Math.random() * 150; this.mdDrops.push({ x: x + (Math.random() - 0.5) * 16, y: FLOOR_Y - 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 1.7 + Math.random() * 1.8, life: 0.55 + Math.random() * 0.3, age: 0 }); }   // a few droplets fly out
+      if (getSettings().sound) playSplat();
       this.roomPopFx = null;   // a splat, not the pop ring
     }
     mdSplatMul() { const t = this.today; return t && this.mdStepUntil != null && t.clock < this.mdStepUntil ? SKIN_DEAN.splat.slowMul : 1; }
@@ -625,12 +635,13 @@ export function makeMyDayScene(GameScene) {
         if (Math.abs(gb.center.x - s.x) > S.halfW + gb.halfWidth * 0.4) continue;
         this.mdStepUntil = t.clock + S.slowMins;   // refreshed, never stacked
         if (!s.stepped) {
-          s.stepped = true;
+          s.stepped = true; if (getSettings().sound) playSquelch();   // a squelch the first time into each splat
           if ((this.saraSmiles || 0) > 0) { this.saraSmiles = Math.max(0, this.saraSmiles - S.smileLoss); this.mdSplatPop('-' + S.smileLoss + ' smile'); }
         }
       }
+      const drops = this.mdDrops = (this.mdDrops || []).filter((d) => { d.age += dt; d.vy += 900 * dt; d.x += d.vx * dt; d.y += d.vy * dt; return d.age < d.life && d.y < FLOOR_Y - 2; });
       const slowed = this.mdSplatMul() < 1;
-      if (!this.mdSplats.length && !slowed) { if (this.mdSplatG) this.mdSplatG.clear(); if (this.mdSplatChip) this.mdSplatChip.setVisible(false); return; }
+      if (!this.mdSplats.length && !slowed && !drops.length) { if (this.mdSplatG) this.mdSplatG.clear(); if (this.mdSplatChip) this.mdSplatChip.setVisible(false); return; }
       if (!this.mdSplatG) this.mdSplatG = this.add.graphics().setDepth(1.6);
       const g = this.mdSplatG; g.clear();
       for (const s of this.mdSplats) {
@@ -639,6 +650,7 @@ export function makeMyDayScene(GameScene) {
         g.fillCircle(s.x - w * 0.46, FLOOR_Y - 8, 2.4).fillCircle(s.x + w * 0.4, FLOOR_Y - 10, 2).fillCircle(s.x + w * 0.1, FLOOR_Y - 12, 1.6);   // drips
         g.fillStyle(0xb98550, a * 0.8).fillEllipse(s.x - w * 0.22, FLOOR_Y - 7, w * 0.2, 2.5);
       }
+      for (const d of drops) g.fillStyle(0x7a4a1f, Math.max(0, 1 - d.age / d.life)).fillCircle(d.x, d.y, d.r);
       if (!this.mdSplatChip) this.mdSplatChip = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '11px', fontStyle: 'bold', color: '#f3dca2', backgroundColor: '#5a3a1acc', padding: { x: 6, y: 2 } }).setOrigin(0.5).setDepth(9);
       if (slowed) {   // the chip over his head and wavy stink lines
         const left = Math.max(1, Math.ceil(this.mdStepUntil - t.clock)), cx = gb.center.x, top = gb.top;
@@ -646,6 +658,15 @@ export function makeMyDayScene(GameScene) {
         g.lineStyle(2, 0x9bd16b, 0.8);
         for (let i = -1; i <= 1; i++) { const x0 = cx + i * 14, ph = (time || 0) / 260 + i; g.beginPath(); g.moveTo(x0, top - 2); for (let k = 1; k <= 4; k++) g.lineTo(x0 + Math.sin(ph + k) * 4, top - 2 - k * 4); g.strokePath(); }
       } else this.mdSplatChip.setVisible(false);
+    }
+    mdCupStep(time) {   // 5.8.8: Dean only. After SKIN_DEAN.cup.idleMs standing still he sips a White Russian; moving, hopping, a finger or key down, or a hit takes the cup away at once
+      if (!this.mdSkinOn() || !(MD_SKINS[this.mdSkinName].cup)) { if (this.mdCupOn) { setCup(null); this.mdCupOn = false; } return; }
+      const gb = this.guy.body, ip = this.input && this.input.activePointer, k = this.keys;
+      const active = Math.abs(gb.velocity.x) > 4 || !this.onGround() || !!(ip && ip.isDown) || (time - (this.swingAt || -1e9)) < 700 || !!(k && (k.RIGHT.isDown || k.LEFT.isDown || k.D.isDown || k.A.isDown)) || (this.mdIdleBump && this.mdIdleBump >= (this.mdIdleAt || 0));
+      if (active || this.mdIdleAt == null) { this.mdIdleAt = time; this.mdIdleBump = 0; }
+      const idle = time - this.mdIdleAt, C = SKIN_DEAN.cup;
+      if (idle >= C.idleMs && this.today && !this.today.over) { setCup({ t: (idle - C.idleMs) / 1000 }); this.mdCupOn = true; }
+      else if (this.mdCupOn) { setCup(null); this.mdCupOn = false; }
     }
     mdSplatPop(msg) {
       const tx = this.add.text(this.guy.body.center.x, this.guy.body.top - 50, msg, { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ff9fbd', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9.5);
@@ -789,7 +810,7 @@ export function makeMyDayScene(GameScene) {
           this.tweens.add({ targets: dt, y: dt.y - 50, alpha: 0, duration: 1300, onComplete: () => dt.destroy() });
         }
       }
-      super.roomPop(b);
+      this.roomQuietPop = this.mdSkinOn(); super.roomPop(b); this.roomQuietPop = false;
       if (this.mdSkinOn()) this.roomPopFx = null;   // 5.8.7: no pop ring for a turd (a splat stays instead)
       if (b.mdToday && b.mdToday.state === 'up') {
         if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone
@@ -812,6 +833,8 @@ export function makeMyDayScene(GameScene) {
       super.create();
       this.mdHatRefresh();   // 5.7.32: the unlocked LED beanie (cosmetic) from the saved total
       this.mdSkinOn();   // 5.8.7: reads ?skin= once and tells character.js
+      this.input.on('pointerdown', () => { this.mdIdleBump = this.time.now; });   // 5.8.8: any tap takes Dean's cup away
+      if (this.input.keyboard) this.input.keyboard.on('keydown', () => { this.mdIdleBump = this.time.now; });
       this.input.on('pointerdown', (p, over) => { if (over && over.some((o) => o.mdUi)) { this.presses.delete(p.id); if (this.ch1Swipes) this.ch1Swipes.delete(p.id); } });   // 5.7.29: a press on the Lunch chip / picker never runs or hops him (this runs after the main handler recorded it)
       this.best = Number.MAX_SAFE_INTEGER;   // never overwrite the real best hit count from here
       this.guy.body.reset(WIDTH / 2, FLOOR_Y - GUY.height / 2);
@@ -851,6 +874,7 @@ export function makeMyDayScene(GameScene) {
       this.mdScaleGfx = g;
     }
     update(time, delta) {
+      this.mdCupStep(time);   // 5.8.8 Dean's White Russian (idle only)
       if (this.mdPilot) this.mdPilot.step(time);   // 5.7.22: autoplay steers (the same steer input as a finger) and the run log watches, before the guy moves
       this.mdCatStep(time);   // 5.7.36: the cat leaps for a flexible balloon about to land, before the floor check below
       super.update(time, delta);
@@ -897,7 +921,8 @@ export function makeMyDayScene(GameScene) {
       this.mdSplatReset();   // 5.8.7
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
-      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), earbuds: getEarbuds() && !(data && data.board) ? { pings: 0, cap: getBeatsOn() ? EARBUDS.pingsPerDayBeats : EARBUDS.pingsPerDay } : null, spark: getSpark(), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.today = { ...day, ...(this.mdRealUnlocks = { tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), earbuds: getEarbuds() && !(data && data.board) ? { pings: 0, cap: getBeatsOn() ? EARBUDS.pingsPerDayBeats : EARBUDS.pingsPerDay } : null, spark: getSpark() }), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.mdApplyUnlockView();   // 5.8.7: in the Dean skin the unlocks do not count (the saved state is untouched)
       this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
@@ -1510,8 +1535,15 @@ export function makeMyDayScene(GameScene) {
       car.fillStyle(0x3a4f66, 1).fillPoints([{ x: -30, y: -21 }, { x: -18, y: -37 }, { x: -2, y: -37 }, { x: -2, y: -21 }], true).fillPoints([{ x: 2, y: -21 }, { x: 2, y: -37 }, { x: 22, y: -37 }, { x: 38, y: -21 }], true);
       car.fillStyle(0x2a2d33, 1).fillCircle(-38, 4, 12).fillCircle(38, 4, 12); car.fillStyle(0x9aa0a8, 1).fillCircle(-38, 4, 5).fillCircle(38, 4, 5);
       car.fillStyle(0xffe27a, 1).fillEllipse(58, -8, 8, 6); car.fillStyle(0xe5483c, 1).fillRect(-62, -12, 5, 5);
+      const fsd = this.mdSkinOn() && MD_SKINS[this.mdSkinName].fsd;
+      if (fsd) {   // a tiny FSD badge on the door (block letters, white on green)
+        car.fillStyle(0x1f7a3d, 1).fillRoundedRect(-14, -17, 28, 11, 3);
+        car.lineStyle(1.4, 0xffffff, 1).lineBetween(-10, -15, -10, -8).lineBetween(-10, -15, -6, -15).lineBetween(-10, -11.5, -7, -11.5);   // F
+        car.beginPath(); car.moveTo(-1.5, -15); car.lineTo(-4.5, -15); car.lineTo(-4.5, -11.5); car.lineTo(-1.5, -11.5); car.lineTo(-1.5, -8); car.lineTo(-4.5, -8); car.strokePath();   // S
+        car.beginPath(); car.moveTo(1.5, -15); car.lineTo(1.5, -8); car.lineTo(5, -8); car.lineTo(7, -10); car.lineTo(7, -13); car.lineTo(5, -15); car.closePath(); car.strokePath();   // D
+      }
       const T = (y, str, size, color, bold) => push(this.add.text(WIDTH / 2, y, str, { fontFamily: F, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(62));
-      const t1 = T(240, 'Tesla unlocked', '24px', '#eceae4', true).setAlpha(0), t2 = T(274, 'Spark Driver: evening deliveries', '13px', '#b6f2c0', false).setAlpha(0);
+      const t1 = T(240, fsd ? 'FSD unlocked' : 'Tesla unlocked', '24px', '#eceae4', true).setAlpha(0), t2 = T(274, fsd ? 'Spark Driver (FSD): evening deliveries' : 'Spark Driver: evening deliveries', '13px', '#b6f2c0', false).setAlpha(0);
       T(630, 'Tap anywhere to skip', '11px', '#7d8590', false);
       const sk = push(this.add.rectangle(WIDTH - 50, 140, 64, 24, 0x1d2630, 1).setStrokeStyle(1, 0x8ecbff, 0.8).setDepth(62).setInteractive({ useHandCursor: true })); sk.mdUi = true;
       push(this.add.text(WIDTH - 50, 140, 'Skip', { fontFamily: F, fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(63));
@@ -1634,8 +1666,8 @@ export function makeMyDayScene(GameScene) {
       const starStr = [1, 2, 3].map((n) => (n <= st.stars ? '\u2605' : '\u2606')).join(' ');   // 5.7.27: 1 to 3 stars, shown big
       objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(214, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));
       objs.push(ub, ubt);
-      if (t.spark) { const sb = this.add.rectangle(84, 146, 104, 22, 0x10261a, 1).setStrokeStyle(1.5, 0x7ee08a, 0.9).setDepth(21).setInteractive({ useHandCursor: true }); sb.mdUi = true; sb.on('pointerdown', () => this.mdSparkStart());   // 5.8.0 the Tesla is unlocked: the evening choice
-        objs.push(sb, this.add.text(84, 146, 'Evening: Spark', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#b6f2c0' }).setOrigin(0.5).setDepth(22)); }
+      if (t.spark) { const sb = this.add.rectangle(84, 146, this.mdSkinOn() && MD_SKINS[this.mdSkinName].fsd ? 128 : 104, 22, 0x10261a, 1).setStrokeStyle(1.5, 0x7ee08a, 0.9).setDepth(21).setInteractive({ useHandCursor: true }); sb.mdUi = true; sb.on('pointerdown', () => this.mdSparkStart());   // 5.8.0 the Tesla is unlocked: the evening choice
+        objs.push(sb, this.add.text(84, 146, this.mdSkinOn() && MD_SKINS[this.mdSkinName].fsd ? 'Evening: Spark (FSD)' : 'Evening: Spark', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#b6f2c0' }).setOrigin(0.5).setDepth(22)); }
       const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
       objs.push(tx(238, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '13px', '#7ee08a', true));   // 5.7.20: the day's pay
       if (prog.valid) {   // 5.7.31: best for this date (a replay can only raise it) and the Total stars over every date played

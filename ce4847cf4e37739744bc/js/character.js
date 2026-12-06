@@ -47,8 +47,12 @@ export const SKIN_PALETTES = {
   },
 };
 export const SKIN_LOOKS = {
-  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true },
+  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true, cup: true, noGear: true },   // noGear: no hats, clip lights or earbuds of any tier are DRAWN on Dean (their effects still work); only the Dude outfit shows
 };
+// 5.8.8: the Dean White Russian. myday.js calls setCup({ t }) (seconds since the cup came out) while he stands idle, and setCup(null) the moment he moves or taps. Draw only.
+let CUP = null;
+export const setCup = (c) => { CUP = c || null; };
+export const getCup = () => CUP;
 let SKIN = null;
 export const setSkin = (name) => { SKIN = name && SKIN_PALETTES[name] ? name : null; };
 export const getSkin = () => SKIN;
@@ -179,6 +183,9 @@ export function drawKid(gg, body, opts) {
     const near = 1 - Math.abs(dx) / 150;
     return (Math.sign(dx) === side ? 0.85 : 0.3) * near;
   };
+  const cupOn = !!(LK && LK.cup && CUP && !air && !swinging && !moving);   // Dean's drink: only while he stands idle
+  let cupHand = null, cupS = 0;
+  if (cupOn) { const p = ((CUP.t || 0) % 5); const ez = (v) => v * v * (3 - 2 * v); cupS = p < 1 ? ez(p) : p < 2.2 ? 1 : p < 3.2 ? 1 - ez(p - 2.2) : 0; }   // raise, sip, lower, rest
   const pose = { moving, bob: +bob.toFixed(2), sx: +sx.toFixed(3), sy: +sy.toFixed(3), happy: false, raise: { '-1': 0, '1': 0 } };
   const arm = (side) => {
     const r = Math.max(raise, reachSide(side));
@@ -191,7 +198,11 @@ export function drawKid(gg, body, opts) {
     const spread = 21 + (hs - 1) * 15;
     const upElb = [side * 26 + bx * 0.4, 24 + by * 0.4], upHand = [side * spread + aimLean + bx * 0.2, -8];
     const e = [lerp(restElb[0], upElb[0], r), lerp(restElb[1], upElb[1], r)];
-    const h = [lerp(restHand[0], upHand[0], r), lerp(restHand[1], upHand[1], r)];
+    let h = [lerp(restHand[0], upHand[0], r), lerp(restHand[1], upHand[1], r)];
+    if (cupOn && side === face && r < 0.05) {   // the cup arm brings the glass up to his chin and back; any reach for a balloon (r > 0) overrides it at once
+      e[0] = lerp(restElb[0], side * 15 + bx, cupS); e[1] = lerp(restElb[1], 46 + by, cupS);
+      h = [lerp(restHand[0], side * 6.8 + bx, cupS), lerp(restHand[1], 39 + by, cupS)]; cupHand = h;
+    }
     limb(shx, shy, e[0], e[1], LK && LK.robe ? 9.6 : 7, LK && LK.robe ? C.robe : C.shirt);   // sleeve + upper arm (Dean: a wide bathrobe sleeve)
     limb(lerp(shx, e[0], 0.55), lerp(shy, e[1], 0.55), e[0], e[1], 5.4, C.skin);
     limb(e[0], e[1], h[0], h[1], LK ? 6.2 : 5.4, C.skin);      // forearm
@@ -276,7 +287,7 @@ export function drawKid(gg, body, opts) {
     for (const sd of [-1, 1]) { gg.fillStyle(gf, 1).fillEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.lineStyle(OW * 0.6, 0x6a6d75, 1).strokeEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.fillStyle(0xffffff, 0.55).fillEllipse(X(cx + sd * 6.6 - 2.2), Y(gy - 1.1), W(3.4), Hh(1.3)); }
     gg.lineStyle(1.6 * u, gf, 1).lineBetween(X(cx - 1.2), Y(gy - 0.6), X(cx + 1.2), Y(gy - 0.6));   // the bridge
   }
-  if (HAT === 'ledBeanie') {
+  if (!(LK && LK.noGear) && HAT === 'ledBeanie') {
     // 5.7.32 LED beanie (from his photo, drawn fresh, no label art): a charcoal knit beanie with a folded ribbed cuff to the brow and a small
     // rounded light panel on the front with four bright LEDs and a soft cool glow. It sits over the hair; the face, ears, arms and hit boxes are untouched.
     const BX = HR_X + 1.3, topY = cy - HR_Y - 2.2, cuffB = (t) => cy - 6 + t * t * 4.6, cuffT = (t) => cuffB(t) - 8.4;
@@ -308,7 +319,7 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(0xffffff, 1).fillCircle(X(lx + dx), Y(ly + dy), 1.35 * u);
     }
   }
-  if (HAT === 'clipCap') {
+  if (!(LK && LK.noGear) && HAT === 'clipCap') {
     // 5.7.34 clip-light cap (from his photo, drawn fresh, no label art): a black baseball cap, a curved brim, and a small black clip-on LED light on the brim edge
     // with a lime-white strip. It sits over the hair; the face, ears, arms and hit boxes are untouched.
     const BX = HR_X + 1.2, topY = cy - HR_Y - 2.4, rim = (t) => cy - 6.4 + t * t * 4.4;
@@ -401,7 +412,7 @@ export function drawKid(gg, body, opts) {
     gg.lineStyle(2.2 * u, C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 3), W(5), Math.PI * 0.12, Math.PI * 0.88, false); gg.strokePath();
   }
   // 5.7.28: light gray ear-hook earbuds: a small pod at the ear canal and a hook that loops over the top of the ear
-  if (CHARACTER.earbuds) {
+  if (CHARACTER.earbuds && !(LK && LK.noGear)) {
     const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
     for (const side of [-1, 1]) {
       const ex = cx + side * (HR_X - 0.5), ey = cy + 3;   // the ear (an ellipse 3.6 x 4.2)
@@ -431,6 +442,16 @@ export function drawKid(gg, body, opts) {
     }
   }
 
+  if (cupHand) {   // the White Russian: a short glass, creamy tan drink, a cream swirl on top; it tips toward his mouth as it comes up; the hand grips it in front
+    const ang = -face * 0.62 * cupS, ca = Math.cos(ang), sa = Math.sin(ang), ox = cupHand[0], oy = cupHand[1] + 4.6, K = 1.5;
+    const T = (px, py) => ({ x: X(ox + (px * ca - py * sa) * K), y: Y(oy + (px * sa + py * ca) * K) });
+    gg.fillStyle(0xeaf3f7, 0.62).fillPoints([T(-3.1, 0), T(3.1, 0), T(4.2, -8.4), T(-4.2, -8.4)], true);
+    gg.fillStyle(0xdcb887, 1).fillPoints([T(-2.9, -0.4), T(2.9, -0.4), T(3.8, -6), T(-3.8, -6)], true);
+    gg.fillStyle(0xfff0d0, 1).fillPoints([T(-3.8, -6), T(3.8, -6), T(3.6, -7.2), T(-3.6, -7.2)], true);
+    gg.lineStyle(OW * 0.9, C.outline, 1).strokePoints([T(-4.2, -8.4), T(-3.1, 0), T(3.1, 0), T(4.2, -8.4)], false, false);
+    gg.fillStyle(0xffffff, 0.8).fillPoints([T(-3.2, -1.2), T(-2.3, -1.2), T(-2.9, -7.6), T(-3.7, -7.6)], true);   // a glint
+    ell(cupHand[0], cupHand[1] + 2.4, 4.4, 3.6, C.hands);   // the hand around the glass
+  }
   // --- sprint: a few short speed lines trailing behind (draw only), like the stick figure
   if (sprint) {
     for (let i = 0; i < 3; i += 1) {

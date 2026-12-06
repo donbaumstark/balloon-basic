@@ -462,5 +462,6 @@ export const PEEK_HOLD_MS = 500;
 // Stepping in again refreshes the slowdown (never stacks); splats dry up after dryMins; at most max are on the floor (the oldest goes first). Minutes are game minutes.
 export const SKIN_DEAN = {
   squishMul: 2.2,        // a hit squishes the turd this much more than a balloon (draw only; same timing)
-  splat: { slowMul: 0.5, slowMins: 30, dryMins: 120, max: 6, smileLoss: 1, halfW: 30 },
+  splat: { slowMul: 0.5, slowMins: 30, dryMins: 120, max: 6, smileLoss: 1, halfW: 30, drops: 7 },   // drops: small droplets that fly out when a turd lands (5.8.8)
+  cup: { idleMs: 2000, cycleSecs: 5 },   // 5.8.8: after idleMs standing still he takes a slow sip from a White Russian; it is gone the moment he moves or taps
 };
