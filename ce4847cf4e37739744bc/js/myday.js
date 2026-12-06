@@ -8,7 +8,7 @@ import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cja';
 import { getSettings } from './settings.js?v=20261201v5cja';
 import { playChime, playSplat, playSquelch } from './sound.js?v=20261201v5cja';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cja';
-import { setHat, setShoes, setBuds, setBeats, setSkin, setCup, drawCat } from './character.js?v=20261201v5cja';
+import { setHat, setShoes, setBuds, setBeats, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cja';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cja';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cja';   // 5.7.24 location rule + commitment
 
@@ -40,7 +40,7 @@ const SKIN_KEY = 'balloon3.skin.v1';
 const MD_SKINS = {
   normal: { label: 'Normal' },
   // noTech: he "doesn't believe in technology except FSD": every unlock counts as not earned for play (shoes speed, cat, 2nd TV, phone, earbud pings); the Tesla (Spark evening) stays, shown as FSD.
-  dean: { label: 'Dean', cup: true, noTech: true, fsd: true, balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },
+  dean: { label: 'Dean', cup: true, noTech: true, fsd: true, story: true, balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },
 };
 export const DAY_LIFT = { min: 1, max: 10, def: 10 };      // 5.7.16: Bounce height, Low (1) to Ceiling (10). Any touch goes to the ceiling at the default; lower settings stop short of it
 export const DAY_SPEED = { min: 1, max: 20, def: 4 };     // day minutes per real second
@@ -233,7 +233,7 @@ export function buildToday(data) {
       color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
   });
   rows.sort((a, b) => a.start - b.start || a.n - b.n);
-  const items = rows.slice(0, TODAY_MAX).map((r, i) => ({ ...r, idx: i, state: 'waiting' }));
+  const items = rows.slice(0, data && Number.isFinite(data.max) ? data.max : TODAY_MAX).map((r, i) => ({ ...r, idx: i, state: 'waiting' }));
   for (const a of items) {   // focus: the given level, else a sensible default (long = background, a place you must be = full, the rest partial)
     if (!a.focus) a.focus = a.end - a.start >= 240 ? 'background' : a.exclusive ? 'full' : 'partial';
     a.hitSecs = a.hitSecs || focusSecs(a.focus, a.end - a.start);
@@ -402,6 +402,7 @@ export function makeMyDayScene(GameScene) {
     }
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
+      if (who === 'guy' && this.mdStoryLocked()) return false;   // 5.8.9: once he has given up he hits nothing
       if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.24: while committed (a ref game, or Lights for COMMIT.lightsMins) no other balloon counts, flexible included
       if (b.mdToday && b.mdToday.isTv && this.mdTvBlocked(b.mdToday)) return false;   // 5.7.26: one TV: while another show is up (TVS), this one cannot be counted
       if (b.mdLockRise) return false;   // 5.7.26: during Lights' 15-min lock the balloon is rising: touches do not count and cannot extend the lock
@@ -603,20 +604,289 @@ export function makeMyDayScene(GameScene) {
     mdSkinDef() { return this.mdSkinOn() ? MD_SKINS[this.mdSkinName] : null; }
     mdSkinSet(name, persist) {   // the picker: switches live; the pick is remembered only when persist
       const n = name && name !== 'normal' && MD_SKINS[name] ? name : null;
-      if (n !== this.mdSkinName) { this.mdSkinHook('reset'); this.mdSkinName = n; setSkin(n); this.mdApplyUnlockView(true); }
+      if (n !== this.mdSkinName) { const wasStory = this.mdStoryReal(); this.mdSkinHook('reset'); this.mdSkinName = n; setSkin(n); this.mdApplyUnlockView(true); if (this.mdMode === 'today' && wasStory !== this.mdStoryReal()) this.mdTodayLoad(); }   // 5.8.9: Dean plays his own random day, so switching to or from him starts the right day
       if (persist) { try { localStorage.setItem(SKIN_KEY, n || 'normal'); } catch (e) { /* no storage */ } }
     }
     mdApplyUnlockView(live) {   // the unlocks that count TODAY: the real (saved) ones, or in a noTech skin none of them except the Tesla. Real objects are kept, so switching back restores them
       const t = this.today, R = this.mdRealUnlocks; if (!t || !R) return;
       const d = this.mdSkinDef(), off = !!(d && d.noTech);
-      t.tvs = off ? TVS : R.tvs; t.speedMul = off ? SPEED_MUL : R.speedMul; t.cat = off ? null : R.cat; t.phone = off ? false : R.phone; t.earbuds = off ? null : R.earbuds; t.spark = R.spark;
+      t.tvs = off ? TVS : R.tvs; t.speedMul = off ? SPEED_MUL : R.speedMul; t.cat = off ? null : R.cat; t.phone = off ? false : R.phone; t.earbuds = off ? null : R.earbuds; t.spark = off ? false : R.spark;
       if (live && this.mdMode === 'today') { this.mdCatInit(); this.mdTvIconSync(); }   // switching skins mid-day: the cat and the screens icon follow at once
     }
     mdSkinHook(k, ...a) { const d = this.mdSkinDef(), f = d && d.rules && d.rules[k]; return f ? this[f](...a) : undefined; }
     // ---- 5.8.7 Dean rules: splats on the floor (SKIN_DEAN.splat) ----
-    mdSplatReset() { if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); }
+    // ---- 5.8.9 the Dean story: a self-playing cartoon. Same physics and same character; no player control at all. Five acts by the share of the day gone (SKIN_DEAN.story.acts):
+    // 1 he catches balloons and smiles; 2 his stamina crashes (bad food); 3 he is angry and every balloon lands just out of reach; 4 the balloons turn to poop; 5 he gives up, couch and car game.
+    // "Don's Free Fucking Advice" is a helium balloon Don (an NPC) carries in a few times in acts 2-5; Dean refuses it each time, angrier; the last offer is the finale (slip, pop, robot, atoms).
+    mdStoryReal() { return this.mdStoryOn() && this.mdStoryGet().ai; }   // the self-playing story (not the paused debug mode the older tests use)
+    mdStoryOn() { const d = this.mdSkinDef(); return !!(d && d.story); }
+    mdStoryGet() {
+      if (!this.mdStory) {
+        this.mdStory = { act: 1, sitK: 0, walk: null, log: [], off: null, offN: 0, advLog: [], script: false, converted: false, mad: 0, tired: 0, refuse: 0, lungeAt: 0, free: false, ai: true, forceAct: 0, tx: null };
+        try { const q = new URLSearchParams(location.search); if (q.has('debug')) { if (q.get('ai') === 'off') { this.mdStory.free = true; this.mdStory.ai = false; } if (/^[1-5]$/.test(q.get('act') || '')) this.mdStory.forceAct = Number(q.get('act')); } } catch (e) { /* no query */ }
+      }
+      return this.mdStory;
+    }
+    mdFrac() { const t = this.today; return t && t.end > t.wake ? Math.min(1, Math.max(0, (t.clock - t.wake) / (t.end - t.wake))) : 0; }
+    mdStoryAct() {
+      const st = this.mdStoryGet(), S = SKIN_DEAN.story; let a = 1; const f = this.mdFrac();
+      if (st.free) { st.act = st.forceAct || 1; return st.act; }   // ?debug&ai=off (the older Dean tests): the story is paused at a fixed act, on the calendar day
+      for (let i = 1; i < S.acts.length; i++) if (f >= S.acts[i]) a = i + 1;
+      if (st.forceAct && !this.mdStoryActSeen && this.today) { this.mdStoryActSeen = true; this.mdTodaySet(this.today.wake + S.acts[st.forceAct - 1] * (this.today.end - this.today.wake) + 0.4); a = st.forceAct; }   // ?debug&act=N starts in act N (tests, screenshots)
+      st.act = a; return a;
+    }
+    mdSplatActive() { const d = this.mdSkinDef(); return !!d && (!d.story || (this.mdStoryAct() >= 4 && !this.mdStoryGet().converted)); }   // turds, splats, droplets and splat sounds from act 4
+    mdStoryLocked() { return this.mdStoryOn() && !this.mdStoryGet().free && this.mdStoryAct() >= 3; }   // acts 3-5: he can never catch one
+    mdStoryMul() {   // his stamina: full in act 1, crashing through act 2, then low
+      const S = SKIN_DEAN.story, a = this.mdStoryAct(), f = this.mdFrac();
+      if (a === 1) return 1; if (a >= 3) return S.tiredMul;
+      return 1 - (1 - S.tiredMul) * Math.min(1, (f - S.acts[1]) / Math.max(0.001, S.acts[2] - S.acts[1]) * 1.6);
+    }
+    mdDeanDay() {   // the day Dean plays: balloons that fall at random x and random times, plain and unlabeled (not the calendar)
+      const S = SKIN_DEAN.story, ev = [], cols = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#d81b60'];
+      const hh = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+      for (let i = 0; i < S.balloons; i++) { const a = 6 * 60 + 8 + Math.floor(Math.random() * (15 * 60 + 40)), d = 14 + Math.floor(Math.random() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(Math.random() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
+      return { date: '', label: 'Dean', events: ev, wakeMin: 6 * 60, endMin: 22 * 60, max: S.balloons };
+    }
+    mdStoryPre(time, delta) {   // before the base update: no keys; his autoplay steers with the same steer a finger uses (no teleports)
+      const st = this.mdStoryGet(), S = SKIN_DEAN.story, t = this.today;
+      if (!st.ai) return;
+      if (this.keys) { this.mdKeysSaved = this.keys; this.keys = null; }   // keyboard input does nothing in Dean mode
+      if (!t) return;
+      const act = this.mdStoryAct();
+      const gb = this.guy.body, g = gb.center.x, lo = WALL + 22, hi = WIDTH - WALL - 22, clear = act >= 3 ? S.clearDx : 0, o = st.off, seated = st.sitK > 0.5;
+      st.script = !!(o && o.fin && ['rise', 'storm', 'slip', 'pop', 'robot', 'atoms', 'happy'].includes(o.state));
+      st.mad = act === 1 ? 0 : act === 2 ? 0.12 : act === 3 ? Math.min(1, 0.45 + 0.55 * (this.mdFrac() - S.acts[2]) / Math.max(0.001, S.acts[3] - S.acts[2])) : act === 4 ? 1 : 0.55;
+      st.tired = act === 1 ? 0 : act === 2 ? Math.min(1, (this.mdFrac() - S.acts[1]) / Math.max(0.001, S.acts[2] - S.acts[1]) * 1.6) : act === 5 ? 0.6 : 1;
+      st.refuse = o && (o.state === 'offer' || (!o.fin && o.state === 'shrug')) ? 1 : 0;
+      if (o && o.fin && o.state === 'happy') { st.mad = 0; st.tired = 0; }
+      if (st.refuse) { st.mad = Math.max(st.mad, Math.min(1, 0.4 + 0.2 * o.i)); st.tired = 0; if (!seated) this.lastFacing = -o.side; }   // each refusal angrier; he turns his back on Don
+      if (st.script) { this.steer.id = 99; this.steer.sx = g; return; }
+      if (act >= 5) { this.steer.id = 99; this.steer.sx = g; return; }
+      const lows = this.balloons.filter((b) => b.body && b.mdToday && !b.popped && b.body.center.y < FLOOR_Y - 10);
+      const seeking = lows.filter((b) => b.body.center.y > 60).sort((p, q) => q.body.center.y - p.body.center.y)[0];
+      if (st.refuse) { this.steer.id = 99; this.steer.sx = g; return; }   // while he refuses Don he stands his ground
+      let tx = g; if (seeking && !st.refuse) tx = seeking.body.center.x;
+      if (clear) {   // acts 3-4: he runs for it but never gets within reach (he stops short of every falling balloon: a near-miss)
+        const near = lows.filter((b) => b.body.center.y > FLOOR_Y - 420);
+        if (seeking && !st.refuse) { const sd = (g >= seeking.body.center.x ? 1 : -1); tx = seeking.body.center.x + sd * clear; if (tx < lo || tx > hi) tx = seeking.body.center.x - sd * clear; }
+        for (let i = 0; i < 3; i++) for (const b of near) { const bx = b.body.center.x; if (Math.abs(tx - bx) < clear - 1) { const sd = tx >= bx ? 1 : -1; let nx = bx + sd * clear; if (nx < lo || nx > hi) nx = bx - sd * clear; tx = nx; } }
+        tx = Math.min(hi, Math.max(lo, tx));
+        if (!st.refuse && seeking && Math.abs(g - seeking.body.center.x) < clear + 16 && seeking.body.center.y > FLOOR_Y - 280 && time - st.lungeAt > 650) { this.swingAt = time; st.lungeAt = time; }   // the lunge, and the miss
+      }
+      this.steer.id = 99; this.steer.sx = Math.abs(tx - g) > 10 ? g + Math.sign(tx - g) * 160 : tx;
+    }
+    mdStoryPost(time, delta) {   // after the base update
+      const st = this.mdStoryGet(), S = SKIN_DEAN.story, dt = Math.min(0.1, (delta || 16.7) / 1000), t = this.today; if (!t) return;
+      if (!st.ai) { setStory(null); return; }
+      const act = this.mdStoryAct(), gb = this.guy.body, o = st.off;
+      this.hopping = false; this.sprinting = false; this.sprintDir = 0;   // no hops, no sprint: nothing but his autoplay moves him
+      if (st.ai && !st.script && act >= 5) {
+        if (st.walk == null) st.walk = 'walk';
+        if (st.walk === 'walk') {
+          const d = S.couchX - gb.center.x;
+          if (Math.abs(d) < 3) { st.walk = 'sit'; gb.reset(S.couchX, FLOOR_Y - gb.height / 2); gb.setVelocity(0, 0); }
+          else { const dir = Math.sign(d); gb.setVelocityX(dir * S.walkPx * 0.8); if (gb.velocity.y < 0) gb.setVelocityY(0); this.lastFacing = dir; this.runPhase += (S.walkPx / 280) * 0.2; }
+        } else { st.sitK = Math.min(1, st.sitK + dt / 0.5); gb.reset(S.couchX, FLOOR_Y - gb.height / 2); gb.setVelocity(0, 0); this.lastFacing = 1; }
+      } else if (!st.script && st.sitK > 0) { st.sitK = 0; st.walk = null; }
+      if (st.ai && act >= 3) for (const b of this.balloons) {   // backup: a balloon near him is eased away so it always lands clear (a gap of clearDx - radius - hand reach)
+        if (!b.body || !b.mdToday || b.body.center.y < FLOOR_Y - 330) continue; const d = b.body.center.x - gb.center.x;
+        if (Math.abs(d) > S.clearDx + 40 && Math.abs(d) < (act >= 5 ? 420 : 260) && b.body.velocity.y > 0) { b.body.setVelocityX(-Math.sign(d) * Math.min(130, (Math.abs(d) - S.clearDx - 28) * 1.6)); }   // the far ones drift in so each lands just out of reach, not across the room
+        if (b.body.center.y > FLOOR_Y - 150 && Math.abs(d) < S.clearDx) { const sd = d === 0 ? 1 : Math.sign(d); b.body.x += sd * Math.min(7, S.clearDx - Math.abs(d)); }   // the last stretch: it slides out of reach (never in it)
+        if (Math.abs(d) < S.clearDx + 8) { const sd = d === 0 ? 1 : Math.sign(d); b.body.setVelocityX(sd * Math.min(240, 70 + (S.clearDx + 8 - Math.abs(d)) * 3.2)); }
+      }
+      this.mdOfferStep(time, dt);
+      const fin = o && o.fin ? o : null, slipK = fin && fin.state === 'slip' ? Math.max(0.001, fin.k || 0) : 0;
+      setStory({ mad: st.mad, tired: st.tired, sit: st.sitK, refuse: st.refuse, cross: (st.refuse && st.sitK < 0.5) || (fin && fin.state === 'happy') ? 1 : 0, slip: slipK, stun: fin && (fin.state === 'robot' || fin.state === 'atoms') ? 1 : 0, t: time });
+      this.mdStoryDraw(time, act);
+    }
+    mdOfferStep(time, dt) {   // Don walks in with "Don's Free Fucking Advice"; Dean refuses (each time angrier). The last offer is on the couch and ends with the slip, the pop and the robot
+      const st = this.mdStoryGet(), S = SKIN_DEAN.story, O = S.offer, F = S.finale, gb = this.guy.body, t = this.today, f = this.mdFrac(), g = gb.center.x;
+      let o = st.off;
+      const total = O.at.length + 1;
+      if (!o && !t.over && st.offN < total) {
+        const fin = st.offN === O.at.length, at = fin ? F.at : O.at[st.offN];
+        if (!fin && f > at + O.lateSkip) { st.offN++; return; }   // a jump in time (tests) skips the offers already long past
+        if (f >= at && this.mdStoryAct() >= (fin ? 5 : 2) && (!fin || st.sitK >= 1)) {
+          const side = fin ? 1 : (g > WIDTH / 2 ? -1 : 1);
+          st.off = o = { i: st.offN, fin, state: 'in', t: 0, side, x: side > 0 ? WIDTH + 34 : -34, phase: 0, tx: fin ? S.couchX + F.donDx : Math.min(WIDTH - WALL - 34, Math.max(WALL + 34, g + side * O.dx)), bal: 1, k: 0, shim: 0, pop: null, diss: [], gifts: [], total: 0, converted: 0 };
+          Rec.event(this.time.now, 'dean-offer', { i: o.i, fin });
+        }
+      }
+      if (!o) return;
+      o.t += dt; const bx = () => o.x - o.side * 16;
+      if (o.state === 'in') { const d = o.tx - o.x; o.x += Math.sign(d) * Math.min(Math.abs(d), O.walkPx * dt); o.phase += dt * 9; if (Math.abs(o.tx - o.x) < 0.5) { o.state = 'offer'; o.t = 0; } }
+      else if (o.state === 'offer') { o.shim = Math.min(1, o.t / 0.5); if (o.t >= (o.fin ? F.offerSecs : O.holdSecs)) { o.t = 0; o.state = o.fin ? 'rise' : 'shrug'; } }
+      else if (!o.fin && o.state === 'shrug') { o.shim = Math.max(0, 1 - o.t / O.shimmerFade); if (o.t >= O.shrugSecs) { o.state = 'out'; o.t = 0; } }
+      else if (!o.fin && o.state === 'out') { o.x += o.side * O.walkPx * dt; o.phase += dt * 9; o.shim = 0; if (o.x > WIDTH + 60 || o.x < -60) { st.advLog.push({ i: o.i, refused: true, touched: false }); st.off = null; st.offN++; return; } }
+      else if (o.fin) this.mdFinaleStep(o, dt, time, bx());
+    }
+    mdFinaleStep(o, dt, time, balX) {   // the finale: rise, storm off, slip on a splat, bump the balloon, the robot, atoms rearranged, stunned, grudgingly happy (held to the end of the day)
+      const st = this.mdStoryGet(), S = SKIN_DEAN.story, F = S.finale, gb = this.guy.body, t = this.today, cx = S.couchX, fy = FLOOR_Y - gb.height / 2;
+      const park = (x) => { gb.reset(x, fy); gb.setVelocity(0, 0); };
+      if (o.state === 'rise') {
+        st.sitK = Math.max(0, st.sitK - dt / 0.5); park(cx); this.lastFacing = 1;
+        if (st.sitK <= 0) { o.state = 'storm'; o.t = 0; o.xs = cx + F.splatDx; o.xc = (o.tx - o.side * 16) - F.contactDx; o.gx = cx; this.mdSplats = this.mdSplats || []; this.mdSplats.push({ x: o.xs, dryAt: Infinity, born: t.clock, stepped: false, k: (this.mdSplatN = (this.mdSplatN || 0) + 1) }); o.slipSplat = true; }
+      } else if (o.state === 'storm') {
+        o.gx = Math.min(o.xs, o.gx + F.stormPx * dt); park(o.gx); gb.setVelocityX(F.stormPx); this.lastFacing = 1; this.runPhase += dt * 9;
+        if (o.gx >= o.xs - 0.5) { o.state = 'slip'; o.t = 0; o.x0 = o.gx; o.k = 0; }
+      } else if (o.state === 'slip') {   // the comic skid on the splat, into the balloon
+        o.k = Math.min(1, o.t / F.slideSecs); o.gx = o.x0 + (o.xc - o.x0) * (1 - Math.pow(1 - o.k, 2.2)); park(o.gx); gb.setVelocityX(F.stormPx); this.lastFacing = 1;
+        if (o.k >= 1) { o.contact = true; o.contactAt = t.clock; o.state = 'pop'; o.t = 0; o.pop = { x: balX, y: FLOOR_Y - gb.height - 38 }; Rec.event(this.time.now, 'dean-bump', { x: Math.round(o.gx) }); }
+      } else if (o.state === 'pop') {
+        park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2);
+        if (o.t >= F.popSecs) { o.state = 'robot'; o.t = 0; o.rx = o.pop.x; o.robot = true; o.robotAt = t.clock; }
+      } else if (o.state === 'robot') {
+        park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2); o.rx = o.pop.x - F.robotWalk * Math.min(1, o.t / F.robotSecs); o.phase += dt * 7;
+        if (o.t >= F.robotSecs) {   // the atoms: every splat (and every turd in the air) is converted; from here the balloons are balloons and nothing splats
+          o.state = 'atoms'; o.t = 0; st.converted = true;
+          const sp = [...(this.mdSplats || [])].sort((a, b) => a.x - b.x); o.total = sp.length; o.turdsAir = this.balloons.filter((b) => b.mdToday).length;
+          sp.forEach((s, i) => o.diss.push({ x: s.x, t0: o.t + i * F.atomStagger, id: s.k, done: false, kind: F.gifts[i % F.gifts.length] })); this.mdSplats = [];
+        }
+      } else if (o.state === 'atoms') {
+        park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2); o.phase += dt * 7;
+        for (const d of o.diss) if (!d.done && o.t >= d.t0 + F.atomSecs) { d.done = true; o.converted++; o.gifts.push({ x: d.x, kind: d.kind, born: o.t, id: d.id }); }
+        if (o.converted >= o.total && o.t > (o.diss.length ? o.diss[o.diss.length - 1].t0 : 0) + F.atomSecs + F.stunSecs) { o.state = 'happy'; o.t = 0; }
+      } else if (o.state === 'happy') { park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2); }
+    }
+    mdStoryDraw(time, act) {   // Don and his balloon, Dean's bubbles, the robot and the atoms, the junk food, the couch and the TV
+      const st = this.mdStoryGet(), S = SKIN_DEAN.story, O = S.offer, F = S.finale, o = st.off, gb = this.guy.body, k = time / 1000;
+      if (!this.mdAdvG) this.mdAdvG = this.add.graphics().setDepth(9.6);
+      if (!this.mdNpcG) this.mdNpcG = this.add.graphics().setDepth(6.2);
+      if (!this.mdGiftG) this.mdGiftG = this.add.graphics().setDepth(1.7);
+      const g = this.mdAdvG, n = this.mdNpcG, G = this.mdGiftG; g.clear(); n.clear(); G.clear();
+      const bubble = (x, y, kind, al) => {
+        g.fillStyle(0xffffff, al).fillRoundedRect(x - 13, y - 13, 26, 22, 8); g.fillTriangle(x - 5, y + 8, x + 3, y + 8, x - 7, y + 16); g.lineStyle(1.6, 0x2a2a2a, al).strokeRoundedRect(x - 13, y - 13, 26, 22, 8);
+        if (kind === '?') { g.lineStyle(2.6, 0x2a2a2a, al).beginPath(); g.arc(x, y - 5, 4.4, Math.PI * 1.05, Math.PI * 2.4, false); g.lineTo(x, y + 0.5); g.strokePath(); g.fillStyle(0x2a2a2a, al).fillCircle(x, y + 4.6, 1.5); }
+        else { g.lineStyle(2, 0xd8362f, al); g.beginPath(); g.moveTo(x - 9, y - 1); g.lineTo(x - 6, y - 8); g.lineTo(x - 3, y + 2); g.lineTo(x, y - 8); g.strokePath(); g.lineStyle(2, 0x2a2a2a, al).beginPath(); g.arc(x + 5, y - 2, 3.4, 0, Math.PI * 1.7, false); g.strokePath(); g.lineBetween(x - 8, y + 4, x + 9, y + 5); g.lineStyle(1.8, 0xd8362f, al).lineBetween(x + 2, y - 8, x + 9, y - 8); }
+      };
+      if (o) {
+        n.fillStyle(0xffffff, 0.1).fillEllipse(o.x, FLOOR_Y - GUY.height / 2, 54, GUY.height + 10);   // a soft light behind him so the dark kid reads on the dark room
+        const face = -o.side, hgt = GUY.height, body = { center: { x: o.x, y: FLOOR_Y - hgt / 2 }, y: FLOOR_Y - hgt, bottom: FLOOR_Y, height: hgt };
+        const walking = o.state === 'in' || o.state === 'out', shrug = o.state === 'shrug', fm = o.fin && o.state === 'happy';
+        const tilt = o.state === 'offer' ? 2.4 * face : fm ? (Math.floor(k * 0.7) % 2 === 0 ? 1.6 * Math.sin(k * 7) : 0) : 0;
+        drawKid(n, body, { now: time, phase: o.phase, swingAt: -1e9, handScale: 1, armsUp: shrug, sprint: false, facing: o.state === 'out' ? o.side : face, moving: walking, npc: true, headTilt: tilt });
+        const A = O.balloonR, bobY = Math.sin(k * 2.4 + o.i) * 3;
+        const bxx = o.x - o.side * 16 + Math.sin(k * 1.7) * 3, byy = FLOOR_Y - hgt - 40 + bobY;
+        if (!['offer', 'shrug', 'in'].includes(o.state)) o.shim = 0;
+        if (o.shim > 0 && o.state !== 'out') for (let i = 0; i < 7; i++) {   // a ghost shimmer: balloons turning into coins; it fades when he refuses
+          const an = k * 1.6 + i * 0.9, rr = A + 24 + 6 * Math.sin(k * 2 + i), cx2 = bxx + Math.cos(an) * rr, cy2 = byy + Math.sin(an) * rr * 0.8, m = (Math.sin(k * 3 + i * 1.7) + 1) / 2, al = 0.55 * o.shim;
+          g.fillStyle([0xe53935, 0x1e88e5, 0x43a047, 0xfdd835][i % 4], al * (1 - m)).fillCircle(cx2, cy2 - 1, 7); g.fillStyle(0xf2c94c, al * m).fillCircle(cx2, cy2, 6.2); g.lineStyle(1.4, 0xa67c00, al * m).strokeCircle(cx2, cy2, 6.2); g.lineStyle(1.6, 0xa67c00, al * m).lineBetween(cx2, cy2 - 3, cx2, cy2 + 3);
+        }
+        const popped = o.pop != null;
+        if (!popped) {   // the helium balloon on a string, floating up from his raised hand
+          g.lineStyle(1.4, 0xcfcfcf, 1).beginPath(); g.moveTo(o.x - o.side * 18, FLOOR_Y - 56); g.lineTo(bxx - 2, byy + A + 12); g.lineTo(bxx, byy + A + 5); g.strokePath();
+          g.fillStyle(0xf2c94c, 1).fillCircle(bxx, byy, A); g.lineStyle(3, 0x9a7410, 1).strokeCircle(bxx, byy, A); g.fillStyle(0xf2c94c, 1).fillTriangle(bxx - 5, byy + A + 6, bxx + 5, byy + A + 6, bxx, byy + A - 1);
+          g.fillStyle(0xffffff, 0.35).fillEllipse(bxx - A * 0.4, byy - A * 0.45, A * 0.5, A * 0.32);
+          if (!this.mdAdvText) this.mdAdvText = this.add.text(0, 0, O.text, { fontFamily: 'system-ui, sans-serif', fontSize: '10px', fontStyle: 'bold', color: '#3a2a05', align: 'center', wordWrap: { width: A * 1.7 } }).setOrigin(0.5).setDepth(9.7);
+          this.mdAdvText.mdKeep = true; this.mdAdvText.setPosition(bxx, byy - 1).setVisible(true);
+          o.balX = bxx; o.balY = byy;
+        } else if (this.mdAdvText) this.mdAdvText.setVisible(false);
+        if (o.state === 'offer') bubble(o.x + o.side * 22, FLOOR_Y - hgt - 14 + Math.sin(k * 5) * 1.5, '?', 1);
+        if (st.refuse) bubble(gb.center.x + (st.sitK > 0.5 ? 18 : -this.lastFacing * 20) , gb.top - 16 + Math.sin(k * 9) * 1.5, '#', 1);
+        if (popped) {   // the burst: pieces of gold balloon fly out and fall
+          const u = Math.min(1, o.t / 0.9);
+          if (o.state === 'pop' || o.t < 1.2) for (let i = 0; i < 14; i++) { const an = i * 0.45 + 0.3, v = 70 + (i % 4) * 22, px = o.pop.x + Math.cos(an) * v * u, py = o.pop.y + Math.sin(an) * v * u + 160 * u * u; g.fillStyle(i % 3 ? 0xf2c94c : 0xfff2b0, 1 - u).fillTriangle(px, py, px + 6, py + 2, px + 2, py + 7); }
+          g.lineStyle(3, 0xffffff, Math.max(0, 0.8 - u)).strokeCircle(o.pop.x, o.pop.y, 14 + 40 * u);
+          if (this.mdAdvText) this.mdAdvText.setVisible(false);
+        }
+        if (o.robot) this.mdDrawRobot(n, g, o, time);
+        for (const d of o.diss || []) {   // each splat dissolves into sparkles that reassemble into something useful
+          const u = (o.t - d.t0) / F.atomSecs; if (u < 0 || d.done) continue;
+          const sc = Math.max(0, 1 - u * 1.7); if (sc > 0) { n.fillStyle(0x6b4423, sc).fillEllipse(d.x, FLOOR_Y - 4, 56 * sc, 9 * sc); }
+          for (let p = 0; p < 16; p++) {
+            const uu = Math.min(1, Math.max(0, u * 1.15 - p * 0.012)), sx = ((p * 37 % 11) / 11 - 0.5) * 46, hgh = 46 + (p % 5) * 9;
+            const e = uu < 0.55 ? 1 - Math.pow(1 - uu / 0.55, 2) : 1, back = uu < 0.55 ? 0 : (uu - 0.55) / 0.45;
+            const px = d.x + sx * (1 - back) + Math.sin(uu * 9 + p) * 6 * (1 - back), py = FLOOR_Y - 6 - e * hgh * (1 - back) - 8 * back;
+            g.fillStyle([0xffffff, 0x8fe3ff, 0xf2c94c][p % 3], Math.sin(Math.PI * Math.min(1, uu)) * 0.95).fillCircle(px, py, 1.5 + (p % 3) * 0.6);
+            g.lineStyle(1, 0xffffff, Math.sin(Math.PI * Math.min(1, uu)) * 0.7).lineBetween(px - 3, py, px + 3, py).lineBetween(px, py - 3, px, py + 3);
+          }
+        }
+        for (const q of o.gifts || []) this.mdDrawGift(G, q.x, o.t - q.born, q.kind, k, q.id);
+      } else if (this.mdAdvText) this.mdAdvText.setVisible(false);
+      if (!this.mdLitterG) this.mdLitterG = this.add.graphics().setDepth(1.45);
+      const L = this.mdLitterG; L.clear();
+      if (act >= 2 && !st.converted) {   // junk food around him: burger wrappers and soda cups pile up through act 2
+        const nn = act >= 3 ? 4 : Math.min(4, 1 + Math.floor((this.mdFrac() - S.acts[1]) / Math.max(0.001, S.acts[2] - S.acts[1]) * 3.4)), xs = [150, 212, 262, 118], fy = FLOOR_Y;
+        for (let i = 0; i < nn; i++) {
+          const x = xs[i];
+          if (i % 2 === 0) { L.fillStyle(0xf3e3a1, 1).fillRoundedRect(x - 8, fy - 7, 16, 7, 2); L.fillStyle(0xd8362f, 1).fillRect(x - 8, fy - 4, 16, 2); L.fillStyle(0xc9b26a, 1).fillRoundedRect(x - 4, fy - 10, 9, 5, 2); L.lineStyle(1, 0x141a22, 0.9).strokeRoundedRect(x - 8, fy - 7, 16, 7, 2); }
+          else { L.fillStyle(0xffffff, 1).fillRect(x - 5, fy - 13, 10, 13); L.fillStyle(0xd8362f, 1).fillRect(x - 5, fy - 9, 10, 3).fillRect(x - 5, fy - 3, 10, 3); L.lineStyle(1, 0x141a22, 0.9).strokeRect(x - 5, fy - 13, 10, 13); L.lineStyle(1.6, 0xd8362f, 1).lineBetween(x + 1, fy - 13, x + 5, fy - 19); }
+        }
+      }
+      if (act >= 5) this.mdDrawCouchTv(time); else if (this.mdCouchG) this.mdCouchG.clear();
+    }
+    mdDrawRobot(n, g, o, time) {   // a sleek white-and-black humanoid helper: generic, no logo, no name; it steps out of the burst, then raises its hands and rearranges atoms
+      const F = SKIN_DEAN.story.finale, x = o.rx, fy = FLOOR_Y, face = -o.side, w = Math.sin(o.phase) * 5, up = o.state === 'atoms' ? 1 : 0;
+      const W = 0xf1f3f5, D = 0x1b1f24, line = (x1, y1, x2, y2, th, col) => n.lineStyle(th, col, 1).lineBetween(x1, y1, x2, y2);
+      n.fillStyle(0x000000, 0.2).fillEllipse(x, fy - 1, 34, 6);
+      for (const s of [-1, 1]) { const sw = s * w, hx = x + s * 6; line(hx, fy - 40, hx + sw * 0.5, fy - 22, 7, D); line(hx + sw * 0.5, fy - 22, hx + sw, fy - 5, 6, W); n.fillStyle(D, 1).fillRoundedRect(hx + sw - 4, fy - 5, 11 * (face > 0 ? 1 : -1) > 0 ? 11 : 11, 5, 2); }
+      n.fillStyle(W, 1).fillRoundedRect(x - 13, fy - 74, 26, 33, 8); n.lineStyle(1.2, D, 1).strokeRoundedRect(x - 13, fy - 74, 26, 33, 8);
+      n.fillStyle(D, 1).fillRoundedRect(x - 8, fy - 70, 16, 13, 4); n.fillRoundedRect(x - 9, fy - 46, 18, 6, 3);
+      n.fillStyle(0x8fe3ff, 0.9).fillRect(x - 5, fy - 66, 10, 1.6);
+      for (const s of [-1, 1]) {
+        const sh = [x + s * 15, fy - 68], el = up ? [x + s * 21, fy - 80] : [x + s * 18 - w * s * 0.3, fy - 56], ha = up ? [x + s * 12 + face * 8, fy - 96] : [x + s * 17 + w * s * 0.4, fy - 42];
+        line(sh[0], sh[1], el[0], el[1], 6, W); line(el[0], el[1], ha[0], ha[1], 5, D); n.fillStyle(D, 1).fillCircle(sh[0], sh[1], 4.4).fillCircle(ha[0], ha[1], 3.6);
+      }
+      n.fillStyle(W, 1).fillRoundedRect(x - 8, fy - 96, 16, 21, 7); n.lineStyle(1.2, D, 1).strokeRoundedRect(x - 8, fy - 96, 16, 21, 7);
+      n.fillStyle(D, 1).fillRoundedRect(x - 6.5 + face * 1.6, fy - 91, 13, 8.5, 4); n.fillStyle(0x8fe3ff, 1).fillCircle(x - 2.6 + face * 1.6, fy - 87, 1.3).fillCircle(x + 2.6 + face * 1.6, fy - 87, 1.3);
+      if (up) { const pu = 0.5 + 0.5 * Math.sin(time / 120); g.fillStyle(0x8fe3ff, 0.18 + 0.12 * pu).fillCircle(x + face * 12, fy - 104, 26 + 4 * pu); g.fillStyle(0xffffff, 0.5 + 0.3 * pu).fillCircle(x + face * 12, fy - 104, 7 + 2 * pu); }
+    }
+    mdDrawGift(G, x, age, kind, k, id) {   // what a splat became: coins, a dollar bill, a fresh balloon, a White Russian, a burger
+      const s = Math.min(1, Math.max(0.05, age / 0.35)), e = s * (2 - s), fy = FLOOR_Y;
+      if (kind === 'coin') { for (let i = 0; i < 3; i++) { const cx = x - 10 + i * 10 + (i === 1 ? 0 : 0), cy = fy - 6 - (i === 1 ? 6 : 0) * e; G.fillStyle(0xf2c94c, 1).fillCircle(cx, cy, 6 * e); G.lineStyle(1.6, 0xa67c00, 1).strokeCircle(cx, cy, 6 * e); G.lineBetween(cx, cy - 3 * e, cx, cy + 3 * e); } }
+      else if (kind === 'bill') { for (let i = 0; i < 2; i++) { const bx = x - 15 + i * 4, by = fy - 6 - i * 5; G.fillStyle(0x6fbf73, 1).fillRoundedRect(bx, by - 6 * e, 28 * e, 12 * e, 2); G.lineStyle(1.2, 0x2e6a35, 1).strokeRoundedRect(bx, by - 6 * e, 28 * e, 12 * e, 2); G.lineStyle(1.2, 0x2e6a35, 1).strokeCircle(bx + 14 * e, by, 3.4 * e); } }
+      else if (kind === 'balloon') { const by = fy - 40 + Math.sin(k * 2 + id) * 4; G.lineStyle(1.2, 0xcfcfcf, 1).lineBetween(x, fy - 2, x, by + 10 * e); const col = [0xe53935, 0x1e88e5, 0x43a047][id % 3]; G.fillStyle(col, 1).fillCircle(x, by, 11 * e); G.lineStyle(2, 0x141a22, 0.8).strokeCircle(x, by, 11 * e); G.fillStyle(0xffffff, 0.35).fillCircle(x - 3.5, by - 4, 2.6 * e); }
+      else if (kind === 'russian') { G.fillStyle(0xe9dcc4, 1).fillRoundedRect(x - 8, fy - 22 * e, 16, 22 * e, 3); G.fillStyle(0xb98a5a, 1).fillRect(x - 7, fy - 15 * e, 14, 14 * e); G.fillStyle(0xfff6e0, 1).fillEllipse(x, fy - 21 * e, 12, 3); G.lineStyle(1.4, 0x141a22, 0.9).strokeRoundedRect(x - 8, fy - 22 * e, 16, 22 * e, 3); }
+      else { G.fillStyle(0xd9a05b, 1).fillEllipse(x, fy - 15 * e, 26 * e, 11 * e); G.fillStyle(0x6b3d1d, 1).fillRect(x - 12 * e, fy - 10 * e, 24 * e, 4 * e); G.fillStyle(0x6fbf73, 1).fillRect(x - 12 * e, fy - 7 * e, 24 * e, 2 * e); G.fillStyle(0xd9a05b, 1).fillRoundedRect(x - 12 * e, fy - 6 * e, 24 * e, 6 * e, 3); }
+    }
+    mdDeanClean() {
+      if (!this.mdStoryGet().ai) return;   // Dean mode shows only the scene: Dean, the falling things and the room. Every label, number, chip, ruler, coin and panel is hidden each frame (the one exception is the advice balloon's own words)
+      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.mdSplatG, this.mdCouchG, this.mdAdvG, this.mdNpcG, this.mdGiftG, this.mdLitterG, this.roomGfx].filter(Boolean));
+      for (const o of this.children.list) {
+        if (keep.has(o) || o.mdKeep) continue; const ty = o.type;
+        if (ty === 'Text') { if (o.visible) o.setVisible(false); }
+        else if (ty === 'Graphics') { if (o.visible && (o.depth >= 9 || o === this.mdScaleGfx || o === this.mdScaleGfx2 || o === this.mdMarker || o === this.mdTray || o === this.uiGfx)) o.setVisible(false); }
+        else if (ty === 'Rectangle' || ty === 'Arc' || ty === 'Container') { if (o !== this.guy && o.visible && (ty === 'Container' || o.fillAlpha > 0)) o.setVisible(false); }
+      }
+      try {
+        const b = document.getElementById('myday-back'), a = document.getElementById('myday-add-btn'), v = document.getElementById('version-label');
+        if (b && b.textContent !== '\u2039') b.textContent = '\u2039'; if (a && a.textContent !== '+') a.textContent = '+';
+        if (v && v.style.visibility !== 'hidden') v.style.visibility = 'hidden';
+        document.body.classList.add('md-clean');
+      } catch (e) { /* no dom */ }
+    }
+    mdDeanChromeOff() {   // leaving the skin: the labels come back
+      try { const b = document.getElementById('myday-back'), a = document.getElementById('myday-add-btn'), v = document.getElementById('version-label'); if (b && b.textContent !== 'Back') b.textContent = 'Back'; if (a && a.textContent !== '+ Balloon') a.textContent = '+ Balloon'; if (v) v.style.visibility = ''; document.body.classList.remove('md-clean'); } catch (e) { /* no dom */ }
+      if (this.mdKeysSaved && !this.keys) { this.keys = this.mdKeysSaved; }
+    }
+    mdDrawCouchTv(time) {   // a green couch on the left (backrest behind him), and a TV on a stand on the right running a made-up city driving game (no real logo or name)
+      if (!this.mdCouchG) this.mdCouchG = this.add.graphics().setDepth(1.4);
+      const g = this.mdCouchG, S = SKIN_DEAN.story, cx = S.couchX, fy = FLOOR_Y; g.clear();
+      const fr = (x, y, w, h, r, fill, line) => { g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, r); g.lineStyle(2, line || 0x141a22, 1).strokeRoundedRect(x, y, w, h, r); };
+      fr(cx - 34, fy - 56, 20, 46, 7, 0x4f6a48);   // backrest
+      fr(cx - 36, fy - 14, 76, 13, 5, 0x5d7a54);   // seat cushion
+      fr(cx + 32, fy - 30, 12, 29, 5, 0x4f6a48);   // far armrest
+      g.fillStyle(0x7e9c73, 0.8).fillRoundedRect(cx - 28, fy - 12, 50, 3, 1.5);
+      const tx = WIDTH - WALL - 50, top = fy - 24 - 46;   // TV
+      g.fillStyle(0x3a3f46, 1).fillRect(tx - 28, fy - 24, 56, 5); g.fillRect(tx - 26, fy - 19, 4, 19); g.fillRect(tx + 22, fy - 19, 4, 19); g.lineStyle(1.5, 0x141a22, 1).strokeRect(tx - 28, fy - 24, 56, 5);
+      fr(tx - 34, top, 68, 46, 4, 0x1d2126);
+      const sx = tx - 30, sy = top + 4, sw = 60, sh = 36, k = (time || 0) / 1000;
+      g.fillStyle(0xff9a62, 1).fillRect(sx, sy, sw, 12); g.fillStyle(0xf5c27a, 1).fillRect(sx, sy + 12, sw, 8);   // sunset sky
+      const sc = (k * 14) % 24; for (let i = -1; i < 4; i++) { const bx = sx + i * 24 - sc + 24, bh = 8 + ((i + 5) % 3) * 5; g.fillStyle(0x4a3d63, 1).fillRect(Math.max(sx, bx), sy + 22 - bh, Math.max(0, Math.min(sx + sw, bx + 14) - Math.max(sx, bx)), bh); }   // skyline sliding by
+      g.fillStyle(0x30343a, 1).fillRect(sx, sy + 22, sw, sh - 22);   // road
+      for (let i = 0; i < 4; i++) { const dx = sx + ((i * 18 - (k * 60) % 18 + 72) % 72) - 6; g.fillStyle(0xf2e9b8, 1).fillRect(Math.min(sx + sw - 6, Math.max(sx, dx)), sy + 28, 6, 1.6); }
+      const cb = Math.sin(k * 9) * 0.7; g.fillStyle(0xd8362f, 1).fillRoundedRect(sx + 20, sy + 23 + cb, 18, 7, 2); g.fillStyle(0x9fd8ff, 1).fillRect(sx + 25, sy + 21.4 + cb, 8, 3.2); g.fillStyle(0x111111, 1).fillCircle(sx + 24, sy + 31 + cb, 1.8).fillCircle(sx + 35, sy + 31 + cb, 1.8);   // the car
+      for (let i = 0; i < 3; i++) g.fillStyle(Math.floor(k * 3) % 2 ? 0xffd34d : 0x8a6a1e, 1).fillCircle(sx + sw - 6 - i * 5, sy + 4, 1.7);   // "wanted" dots
+      g.lineStyle(1, 0x9fd8ff, 0.8).strokeCircle(sx + 7, sy + sh - 7, 5); g.fillStyle(0xe0453a, 1).fillCircle(sx + 7 + Math.cos(k * 2) * 2, sy + sh - 7 + Math.sin(k * 2) * 2, 1);   // minimap
+      g.fillStyle(0x9fd8ff, 0.07).fillRect(sx, sy, sw, sh);   // glass sheen
+    }
+    mdSplatReset() { if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); setStory(null); this.mdStory = null; for (const o of ['mdAdvG', 'mdAdvText', 'mdNpcG', 'mdGiftG', 'mdLitterG', 'mdCouchG']) if (this[o]) { this[o].destroy(); this[o] = null; } this.mdStoryActSeen = false; }
     mdSplatLand(b) {   // a turd reached the floor (it pops, docks or rebounds as always): it leaves a splat where it landed
       const t = this.today, S = SKIN_DEAN.splat; if (!t || !b || !b.body || t.over) return;
+      const st = this.mdStoryGet();
+      if (st.act >= 3) { st.log.push({ dx: Math.round(b.body.center.x - this.guy.body.center.x), seated: st.sitK >= 1, r: b.r, act: st.act, x: Math.round(b.body.center.x) }); if (st.log.length > 80) st.log.shift(); }
+      if (!this.mdSplatActive()) return;
       const x = Math.min(WIDTH - WALL - S.halfW, Math.max(WALL + S.halfW, b.body.center.x));
       this.mdSplats = this.mdSplats || [];
       this.mdSplats.push({ x, dryAt: t.clock + S.dryMins, born: t.clock, stepped: false, k: (this.mdSplatN = (this.mdSplatN || 0) + 1) });
@@ -665,7 +935,7 @@ export function makeMyDayScene(GameScene) {
       const active = Math.abs(gb.velocity.x) > 4 || !this.onGround() || !!(ip && ip.isDown) || (time - (this.swingAt || -1e9)) < 700 || !!(k && (k.RIGHT.isDown || k.LEFT.isDown || k.D.isDown || k.A.isDown)) || (this.mdIdleBump && this.mdIdleBump >= (this.mdIdleAt || 0));
       if (active || this.mdIdleAt == null) { this.mdIdleAt = time; this.mdIdleBump = 0; }
       const idle = time - this.mdIdleAt, C = SKIN_DEAN.cup;
-      if (idle >= C.idleMs && this.today && !this.today.over) { setCup({ t: (idle - C.idleMs) / 1000 }); this.mdCupOn = true; }
+      if (idle >= C.idleMs && this.today && !this.today.over && !this.mdStoryLocked()) { setCup({ t: (idle - C.idleMs) / 1000 }); this.mdCupOn = true; }
       else if (this.mdCupOn) { setCup(null); this.mdCupOn = false; }
     }
     mdSplatPop(msg) {
@@ -688,10 +958,10 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(LIGHT, 0.9).fillEllipse(x - 0.45 * r * wx, y + 0.38 * r * hy, 0.34 * r * wx, 0.2 * r * hy).fillEllipse(x - 0.28 * r * wx, y - 0.08 * r * hy, 0.28 * r * wx, 0.16 * r * hy).fillEllipse(x - 0.18 * r * wx, y - 0.5 * r * hy, 0.2 * r * wx, 0.12 * r * hy);   // little shines
     }
     drawBalloon(g, b) {
-      const sk = this.mdSkinDef(); if (sk && sk.balloon && b && b.body) this[sk.balloon](g, b); else super.drawBalloon(g, b);
+      const sk = this.mdSkinDef(); if (sk && sk.balloon && b && b.body && this.mdSplatActive()) this[sk.balloon](g, b); else super.drawBalloon(g, b);
       this.mdDrawCatchFx(g, b);
       const it = b.mdToday, t = this.today;
-      if (!it || !t || !b.body || !dayTimersOn()) return;   // Today: a ring around the balloon shows the time left in its window
+      if (!it || !t || !b.body || !dayTimersOn() || this.mdStoryOn()) return;   // (5.8.9: none in Dean mode) Today: a ring around the balloon shows the time left in its window
       const f = Math.min(1, Math.max(0, (it.end - t.clock) / Math.max(1, it.end - it.start)));
       const x = b.body.center.x, y = b.body.center.y, rr = b.r + 5, a0 = -Math.PI / 2;
       g.lineStyle(2, 0xeceae4, 0.18).strokeCircle(x, y, rr);
@@ -796,7 +1066,7 @@ export function makeMyDayScene(GameScene) {
     roomPop(b) {   // a floor hit pops it for real;
       if (this.mdCatBatNow(b)) return;   // 5.7.36: the cat catches a flexible balloon that reached the floor before its leap landed the saved balloon stays in the list so it can be put back
       if (b && b.mdWorkPaused && b.mdToday && b.mdToday.pay === 'work') { this.mdPauseWork(); return; }   // 5.7.26: held at the top by Team Ties / Lunch: it cannot land, so no dock
-      if (this.mdSkinOn()) this.mdSkinHook('land', b);   // 5.8.7: a landing turd leaves a splat
+      const splatNow = this.mdSplatActive(); if (this.mdSkinOn()) this.mdSkinHook('land', b);   // 5.8.7: a landing turd leaves a splat (5.8.9: from phase 2)
       if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
       if (b && b.mdSafe && b.mdToday && (b.mdToday.state === 'up' || b.mdBonus)) { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
       const tp = b && b.mdToday && b.mdToday.tetherTo && b.mdToday.state === 'up' ? this.mdTetherPair() : null;   // 5.7.26: Team Ties landing snaps the string, then Work resumes
@@ -810,8 +1080,8 @@ export function makeMyDayScene(GameScene) {
           this.tweens.add({ targets: dt, y: dt.y - 50, alpha: 0, duration: 1300, onComplete: () => dt.destroy() });
         }
       }
-      this.roomQuietPop = this.mdSkinOn(); super.roomPop(b); this.roomQuietPop = false;
-      if (this.mdSkinOn()) this.roomPopFx = null;   // 5.8.7: no pop ring for a turd (a splat stays instead)
+      this.roomQuietPop = splatNow; super.roomPop(b); this.roomQuietPop = false;
+      if (splatNow) this.roomPopFx = null;   // 5.8.7: no pop ring for a turd (a splat stays instead)
       if (b.mdToday && b.mdToday.state === 'up') {
         if ((b.mdToday.slowFall || b.mdToday.lockMins) && !(b.hits)) {   // 5.7.17 Lights: missing it is no penalty — neither won nor lost, it is just gone
           b.mdToday.state = 'gone'; this.mdTodayUi();
@@ -833,6 +1103,7 @@ export function makeMyDayScene(GameScene) {
       super.create();
       this.mdHatRefresh();   // 5.7.32: the unlocked LED beanie (cosmetic) from the saved total
       this.mdSkinOn();   // 5.8.7: reads ?skin= once and tells character.js
+      if (this.mdStoryOn()) this.mdStoryGet();   // 5.8.9
       this.input.on('pointerdown', () => { this.mdIdleBump = this.time.now; });   // 5.8.8: any tap takes Dean's cup away
       if (this.input.keyboard) this.input.keyboard.on('keydown', () => { this.mdIdleBump = this.time.now; });
       this.input.on('pointerdown', (p, over) => { if (over && over.some((o) => o.mdUi)) { this.presses.delete(p.id); if (this.ch1Swipes) this.ch1Swipes.delete(p.id); } });   // 5.7.29: a press on the Lunch chip / picker never runs or hops him (this runs after the main handler recorded it)
@@ -877,7 +1148,10 @@ export function makeMyDayScene(GameScene) {
       this.mdCupStep(time);   // 5.8.8 Dean's White Russian (idle only)
       if (this.mdPilot) this.mdPilot.step(time);   // 5.7.22: autoplay steers (the same steer input as a finger) and the run log watches, before the guy moves
       this.mdCatStep(time);   // 5.7.36: the cat leaps for a flexible balloon about to land, before the floor check below
+      if (this.mdStoryOn()) { this.mdDeanOn = true; this.mdStoryPre(time, delta); }
       super.update(time, delta);
+      if (this.mdStoryOn()) this.mdStoryPost(time, delta);   // 5.8.9
+      else if (this.mdDeanOn) { this.mdDeanOn = false; this.mdDeanChromeOff(); }
       for (const b of this.balloons) {
         if (!b.body) continue;
         if (b.mdToday && b.mdToday.legs && this.today && this.mdLegStep(b)) { /* 5.7.20 Spark legs drive this balloon */ }
@@ -899,10 +1173,15 @@ export function makeMyDayScene(GameScene) {
 
       this.mdTodayStep(time, delta);
       this.mdFrame();
+      if (this.mdStoryOn()) this.mdDeanClean();   // 5.8.9: last, so nothing drawn later in the frame shows a label
     }
 
     // ---- Today: the calendar day as a clock; each event is a balloon that drops at its start and must be kept up until its end ----
     mdTodayLoad(which, how) {
+      if (this.mdStoryOn() && this.mdStoryGet().ai) {   // 5.8.9: Dean plays his own day of random balloons (no calendar, no network)
+        this.mdTodayMsg = ''; this.mdTodayStart(this.mdDeanDay()); const first = (this.today.items || [])[0]; if (first) this.mdTodaySet(first.start - 0.3);
+        return Promise.resolve();
+      }
       this.mdTodayMsg = 'Loading\u2026';
       return fetchToday(which).then((d) => {
         this.mdTodayMsg = ''; this.mdTodayStart(d);
@@ -1099,13 +1378,16 @@ export function makeMyDayScene(GameScene) {
     // 5.7.35 Running shoes: the day's walking / run speed multiplier is fixed at day start (today.speedMul). Placement (mdWalkSpeed above) keeps the base speed so layouts do not change.
     mdSpeedMul() { return (this.today && this.today.speedMul) || getSpeedMul(); }
     mdWalkSpeedNow() { return this.mdWalkSpeed() * this.mdSpeedMul(); }
-    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1); }   // only walking / running: hops, taps, falls and locks do not use it
+    requestSideHop(dir, info = {}) { if (this.mdStoryOn() && this.mdStoryGet().ai) return; return super.requestSideHop(dir, info); }   // 5.8.9: no player hops in Dean mode
+    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it
     mdCompatReach(it) {
       const T = hitFallSecs(it), d = this.mdWalkSpeed() * MD_PLACE.reachFrac * T;
       return Math.min(MD_PLACE.maxCompat, Math.max(MD_PLACE.minCompat, d));
     }
     mdTodayX(it) {
       const t = this.today, C = MD_PLACE.centerX, lo = MD_PLACE.wallLo, hi = MD_PLACE.wallHi;
+      if (this.mdStoryReal() && this.mdStoryAct() >= 5) { const S = SKIN_DEAN.story; return Math.min(hi, S.couchX + S.clearDx + 4 + Math.random() * 40); }   // act 5: on the couch every one falls right past his reach
+      if (this.mdStoryReal()) { const ups = (t.items || []).filter((o) => o !== it && o.state === 'up').map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x); let x = lo; for (let k = 0; k < 6; k++) { x = lo + Math.random() * (hi - lo); if (ups.every((u) => Math.abs(u - x) > 56)) break; } return x; }   // 5.8.9: Dean's balloons fall at random x (not lanes), a little apart from the ones already up
       if (it.short === 'Work') return C;   // (1) Work is always the center anchor
       const upOf = (pred) => (t.items || []).filter((o) => o !== it && o.state === 'up' && pred(o)).map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
       const side = (o) => o.exclusive || !!(o.rivals && o.rivals.length);   // 5.7.22: a location rival goes to a wall like an exclusive one
@@ -1334,7 +1616,7 @@ export function makeMyDayScene(GameScene) {
         t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
-      if (this.mdSkinOn()) { t.skinUsed = true; this.mdSkinHook('step', time, dt); } else if (this.mdSplatG) this.mdSplatReset();   // 5.8.7
+      if (this.mdSkinOn()) { t.skinUsed = true; this.mdTaint = true; this.mdSkinHook('step', time, dt); } else if (this.mdSplatG) this.mdSplatReset();   // 5.8.7
       this.mdPingSync();
       for (const it of t.items) {
         if (it.state === 'up' && it.tapDone) { if (it.lockMins && LIGHTS.bonusMax > 0 && !it.bonus && t.clock <= it.end - LIGHTS.minLeftMins && this.mdTodayBalloon(it)) this.mdLightsWin(it); else this.mdTodayEnd(it); continue; }   // 5.7.26: a chore is won on its Nth tap; 5.7.30: Lights stays up for bonus taps
@@ -1647,7 +1929,7 @@ export function makeMyDayScene(GameScene) {
       let q = null; try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
       if (this.mdAutoOn || (this.today && this.today.autoUsed)) return true;   // autoplay always wins, even over ?save=1
       if (q && q.get('save') === '1') return false;
-      if (this.mdSkinOn() || (this.today && this.today.skinUsed)) return true;   // 5.8.7: a day played in a skin never writes stars unless ?save=1
+      if (this.mdSkinOn() || this.mdTaint || (this.today && this.today.skinUsed)) return true;   // 5.8.7: a day played in a skin never writes stars unless ?save=1
       let wd = false; try { wd = !!navigator.webdriver; } catch (e) { wd = false; }
       return !!((q && (q.has('debug') || q.get('nosave') === '1')) || wd);
     }

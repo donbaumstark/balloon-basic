@@ -463,5 +463,13 @@ export const PEEK_HOLD_MS = 500;
 export const SKIN_DEAN = {
   squishMul: 2.2,        // a hit squishes the turd this much more than a balloon (draw only; same timing)
   splat: { slowMul: 0.5, slowMins: 30, dryMins: 120, max: 6, smileLoss: 1, halfW: 30, drops: 7 },   // drops: small droplets that fly out when a turd lands (5.8.8)
+  // 5.8.9 the story: a self-playing cartoon (no player control). acts = the share of the day at which acts 1-5 start (1 he catches and smiles, 2 his stamina crashes, 3 angry: every balloon lands just out of reach,
+  // 4 the balloons turn to poop, 5 he gives up: couch and car game). clearDx = how close (sideways) he gets to a falling balloon in acts 3-5: the gap to his reach is clearDx - balloon radius - handReach.
+  // advice = "Don's Free Fucking Advice": a special balloon that drops (at these shares of the day, acts 2-5), hovers within his reach, and he turns away from it.
+  story: { acts: [0, 0.2, 0.4, 0.6, 0.78], balloons: 52, tiredMul: 0.42, clearDx: 84, handReach: 34, couchX: 66, walkPx: 126,
+    // offer: Don walks in with "Don's Free Fucking Advice" at these shares of the day (acts 2-4) and Dean refuses. finale: the last offer, on the couch: he gets up, slips on a poop splat, bumps the balloon, a robot steps out
+    // and rearranges the atoms of every turd and splat into useful things; held to the end of the day.
+    offer: { text: "Don's Free Fucking Advice", at: [0.27, 0.46, 0.65], balloonR: 34, dx: 58, walkPx: 90, holdSecs: 2.4, shrugSecs: 1.0, shimmerFade: 1.2, lateSkip: 0.03 },
+    finale: { at: 0.84, donDx: 215, offerSecs: 2.0, splatDx: 40, stormPx: 140, contactDx: 40, slideSecs: 0.95, popSecs: 0.7, robotSecs: 1.5, robotWalk: 18, atomSecs: 1.5, atomStagger: 0.55, stunSecs: 1.6, gifts: ['coin', 'bill', 'balloon', 'russian', 'bill', 'coin'] } },
   cup: { idleMs: 2000, cycleSecs: 5 },   // 5.8.8: after idleMs standing still he takes a slow sip from a White Russian; it is gone the moment he moves or taps
 };

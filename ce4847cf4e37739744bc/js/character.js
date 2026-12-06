@@ -47,9 +47,15 @@ export const SKIN_PALETTES = {
   },
 };
 export const SKIN_LOOKS = {
-  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true, cup: true, noGear: true },   // noGear: no hats, clip lights or earbuds of any tier are DRAWN on Dean (their effects still work); only the Dude outfit shows
+  npc: { noGear: true },
+  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true, cup: true, noGear: true, story: true },   // noGear: no hats, clip lights or earbuds of any tier are DRAWN on Dean (their effects still work); only the Dude outfit shows
 };
 // 5.8.8: the Dean White Russian. myday.js calls setCup({ t }) (seconds since the cup came out) while he stands idle, and setCup(null) the moment he moves or taps. Draw only.
+// 5.8.9: Dean's story. myday.js calls setStory({ sit (0..1), happy, t }) every frame while the skin is on: he always smiles (happy = laughing, for a moment after the referral card lands), sit takes him from standing to
+// seated on the couch with a controller in his lap. null = the normal pose. Draw only (the physics box never changes).
+let STORY = null;
+export const setStory = (o) => { STORY = o || null; };
+export const getStory = () => STORY;
 let CUP = null;
 export const setCup = (c) => { CUP = c || null; };
 export const getCup = () => CUP;
@@ -58,11 +64,13 @@ export const setSkin = (name) => { SKIN = name && SKIN_PALETTES[name] ? name : n
 export const getSkin = () => SKIN;
 const skinColors = (base) => { const pal = SKIN ? SKIN_PALETTES[SKIN] : null; return pal && Object.keys(pal).length ? { ...base, ...pal } : base; };
 export function drawKid(gg, body, opts) {
-  const C = skinColors(CHARACTER.colors);
-  const LK = SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
+  const NPC = !!opts.npc;   // 5.8.9: the normal-looking helper (Don) drawn beside Dean, with no gear
+  const C = NPC ? CHARACTER.colors : skinColors(CHARACTER.colors);
+  const LK = NPC ? SKIN_LOOKS.npc : SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
+  const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5;
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
-  const now = opts.now || 0, face = opts.facing || 1, sprint = !!opts.sprint && !opts.armsUp;
+  const now = opts.now || 0, face = opts.facing || 1, sprint = !!opts.sprint && !opts.armsUp && !seated;
   const hs = opts.handScale || 1;
   const elapsed = now - (opts.swingAt ?? -1e9);
   const swinging = elapsed >= 0 && elapsed < SWING_MS;
@@ -76,9 +84,9 @@ export function drawKid(gg, body, opts) {
   // walk bob and an idle breath
   const moving = !!opts.moving;
   const bob = moving ? -Math.abs(Math.sin(opts.phase)) * 2.4 * u : -(Math.sin(now / 430) * 0.5 + 0.5) * 0.9 * u;
-  const lean = sprint ? 7 * u * face : 0;
+  const lean = sprint ? 7 * u * face : slipK > 0 ? -9 * u * face : seated ? 0 : (2.4 * mad - 3.2 * tired) * u * face;   // Dean: angry leans into it, tired slumps back
   const sw = Math.sin(opts.phase) * (sprint ? 6 : 4.2) * (moving ? 1 : 0);
-  const air = !!opts.armsUp;
+  const air = !!opts.armsUp && !seated;
 
   // helpers: every point goes through X / Y so the squash applies to all of it
   const ell = (cx, cy, rx, ry, col, stroke = true) => {
@@ -102,7 +110,16 @@ export function drawKid(gg, body, opts) {
 
   // --- legs, socks and sneakers (they stay on the floor; they swing when he walks, tuck when he hops)
   const legY0 = 62, shoeY = 78;
-  for (const side of [-1, 1]) {
+  if (seated && sitFull) {   // seated on the couch: thighs forward on the cushion, shins down, slides on the floor
+    for (const side of [-1, 1]) {
+      const kx = face * 19 + side * 1.6, ty = 68 + (side > 0 ? 0 : 1.8);
+      limb(side * 4.5, ty, kx, ty, 8.2, C.shorts);
+      limb(kx, ty, kx + face * 1.6, 79.5, 6.4, C.skin);
+      ell(kx + face * 3.4, 82.6, 7.2, 2.7, 0x1c1c1e);
+      gg.fillStyle(0xffffff, 1).fillRoundedRect(X(kx - 1.2), Y(79.2), W(7.4), Hh(3.2), 1.1 * u); gg.fillStyle(0x1c1c1e, 1).fillRect(X(kx + 0.2), Y(80.2), W(4.4), Hh(1));
+    }
+  }
+  for (const side of (seated && sitFull ? [] : [-1, 1])) {
     const phase = side * sw;                                   // opposite legs
     const lift = moving && Math.sin(opts.phase + (side > 0 ? 0 : Math.PI)) > 0.55 ? 2.6 : 0;
     const tuck = air ? 8 : 0;
@@ -121,9 +138,9 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(0x1c1c1e, 1).fillRect(X(fx - 2.4 + face * 1.2), Y(fy - 0.2), W(6.2), Hh(1.1));
       continue;
     }
-    ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, SHOES ? 0xff5a1f : C.shoes);   // 5.7.35 running shoes: bright orange body
-    gg.fillStyle(SHOES ? 0xffffff : (C.shoeSole || C.shoeTrim || 0xffffff), 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.8), W(SHOES ? 9.4 : 8.6), Hh(SHOES ? 2.9 : 2.3));
-    if (SHOES) {   // a lime stripe from heel to toe, a lime heel tab and a pale mesh patch on the toe, so they read at phone size
+    ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, SHOES && !NPC ? 0xff5a1f : C.shoes);   // 5.7.35 running shoes: bright orange body
+    gg.fillStyle(SHOES && !NPC ? 0xffffff : (C.shoeSole || C.shoeTrim || 0xffffff), 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.8), W(SHOES && !NPC ? 9.4 : 8.6), Hh(SHOES ? 2.9 : 2.3));
+    if (SHOES && !NPC) {   // a lime stripe from heel to toe, a lime heel tab and a pale mesh patch on the toe, so they read at phone size
       gg.lineStyle(1.7 * u, 0xd6ff2e, 1).lineBetween(X(fx - face * 4.6), Y(fy + 2.3), X(fx + face * 5.4), Y(fy - 0.4));
       gg.fillStyle(0xd6ff2e, 1).fillEllipse(X(fx - face * 5.6), Y(fy + 0.2), W(2.2), Hh(3.4));
       gg.fillStyle(0xffd9c2, 0.9).fillEllipse(X(fx + face * 5.4), Y(fy + 1.6), W(3.2), Hh(2.4));
@@ -136,10 +153,10 @@ export function drawKid(gg, body, opts) {
   }
 
   // --- upper body (rides the bob)
-  const bx = lean * 0.55, by = bob;
+  const bx = lean * 0.55, by = bob + 7 * sitK + 2.4 * tired * (1 - sitK) - (slipK > 0 ? Math.max(0, 1 - slipK * 3) * 6 : 0);   // seated: he drops onto the cushion
   // black athletic shorts, bright green side stripe
   if (LK) {   // Dean: baggy khaki shorts, wide and long, with a pocket seam each side, and a belly under the tee
-    const sh = LK.shortsHalf; rrect(-sh + bx, 51 + by, sh * 2, LK.shortsH, 4.5, C.shorts);
+    const sh = LK.shortsHalf; rrect(-sh + bx, 51 + by, sh * 2, seated ? LK.shortsH - 7 : LK.shortsH, 4.5, C.shorts);
     gg.lineStyle(OW * 0.7, C.outline, 0.75).lineBetween(X(bx), Y(58 + by), X(bx), Y(51 + by + LK.shortsH));
     for (const sd of [-1, 1]) { gg.lineStyle(OW * 0.6, 0x8a7656, 0.9).lineBetween(X(sd * (sh - 3.4) + bx), Y(54 + by), X(sd * (sh - 5.2) + bx), Y(60 + by)); gg.lineStyle(OW * 0.6, 0x8a7656, 0.8).lineBetween(X(sd * sh * 0.55 + bx), Y(61 + by), X(sd * sh * 0.55 + bx), Y(51 + by + LK.shortsH - 1)); }
   } else rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
@@ -178,25 +195,27 @@ export function drawKid(gg, body, opts) {
   const aim = opts.aim || null;
   const reachSide = (side) => {   // arm swings toward a balloon above him on that side
     if (!aim) return 0;
-    const dx = aim.x - gx, dy = top - aim.y;
-    if (dy < -10 || dy > 260 || Math.abs(dx) > 150) return 0;
-    const near = 1 - Math.abs(dx) / 150;
-    return (Math.sign(dx) === side ? 0.85 : 0.3) * near;
+    const dx = aim.x - gx, dy = top - aim.y, dxMax = seated ? 210 : 150;   // seated, Dean only reaches lazily, at the last moment
+    if (dy < -10 || dy > (seated ? 150 : 260) || Math.abs(dx) > dxMax) return 0;
+    const near = 1 - Math.abs(dx) / dxMax;
+    return (Math.sign(dx) === side ? (seated ? 0.8 : 0.85) : (seated ? 0.1 : 0.3)) * near;
   };
   const cupOn = !!(LK && LK.cup && CUP && !air && !swinging && !moving);   // Dean's drink: only while he stands idle
   let cupHand = null, cupS = 0;
   if (cupOn) { const p = ((CUP.t || 0) % 5); const ez = (v) => v * v * (3 - 2 * v); cupS = p < 1 ? ez(p) : p < 2.2 ? 1 : p < 3.2 ? 1 - ez(p - 2.2) : 0; }   // raise, sip, lower, rest
   const pose = { moving, bob: +bob.toFixed(2), sx: +sx.toFixed(3), sy: +sy.toFixed(3), happy: false, raise: { '-1': 0, '1': 0 } };
   const arm = (side) => {
-    const r = Math.max(raise, reachSide(side));
+    const r = cross && !seated ? 0 : slipK > 0 ? 0.92 + 0.08 * Math.sin(now / 60 + side) : Math.max(raise, reachSide(side));
     pose.raise[side] = +r.toFixed(2);
     const shx = side * (LK ? LK.shoulder : 11) + bx, shy = 38 + by;
     const aimLean = aim ? clamp((aim.x - gx) * 0.06, -5, 5) : 0;
     // rest pose: hangs by his side and sways a little as he walks
-    const restElb = [side * (LK ? LK.restElb : 17) + bx, 48 + by], restHand = [side * (LK ? LK.restElb : 17) - side * 1 + (moving ? -side * sw * 0.6 : 0) + bx, 60 + by];
+    let restElb = [side * (LK ? LK.restElb : 17) + bx, 48 + by], restHand = [side * (LK ? LK.restElb : 17) - side * 1 + (moving ? -side * sw * 0.6 : 0) + bx, 60 + by];
     // up pose: out past the head to a hand beside and above it (inside the hit box of the hand)
     const spread = 21 + (hs - 1) * 15;
-    const upElb = [side * 26 + bx * 0.4, 24 + by * 0.4], upHand = [side * spread + aimLean + bx * 0.2, -8];
+    if (cross && !seated) { restElb = [side * 15 + bx, 52 + by]; restHand = [-side * 8 + bx, 46 + by]; }   // Dean refuses: arms crossed over the chest
+    if (seated && sitFull) { restElb = [side * 13 + face * 4 + bx, 51 + by]; restHand = [face * 11 + side * 3.2 + bx, 61 + by]; }   // both hands on the controller
+    const upElb = [side * 26 + bx * 0.4, 24 + by * 0.4], upHand = [side * spread + aimLean + bx * 0.2, seated ? 6 : -8];
     const e = [lerp(restElb[0], upElb[0], r), lerp(restElb[1], upElb[1], r)];
     let h = [lerp(restHand[0], upHand[0], r), lerp(restHand[1], upHand[1], r)];
     if (cupOn && side === face && r < 0.05) {   // the cup arm brings the glass up to his chin and back; any reach for a balloon (r > 0) overrides it at once
@@ -211,10 +230,15 @@ export function drawKid(gg, body, opts) {
     ell(h[0], h[1], mr, mr * 0.95, C.hands);
     ell(h[0] - side * (mr * 0.8), h[1] - (r > 0.5 ? mr * 0.45 : -mr * 0.1), mr * 0.45, mr * 0.4, C.hands);
   };
+  if (seated && sitFull) {   // the game controller in his lap (drawn under the hands)
+    const kx = face * 11 + bx, ky = 61 + by;
+    gg.fillStyle(0x24272c, 1).fillRoundedRect(X(kx - 6), Y(ky - 2.6), W(12), Hh(5.6), 2.4 * u); gg.lineStyle(OW * 0.7, C.outline, 1).strokeRoundedRect(X(kx - 6), Y(ky - 2.6), W(12), Hh(5.6), 2.4 * u);
+    gg.fillStyle(0x7fd4ff, 1).fillCircle(X(kx - 3), Y(ky - 0.2), 0.9 * u); gg.fillStyle(0xff7b72, 1).fillCircle(X(kx + 3.2), Y(ky - 0.9), 0.9 * u);
+  }
   arm(-face); arm(face);       // the far arm first, so the near arm is in front
 
   // --- head: big and round, hair, ears, face
-  const hx = lean, hy = by;
+  const hx = lean + (opts.headTilt || 0) * u + (refuse ? Math.sin(now / 55) * 1.8 * u : 0), hy = by + 1.6 * mad + 2.6 * tired;   // angry: the head sinks between the shoulders; tired: it droops; refusing: a quick head shake
   const HR_Y = (CHARACTER.headFrac * GUY.height) / 2, HR_X = HR_Y * (LK ? LK.headW : 1.06);   // about 43 % of the body height
   const cy = HR_Y + hy, cx = hx;
   // ears (earbuds go on after the hair so they sit in front)
@@ -281,6 +305,7 @@ export function drawKid(gg, body, opts) {
     gg.lineStyle(OW, C.outline, 1).strokePoints(cap, true);
   }
   gg.lineStyle(OW, C.outline, 1).strokeEllipse(X(cx), Y(cy), W(HR_X * 2), Hh(HR_Y * 2));
+  if (mad > 0) gg.fillStyle(0xe0453a, 0.5 * mad).fillEllipse(X(cx), Y(cy), W(HR_X * 2 - 1), Hh(HR_Y * 2 - 1));   // Dean, angry: the face goes red
   if (LK && LK.shades) {   // Dean: dark sunglasses pushed up on his head (a hat covers them)
     const gy = cy - HR_Y * 0.7, gf = C.glassFrame || 0x17171a;
     gg.lineStyle(1.8 * u, gf, 1).lineBetween(X(cx - 11.6), Y(gy - 0.4), X(cx - HR_X + 0.8), Y(gy + 3.6)).lineBetween(X(cx + 11.6), Y(gy - 0.4), X(cx + HR_X - 0.8), Y(gy + 3.6));   // the arms
@@ -374,7 +399,7 @@ export function drawKid(gg, body, opts) {
   const ex = 7.2, ey = cy + 3.2, look = face * 1.6;
   gg.fillStyle(C.cheeks, 0.55).fillEllipse(X(cx - 12.6 + look * 0.4), Y(cy + 10.5), W(5.6), Hh(3.6)).fillEllipse(X(cx + 12.6 + look * 0.4), Y(cy + 10.5), W(5.6), Hh(3.6));
   const blink = LK && LK.wild ? (now % 9000) < 120 : (now % 3600) < 130;   // Dean stares: he hardly blinks
-  const happy = swinging && elapsed < 260; pose.happy = happy;
+  const swingHappy = swinging && elapsed < 260 && !ST; pose.happy = swingHappy; const happy = swingHappy || !!(ST && ST.happy);   // Dean: also laughing while a free-Grok-Bot card has just landed
   for (const side of [-1, 1]) {
     const x = cx + side * ex + look;
     if (happy) {
@@ -382,8 +407,9 @@ export function drawKid(gg, body, opts) {
     } else if (blink) {
       gg.lineStyle(2 * u, C.pupil || C.eyes, 1).lineBetween(X(x - 3.2), Y(ey + 1), X(x + 3.2), Y(ey + 1));
     } else if (LK && LK.wild) {   // Dean: huge wide eyes, a small hard pupil, white all around (the stare)
-      gg.fillStyle(0xffffff, 1).fillEllipse(X(x), Y(ey), W(9.2), Hh(11.8));
-      gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeEllipse(X(x), Y(ey), W(9.2), Hh(11.8));
+      const eh = 10.6 - 3.2 * mad - 2.6 * tired + 2.8 * stun;   // wide open and smiling; angry: narrowed; tired: heavy lids
+      gg.fillStyle(0xffffff, 1).fillEllipse(X(x), Y(ey), W(9.2), Hh(eh));
+      gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeEllipse(X(x), Y(ey), W(9.2), Hh(eh));
       gg.fillStyle(C.eyes, 1).fillCircle(X(x + look * 0.2), Y(ey + 0.4), 2.7 * u);
       gg.fillStyle(C.pupil || 0x1a1a24, 1).fillCircle(X(x + look * 0.24), Y(ey + 0.5), 1.45 * u);
       gg.fillStyle(0xffffff, 1).fillCircle(X(x + 0.9), Y(ey - 1.2), 0.8 * u);
@@ -397,7 +423,7 @@ export function drawKid(gg, body, opts) {
   }
   if (LK && LK.wild) {   // Dean: thick, high, arched brows over the stare
     for (const side of [-1, 1]) {
-      const x = cx + side * ex + look, br = [{ x: X(x - side * 4.6), y: Y(ey - 7.6) }, { x: X(x - side * 0.6), y: Y(ey - 10.6) }, { x: X(x + side * 4.8), y: Y(ey - 8.4) }];
+      const x = cx + side * ex + look, br = [{ x: X(x - side * 4.6), y: Y(ey - 7.6 + 5.4 * mad + 1.4 * tired) }, { x: X(x - side * 0.6), y: Y(ey - 10.6 + 5.6 * mad + 1.8 * tired) }, { x: X(x + side * 4.8), y: Y(ey - 8.4 + 0.2 * mad) }];   // raised and arched; angry: slanted down toward the nose
       gg.lineStyle(3.4 * u, C.hair, 1).strokePoints(br, false, false);
     }
   }
@@ -405,12 +431,26 @@ export function drawKid(gg, body, opts) {
   if (happy) {   // open, laughing mouth
     gg.fillStyle(C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 2.2), W(5.2), 0, Math.PI, false); gg.closePath(); gg.fillPath();
     gg.fillStyle(0xff8f8f, 1).fillEllipse(X(mx), Y(my + 1.3), W(4.4), Hh(2.6));
-  } else if (LK && LK.wild) {   // Dean: a tight, clenched grimace, teeth showing
-    gg.fillStyle(C.mouth, 1).fillRoundedRect(X(mx - 5.4), Y(my - 2.6), W(10.8), Hh(5), 2 * u); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeRoundedRect(X(mx - 5.4), Y(my - 2.6), W(10.8), Hh(5), 2 * u);
+  } else if (LK && LK.wild && stun) {   // Dean, stunned: a small round open mouth
+    gg.fillStyle(C.mouth, 1).fillEllipse(X(mx), Y(my), W(5.2), Hh(6.6)); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeEllipse(X(mx), Y(my), W(5.2), Hh(6.6));
+  } else if (LK && LK.wild && mad >= 0.25) {   // Dean, angry: a tight, clenched grimace, teeth showing
+    gg.fillStyle(C.mouth, 1).fillRoundedRect(X(mx - 5.4), Y(my - 2.6), W(10.8), Hh(5 + 3 * mad), 2 * u); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeRoundedRect(X(mx - 5.4), Y(my - 2.6), W(10.8), Hh(5 + 3 * mad), 2 * u);
     gg.fillStyle(0xffffff, 1).fillRect(X(mx - 4.4), Y(my - 2), W(8.8), Hh(2.1)); gg.lineStyle(0.7 * u, 0x8a8a8a, 0.8).lineBetween(X(mx - 1.5), Y(my - 2), X(mx - 1.5), Y(my + 0.1)).lineBetween(X(mx + 1.5), Y(my - 2), X(mx + 1.5), Y(my + 0.1));
+  } else if (LK && LK.wild && tired > 0.45) {   // Dean, worn out: a flat, slack mouth, a little open
+    gg.fillStyle(C.mouth, 1).fillEllipse(X(mx), Y(my), W(7), Hh(3.6)); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeEllipse(X(mx), Y(my), W(7), Hh(3.6));
+  } else if (LK && LK.wild) {   // Dean: a wide, easy smile with teeth (he is always smiling)
+    gg.fillStyle(C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 2.6), W(5.6), 0, Math.PI, false); gg.closePath(); gg.fillPath();
+    gg.fillStyle(0xffffff, 1).fillRect(X(mx - 5.1), Y(my - 2.8), W(10.2), Hh(1.9));
+    gg.lineStyle(OW * 0.7, C.outline, 0.9).beginPath(); gg.arc(X(mx), Y(my - 2.6), W(5.6), 0, Math.PI, false); gg.closePath(); gg.strokePath();
   } else {
     gg.lineStyle(2.2 * u, C.mouth, 1).beginPath(); gg.arc(X(mx), Y(my - 3), W(5), Math.PI * 0.12, Math.PI * 0.88, false); gg.strokePath();
   }
+  if (mad > 0.55) {   // a popping vein on the temple, and near the top steam from the ears
+    gg.lineStyle(1.5 * u, 0xc8261c, 0.95); const vx = cx + 8.4, vy = cy - HR_Y * 0.62;
+    gg.lineBetween(X(vx), Y(vy), X(vx + 3), Y(vy + 2.6)).lineBetween(X(vx + 3), Y(vy), X(vx), Y(vy + 2.6)).lineBetween(X(vx + 1.5), Y(vy - 1), X(vx + 1.5), Y(vy + 3.6));
+  }
+  if (mad > 0.85) for (const side of [-1, 1]) for (let i = 0; i < 3; i += 1) { const k = ((now / 700) + i / 3) % 1; gg.fillStyle(0xffffff, 0.7 * (1 - k)).fillCircle(X(cx + side * (HR_X + 1.5 + k * 3)), Y(cy - 1 - k * 15), (1.3 + k * 1.6) * u); }
+  if (tired > 0.3) for (let i = 0; i < 2; i += 1) { const k = ((now / 900) + i / 2) % 1; gg.fillStyle(0x8fd3ff, 0.85 * (1 - k * 0.7)).fillCircle(X(cx - face * (HR_X - 1.5) - 2 * i), Y(cy - 6 + k * 16), (1.4 + 0.5 * (1 - k)) * u); }   // sweat
   // 5.7.28: light gray ear-hook earbuds: a small pod at the ear canal and a hook that loops over the top of the ear
   if (CHARACTER.earbuds && !(LK && LK.noGear)) {
     const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
