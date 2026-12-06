@@ -31,6 +31,17 @@ export const unlockList = () => (Array.isArray(STARS.unlocks) ? STARS.unlocks : 
 export const unlocksReached = (total) => unlockList().filter((u) => total >= u.stars);
 export const nextUnlock = (total) => unlockList().find((u) => total < u.stars) || null;
 
+// 5.7.38 the Unlocks screen (read only): every unlock in order with its state. fromTomorrow = earned at today's report and its perk (a note) starts next day.
+export function unlockRows(total, fromTomorrow = []) {
+  const list = unlockList(), ft = new Set(fromTomorrow || []), t = Math.max(0, Math.round(Number(total) || 0)), nx = nextUnlock(t);
+  return list.map((u) => { const earned = t >= u.stars; return { id: u.id, name: u.name, stars: u.stars, earned, fromTomorrow: earned && !!u.note && ft.has(u.id), left: earned ? 0 : u.stars - t, isNext: !!nx && nx.id === u.id, note: u.note || '' }; });
+}
+// the bar to the next unlock: have / need (full and "All unlocks earned" when nothing is left)
+export function unlockBar(total) {
+  const t = Math.max(0, Math.round(Number(total) || 0)), nx = nextUnlock(t);
+  return nx ? { have: Math.min(t, nx.stars), need: nx.stars, frac: Math.min(1, t / nx.stars), next: nx, label: `Next unlock: ${nx.name}, ${Math.min(t, nx.stars)}/${nx.stars} stars` } : { have: t, need: t, frac: 1, next: null, label: 'All unlocks earned' };
+}
+
 // where things stand right now (read only): the total, what it has unlocked, what is next
 export function progressNow({ ls = store(), seed = 0 } = {}) {
   const total = totalStars(loadStarSave(ls)) + int(seed, 0, 999), reached = unlocksReached(total), next = nextUnlock(total);

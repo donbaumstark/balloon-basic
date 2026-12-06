@@ -7,7 +7,7 @@ import * as Rec from './recorder.js?v=20261201v5cip';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cip';
 import { getSettings } from './settings.js?v=20261201v5cip';
 import { playChime } from './sound.js?v=20261201v5cip';
-import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE } from './stars.js?v=20261201v5cip';
+import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar } from './stars.js?v=20261201v5cip';
 import { setHat, setShoes, drawCat } from './character.js?v=20261201v5cip';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cip';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getPhone, setPhone, showSlots } from './rules.js?v=20261201v5cip';   // 5.7.24 location rule + commitment
@@ -230,6 +230,30 @@ export async function fetchToday(which) {
 
 const listeners = [];
 export const onDayChange = (fn) => { listeners.push(fn); };
+
+// 5.7.38 the Unlocks screen markers: small shapes drawn with Graphics (no emoji, no images). on=false draws them grey.
+function drawUnlockMark(g, id, x, y, on) {
+  const c = (col) => (on ? col : 0x6f6d66), line = on ? 0xeceae4 : 0x8a8a84;
+  if (id === 'ledBeanie') {   // knit dome, cuff, pom, a little light
+    g.fillStyle(c(0x4aa3df), 1).beginPath().arc(x, y + 3, 11, Math.PI, 0, false).closePath().fillPath();
+    g.fillStyle(c(0x2f6f9f), 1).fillRect(x - 11, y + 3, 22, 5); g.fillStyle(c(0xeceae4), 1).fillCircle(x, y - 10, 3);
+    g.fillStyle(c(0xffe27a), 1).fillCircle(x, y - 3, 1.6);
+  } else if (id === 'tv2') {   // two small TVs
+    for (const [dx, dy] of [[-13, -8], [-3, -2]]) { g.fillStyle(c(0x3a3f46), 1).fillRoundedRect(x + dx, y + dy, 16, 12, 2).lineStyle(1.2, line, 1).strokeRoundedRect(x + dx, y + dy, 16, 12, 2); g.fillStyle(c(0x7fd4ff), 1).fillRect(x + dx + 2, y + dy + 2, 9, 8); }
+  } else if (id === 'clipCap') {   // cap: dome, brim, clip light
+    g.fillStyle(c(0x7ad06f), 1).beginPath().arc(x - 2, y + 4, 10, Math.PI, 0, false).closePath().fillPath();
+    g.fillStyle(c(0x4f9a46), 1).fillRoundedRect(x - 2, y + 3, 15, 3.5, 1.5); g.fillStyle(c(0xffe27a), 1).fillCircle(x + 11, y + 1.5, 1.8);
+  } else if (id === 'runShoes') {   // a running shoe
+    g.fillStyle(c(0xe8553d), 1).fillPoints([{ x: x - 12, y: y + 2 }, { x: x - 12, y: y - 8 }, { x: x - 4, y: y - 8 }, { x: x + 2, y: y - 2 }, { x: x + 12, y: y + 2 }], true);
+    g.fillStyle(c(0xeceae4), 1).fillRoundedRect(x - 13, y + 2, 26, 6, 2.5); g.lineStyle(1.2, c(0xffffff), 1).lineBetween(x - 4, y - 5, x + 1, y);
+  } else if (id === 'cat') {   // cat face
+    g.fillStyle(c(0xf0a050), 1).fillTriangle(x - 10, y - 3, x - 8, y - 12, x - 2, y - 7).fillTriangle(x + 10, y - 3, x + 8, y - 12, x + 2, y - 7).fillCircle(x, y + 2, 10);
+    g.fillStyle(c(0x2a1d15), 1).fillCircle(x - 4, y, 1.4).fillCircle(x + 4, y, 1.4).fillTriangle(x - 1.6, y + 3.5, x + 1.6, y + 3.5, x, y + 5.5);
+  } else if (id === 'phone') {   // phone
+    g.fillStyle(c(0x3a3f46), 1).fillRoundedRect(x - 7, y - 12, 14, 24, 3).lineStyle(1.3, line, 1).strokeRoundedRect(x - 7, y - 12, 14, 24, 3);
+    g.fillStyle(c(0x9fd8ff), 1).fillRect(x - 5, y - 9, 10, 15); g.fillStyle(line, 1).fillCircle(x, y + 9, 1);
+  } else g.fillStyle(c(0xc9a227), 1).fillCircle(x, y, 9);
+}
 
 export function makeMyDayScene(GameScene) {
   return class MyDayScene extends GameScene {
@@ -754,7 +778,7 @@ export function makeMyDayScene(GameScene) {
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
-      this.mdLunchUiInit(); this.mdHatChipSync(); this.mdTvIconSync(); this.mdCatInit();
+      this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -878,7 +902,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
-      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdTvIconDestroy(); this.mdCatDestroy();
+      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1199,7 +1223,8 @@ export function makeMyDayScene(GameScene) {
     // the earned hats and then none, and the choice is saved on the device ----
     mdHatRefresh(prog, justUnlocked = false) {
       const pr = prog || progressNow({ seed: debugSeed() });
-      this.mdHatReached = pr.reached;
+      this.mdHatReached = pr.reached; this.mdStarTotal = pr.total;
+      if (prog && prog.newUnlocks && prog.newUnlocks.length) this.mdFromTomorrow = new Set([...(this.mdFromTomorrow || []), ...prog.newUnlocks.map((u) => u.id)]);
       setSpeedMul(Math.max(1, ...pr.reached.map((u) => u.speedMul || 0)));   // 5.7.35: Running shoes; counts from the next day like the TVs
       setPhone(pr.reached.some((u) => u.phone));   // 5.7.37: the phone; on from the next day (today.phone is fixed at day start)
       setCat(pr.reached.some((u) => u.cat));   // 5.7.36: the cat helper; on from the next day (today.cat is fixed at day start)
@@ -1210,7 +1235,7 @@ export function makeMyDayScene(GameScene) {
       if (fresh) { this.mdHatChoice = hatsReached(pr.newUnlocks).pop().id; if (!this.mdSaveOff()) saveHatChoice(this.mdHatChoice); }
       this.mdHatWorn = hatNow(pr.reached, this.mdHatChoice);   // null = no hat earned yet; 'none' = chosen bare
       setHat(this.mdHatWorn && this.mdHatWorn !== HAT_NONE ? this.mdHatWorn : null);
-      this.mdHatChipSync();
+      this.mdHatChipSync(); this.mdStarChipSync();
     }
     mdHatToggle() {
       if (!this.mdHatWorn) return;
@@ -1220,26 +1245,72 @@ export function makeMyDayScene(GameScene) {
       this.mdHatChipSync();
     }
     // 5.7.33/5.7.37: a small screens icon: a TV with the count ("x2"), and a phone after it ("+ phone") once he has one. Nothing is drawn with just one TV and no phone.
-    mdTvIconDestroy() { for (const o of [this.mdTvG, this.mdTvText, this.mdPhoneText]) if (o) o.destroy(); this.mdTvG = this.mdTvText = this.mdPhoneText = null; }
+    mdTvIconDestroy() { for (const o of [this.mdTvBack, this.mdTvG, this.mdTvText, this.mdPhoneText]) if (o) o.destroy(); this.mdTvBack = this.mdTvG = this.mdTvText = this.mdPhoneText = null; }
     mdTvIconSync() {
       this.mdTvIconDestroy();
       const t = this.today, n = t && t.tvs, ph = !!(t && t.phone); if (this.mdMode !== 'today' || !n || (n < 2 && !ph)) return;
-      const x = ph ? 104 : 112, y = 62, k = ph ? 0.87 : 1, g = this.add.graphics().setDepth(10);   // with the phone everything is a little smaller so it stays clear of the money text
+      const x = ph ? 104 : 112, y = 62, k = ph ? 0.87 : 1, g = this.add.graphics().setDepth(12);   // with the phone everything is a little smaller so it stays clear of the money text
       g.lineStyle(1.3, 0x8a9099, 1).lineBetween(x + 7 * k, y - 6 * k, x + 3 * k, y - 10 * k).lineBetween(x + 7 * k, y - 6 * k, x + 11 * k, y - 10 * k);   // rabbit ears
       g.fillStyle(0x3a3f46, 1).fillRoundedRect(x, y - 6 * k, 15 * k, 12 * k, 2.5).lineStyle(1.3, 0xbfc5cc, 1).strokeRoundedRect(x, y - 6 * k, 15 * k, 12 * k, 2.5);
       g.fillStyle(0x7fd4ff, 0.95).fillRoundedRect(x + 2 * k, y - 4 * k, 9 * k, 8 * k, 1.5);
       g.fillStyle(0xff7b72, 1).fillCircle(x + 12.5 * k, y - 1.5 * k, 0.9);
       this.mdTvG = g;
       const fs = ph ? '11px' : '12px';
-      this.mdTvText = this.add.text(x + 15 * k + 2, y, `x${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: fs, fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0, 0.5).setDepth(10);
+      this.mdTvText = this.add.text(x + 15 * k + 2, y, `x${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: fs, fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0, 0.5).setDepth(12);
       if (ph) {   // "+" and a small phone
         const px = this.mdTvText.x + this.mdTvText.width + 1;
-        this.mdPhoneText = this.add.text(px, y, '+', { fontFamily: 'system-ui, sans-serif', fontSize: fs, fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0, 0.5).setDepth(10);
+        this.mdPhoneText = this.add.text(px, y, '+', { fontFamily: 'system-ui, sans-serif', fontSize: fs, fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0, 0.5).setDepth(12);
         const qx = px + this.mdPhoneText.width + 1;
         g.fillStyle(0x3a3f46, 1).fillRoundedRect(qx, y - 6.5, 7.5, 13, 2).lineStyle(1.2, 0xbfc5cc, 1).strokeRoundedRect(qx, y - 6.5, 7.5, 13, 2);
         g.fillStyle(0x9fd8ff, 0.95).fillRect(qx + 1.4, y - 4.6, 4.7, 7.8); g.fillStyle(0xbfc5cc, 1).fillCircle(qx + 3.75, y + 4.7, 0.8);
         this.mdPhoneRight = qx + 7.5;
       } else this.mdPhoneRight = null;
+      // 5.7.38 HUD layering: a dark backing (not tappable, so it hides no balloon's tap area) keeps the icon readable when a balloon floats behind it; the icon, chips and backing all draw above the balloons
+      const right = (this.mdPhoneRight != null ? this.mdPhoneRight : this.mdTvText.x + this.mdTvText.width) + 2;
+      this.mdTvBack = this.add.graphics().setDepth(11.5); this.mdTvBack.fillStyle(0x10161c, 0.92).fillRoundedRect(x - 2, y - 12, right - x + 2, 24, 5);
+    }
+    // ---- 5.7.38 the Unlocks screen: read only, closes with x, swallows every tap inside it (the player never moves). Opened by a small "Unlocks" button on the end-of-day report
+    // and by a star-total chip on the play screen. "from tomorrow" marks an unlock earned at today's report whose perk starts next day. ----
+    mdUnlocksClose() { if (this.mdUnlocksPanel) { for (const o of this.mdUnlocksPanel) o.destroy(); this.mdUnlocksPanel = null; } }
+    mdUnlocksOpen() {
+      this.mdUnlocksClose();
+      const total = this.mdStarTotal || 0, rows = unlockRows(total, [...(this.mdFromTomorrow || [])]), bar = unlockBar(total), objs = [], push = (o) => { objs.push(o); return o; };
+      const T = (x, y, str, size, color, bold, ox = 0.5) => push(this.add.text(x, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal' }).setOrigin(ox, 0.5).setDepth(42));
+      const bg = push(this.add.rectangle(WIDTH / 2, 366, WIDTH - 40, 480, 0x0f1210, 0.99).setStrokeStyle(2, 0x8ecbff, 0.85).setDepth(40).setInteractive()); bg.mdUi = true;   // swallows taps inside the panel
+      T(WIDTH / 2, 148, 'Unlocks', '17px', '#eceae4', true);
+      const x = push(this.add.rectangle(WIDTH - 44, 148, 30, 26, 0x1d2630, 1).setStrokeStyle(1, 0x8ecbff, 0.8).setDepth(41).setInteractive({ useHandCursor: true })); x.mdUi = true;
+      x.on('pointerdown', () => this.mdUnlocksClose()); T(WIDTH - 44, 148, '\u00d7', '20px', '#bfeaff', true);
+      T(WIDTH / 2, 178, `Total stars: ${total}`, '13px', '#f2c94c', true);
+      const bx = 50, bw = WIDTH - 100, g = push(this.add.graphics().setDepth(41));
+      g.fillStyle(0x24302b, 1).fillRoundedRect(bx, 192, bw, 10, 5); if (bar.frac > 0) g.fillStyle(bar.next ? 0x8ecbff : 0x7ee08a, 1).fillRoundedRect(bx, 192, Math.max(10, bw * bar.frac), 10, 5);
+      T(WIDTH / 2, 216, bar.label, '11px', bar.next ? '#8ecbff' : '#8ee3a0', false);
+      rows.forEach((r, i) => {
+        const cy = 266 + i * 56, on = r.earned, ew = WIDTH - 68;
+        push(this.add.rectangle(WIDTH / 2, cy, ew, 50, on ? 0x1d2b20 : 0x1a1a18, 1).setStrokeStyle(r.isNext ? 2 : 1.2, on ? 0x7ee08a : r.isNext ? 0x8ecbff : 0x4a4a46, 1).setDepth(41));
+        drawUnlockMark(g, r.id, 62, cy, on);
+        T(92, cy - 9, r.name, '14px', on ? '#eceae4' : '#8a8a84', true, 0);
+        T(92, cy + 10, `${r.stars} stars`, '11px', on ? '#9ad7a3' : '#7d8590', false, 0);
+        if (r.fromTomorrow) { T(WIDTH - 46, cy - 9, 'Earned', '12px', '#7ee08a', true, 1); T(WIDTH - 46, cy + 10, 'from tomorrow', '11px', '#ffb866', true, 1); }
+        else if (on) T(WIDTH - 46, cy, 'Earned', '12px', '#7ee08a', true, 1);
+        else { T(WIDTH - 46, cy - 9, 'Locked', '12px', '#8a8a84', true, 1); T(WIDTH - 46, cy + 10, `${r.left} to go`, '11px', r.isNext ? '#8ecbff' : '#7d8590', false, 1); }
+      });
+      g.setDepth(42);
+      this.mdUnlocksPanel = objs;
+    }
+    // the star-total chip on the play screen (under the hat chip); it opens the Unlocks screen
+    mdStarChipDestroy() { for (const o of [this.mdStarChip, this.mdStarChipText, this.mdStarChipG]) if (o) o.destroy(); this.mdStarChip = this.mdStarChipText = this.mdStarChipG = null; }
+    mdStarChipSync() {
+      const want = !!(this.mdMode === 'today' && this.today && !this.today.over && !this.today.summary);
+      if (!want) { this.mdStarChipDestroy(); return; }
+      if (!this.mdStarChip) {
+        const cx = 60, cy = 86, g = this.add.graphics().setDepth(12);
+        this.mdStarChip = this.add.rectangle(cx, cy, 84, 22, 0x14202a, 0.96).setStrokeStyle(1.5, 0xc9a227, 0.9).setDepth(11).setInteractive({ useHandCursor: true });
+        this.mdStarChip.mdUi = true; this.mdStarChip.on('pointerdown', () => { if (this.mdUnlocksPanel) this.mdUnlocksClose(); else this.mdUnlocksOpen(); });
+        g.fillStyle(0xf2c94c, 1); const sx = cx - 33, pts = []; for (let k = 0; k < 10; k++) { const r = k % 2 ? 2.6 : 6, a = -Math.PI / 2 + k * Math.PI / 5; pts.push({ x: sx + r * Math.cos(a), y: cy + r * Math.sin(a) }); } g.fillPoints(pts, true);
+        this.mdStarChipG = g;
+        this.mdStarChipText = this.add.text(cx + 9, cy, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#f2e2a0' }).setOrigin(0.5).setDepth(13);
+      }
+      const txt = `Unlocks ${this.mdStarTotal || 0}`; if (this.mdStarChipText.text !== txt) this.mdStarChipText.setText(txt);
     }
     mdHatChipDestroy() { for (const o of [this.mdHatChip, this.mdHatChipText]) if (o) o.destroy(); this.mdHatChip = this.mdHatChipText = null; }
     mdHatChipSync() {
@@ -1247,9 +1318,9 @@ export function makeMyDayScene(GameScene) {
       if (!want) { this.mdHatChipDestroy(); return; }
       if (!this.mdHatChip) {
         const cx = 60, cy = 62;
-        this.mdHatChip = this.add.rectangle(cx, cy, 84, 22, 0x14202a, 0.96).setStrokeStyle(1.5, 0x7fd4ff, 0.9).setDepth(10).setInteractive({ useHandCursor: true });
+        this.mdHatChip = this.add.rectangle(cx, cy, 84, 22, 0x14202a, 0.98).setStrokeStyle(1.5, 0x7fd4ff, 0.9).setDepth(11).setInteractive({ useHandCursor: true });
         this.mdHatChip.mdUi = true; this.mdHatChip.on('pointerdown', () => this.mdHatToggle());
-        this.mdHatChipText = this.add.text(cx, cy, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(11);
+        this.mdHatChipText = this.add.text(cx, cy, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(12);
       }
       const on = this.mdHatWorn !== HAT_NONE, h = hatsReached(this.mdHatReached).find((u) => u.id === this.mdHatWorn);
       const txt = on ? `Hat: ${h ? h.chip : ''}` : 'Hat: none';
@@ -1269,8 +1340,13 @@ export function makeMyDayScene(GameScene) {
       const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       const st = starsFor(t.items, t.tvs, t.phone);
       const noSave = this.mdSaveOff(), prog = recordDay(t.date, st.stars, this.saraSmiles || 0, { write: !noSave, nowIso: new Date().toISOString(), seed: debugSeed() });   // 5.7.31: saved stars (autoplay and test runs only read)
+      this.mdStarChipSync(); this.mdUnlocksClose();
+      const ub = this.add.rectangle(WIDTH - 66, 146, 64, 22, 0x14202a, 1).setStrokeStyle(1.5, 0x8ecbff, 0.9).setDepth(21).setInteractive({ useHandCursor: true }); ub.mdUi = true;   // 5.7.38 the Unlocks button
+      ub.on('pointerdown', () => { if (this.mdUnlocksPanel) this.mdUnlocksClose(); else this.mdUnlocksOpen(); });
+      const ubt = this.add.text(WIDTH - 66, 146, 'Unlocks', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(22);
       const starStr = [1, 2, 3].map((n) => (n <= st.stars ? '\u2605' : '\u2606')).join(' ');   // 5.7.27: 1 to 3 stars, shown big
       objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(214, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));
+      objs.push(ub, ubt);
       const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
       objs.push(tx(238, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '13px', '#7ee08a', true));   // 5.7.20: the day's pay
       if (prog.valid) {   // 5.7.31: best for this date (a replay can only raise it) and the Total stars over every date played
