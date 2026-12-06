@@ -480,10 +480,12 @@ export const FAKE_DAY = {
   // 5.9.0: ?fakes=1 on the regular Today board. The calendar balloons stay the good ones; extra look-alike fakes are mixed in.
   // A fake catch feels the same at the moment (sound, bounce); it also adds a small lingering speed drag that stacks. Good catches have no drag.
   seed: 5901, fakes: 18,
-  drag: 0.022,          // lasting walk-speed drag per first catch of a bad balloon (subtle alone; ~0.40 if you keep all 18)
+  drag: 0.026,          // lasting walk-speed drag per first catch of a bad balloon (subtle alone; stacks to ~0.47 if you keep all 18)
   decay: 0.048,         // extra fading drag on that same catch
   decaySecs: 12,
-  floorMul: 0.42
+  floorMul: 0.40,
+  realSecs: 80,         // 5.9.1: only the ?path= autoplay demo uses this (hand-play ?fakes=1 keeps the normal day speed)
+  hitSecs: 3.0          // real seconds (hitFixed): Path B can still cross; a stacked-drag Path A cannot
 };
 
 
