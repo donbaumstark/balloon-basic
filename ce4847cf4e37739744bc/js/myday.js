@@ -1,7 +1,8 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR } from './config.js?v=20261201v5cjn';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL } from './config.js?v=20261201v5cjn';
+import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjn';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjn';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjn';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjn';
@@ -298,7 +299,7 @@ function drawUnlockMark(g, id, x, y, on) {
 }
 
 export function makeMyDayScene(GameScene) {
-  return class MyDayScene extends GameScene {
+  const Scene = class MyDayScene extends GameScene {
     // ---- not a numbered board: no scripted step, no timers, power-ups, gems, helpers, door or obstacles ----
     levelNum() { return 12; }
     lv() { return { obstacles: false, gems: false, timers: false, arrows: false }; }
@@ -2333,7 +2334,10 @@ export function makeMyDayScene(GameScene) {
           continue;
         }
         if (it.state === 'waiting') this.mdEarPing(it);   // 5.8.3
-        if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
+        if (this.mdScrollOn && this.mdScrollOn()) {   // 5.9.7: items sit on the track; the left edge is the miss. Keep the same labels.
+          if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b) { b.mdText = it.legs ? this.mdLegLabel(it) : `${it.short}\n${fmtLeft(Math.max(0, it.end - t.clock))}`; b.mdName = it.short; } }
+        }
+        else if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
         else if (it.state === 'up' && t.clock >= it.end) {
           const b = this.mdTodayBalloon(it);
           if (b && b.mdLockRise) { /* Lights is still rising through its lock; it wins when the rise finishes */ }
@@ -2760,6 +2764,8 @@ export function makeMyDayScene(GameScene) {
       this.chipTexts.forEach((t) => t.setVisible(false));
     }
   };
+  attachScroll(Scene.prototype);
+  return Scene;
 }
 
 // ---- the page side: entry / Back buttons everywhere, the "+ Balloon" panel only on the My Day board ----

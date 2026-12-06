@@ -570,3 +570,28 @@ export const AIRPODS = {
 };
 
 
+
+// 5.9.7: first playable side-scroller mode (?scroll=1). Time is the x axis; the camera
+// auto-scrolls right at clock speed so standing still does not stop time. Separate from
+// the vertical My Day board (that board is unchanged). All numbers here are dials.
+export const SCROLL = {
+  flag: 'scroll',         // query value: ?scroll=1 (also true/on)
+  pxPerMin: 4,            // world pixels per game minute (a 390 px screen shows ~97 minutes)
+  originX: 72,            // world x of wake (the start of the day)
+  endPad: 320,            // extra track after the last minute (room for the Dean ending)
+  leadMins: 10,           // he can start tending this many minutes early once he is in reach
+  leftWall: 16,           // left screen edge thickness that pushes him (forward-only)
+  rightMargin: 22,        // he can run ahead up to the right of the visible screen
+  tendLift: 112,          // on-path balloon center above the floor (walk into it)
+  extraLift: 168,         // extras sit higher and need a hop (clears a default hop)
+  extraOff: 22,           // slight off-path x nudge for extras
+  holdUntilEnd: true,     // a long event stays tendable until its end x scrolls off the left
+  stayInset: 74,          // after start has scrolled off, park the balloon this far inside the left edge
+  markMins: 60,           // floor time marks every N game minutes
+  clearSecs: 0.85,        // Dean: seconds standing at the pile to clear it
+  clearRange: 56,         // Dean: walk-to-pile reach
+  robotGold: true,        // Dean ending: the robot is gold (Optimus V3 gold, drawn in code)
+  pileN: 5,               // leftover pile size if the day left none
+  bob: 3.2,               // hover bob (px)
+  extraEvery: 3           // on a skin day with no TV/optional flags, every Nth balloon is an extra
+};
