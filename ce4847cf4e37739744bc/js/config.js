@@ -466,10 +466,10 @@ export const SKIN_DEAN = {
   // 5.8.9 the story: a self-playing cartoon (no player control). acts = the share of the day at which acts 1-5 start (1 he catches and smiles, 2 his stamina crashes, 3 angry: every balloon lands just out of reach,
   // 4 the balloons turn to poop, 5 he gives up: couch and car game). clearDx = how close (sideways) he gets to a falling balloon in acts 3-5: the gap to his reach is clearDx - balloon radius - handReach.
   // advice = "Don's Free Fucking Advice": Don walks in with it (acts 2-5); Dean waves him off, then crosses his arms (5.8.11).
-  story: { acts: [0, 0.2, 0.4, 0.6, 0.78], balloons: 52, tiredMul: 0.42, clearDx: 84, handReach: 34, couchX: 66, walkPx: 126,
+  story: { acts: [0, 0.2, 0.4, 0.6, 0.78], balloons: 52, tiredMul: 0.42, clearDx: 84, handReach: 34, couchX: 66, walkPx: 126, realSecs: 180,   // 5.8.12: the Dean story's 16-hour day plays in this many real seconds (Normal's day speed is unchanged)
     // offer: Don walks in with "Don's Free Fucking Advice" at these shares of the day (acts 2-4) and Dean refuses. finale: the last offer, on the couch: he gets up, slips on a poop splat, bumps the balloon, a robot steps out
-    // and rearranges the atoms of every turd and splat into useful things; held to the end of the day.
+    // and rearranges the atoms of every turd and splat into useful things; the happy scene holds happyHold seconds, then an unlabeled replay icon restarts Act 1.
     offer: { text: "Don's Free Fucking Advice", at: [0.27, 0.46, 0.65], balloonR: 34, dx: 100, walkPx: 90, holdSecs: 2.4, shrugSecs: 1.0, shimmerFade: 1.2, lateSkip: 0.03, waveSecs: 0.9, waveFlicks: 2, waveAmp: 1, waveAmpStep: 0.45, waveSpeedStep: 0.4 },   // 5.8.11: a dismissive wave (one hand, two flicks) then the arms cross; later offers are bigger and faster
-    finale: { at: 0.84, donDx: 215, offerSecs: 2.0, splatDx: 40, stormPx: 140, contactDx: 40, slideSecs: 0.95, popSecs: 0.7, robotSecs: 1.5, robotWalk: 18, atomSecs: 1.5, atomStagger: 0.55, stunSecs: 1.6, gifts: ['coin', 'bill', 'balloon', 'russian', 'bill', 'coin'] } },
+    finale: { at: 0.84, donDx: 215, offerSecs: 2.0, splatDx: 40, stormPx: 140, contactDx: 40, slideSecs: 0.95, popSecs: 0.7, robotSecs: 1.5, robotWalk: 18, atomSecs: 1.5, atomStagger: 0.55, stunSecs: 1.6, happyHold: 8, gifts: ['coin', 'bill', 'balloon', 'russian', 'bill', 'coin'] } },
   cup: { idleMs: 2000, cycleSecs: 5 },   // 5.8.8: after idleMs standing still he takes a slow sip from a White Russian; it is gone the moment he moves or taps
 };

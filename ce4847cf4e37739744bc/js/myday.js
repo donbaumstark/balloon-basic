@@ -622,7 +622,7 @@ export function makeMyDayScene(GameScene) {
     mdStoryOn() { const d = this.mdSkinDef(); return !!(d && d.story); }
     mdStoryGet() {
       if (!this.mdStory) {
-        this.mdStory = { act: 1, sitK: 0, walk: null, log: [], off: null, offN: 0, advLog: [], script: false, converted: false, mad: 0, tired: 0, refuse: 0, lungeAt: 0, free: false, ai: true, forceAct: 0, tx: null };
+        this.mdStory = { act: 1, sitK: 0, walk: null, log: [], off: null, offN: 0, advLog: [], script: false, converted: false, mad: 0, tired: 0, refuse: 0, lungeAt: 0, free: false, ai: true, forceAct: 0, tx: null, replay: false };
         try { const q = new URLSearchParams(location.search); if (q.has('debug')) { if (q.get('ai') === 'off') { this.mdStory.free = true; this.mdStory.ai = false; } if (/^[1-5]$/.test(q.get('act') || '')) this.mdStory.forceAct = Number(q.get('act')); } } catch (e) { /* no query */ }
       }
       return this.mdStory;
@@ -645,7 +645,8 @@ export function makeMyDayScene(GameScene) {
     mdDeanDay() {   // the day Dean plays: balloons that fall at random x and random times, plain and unlabeled (not the calendar)
       const S = SKIN_DEAN.story, ev = [], cols = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#d81b60'];
       const hh = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-      for (let i = 0; i < S.balloons; i++) { const a = 6 * 60 + 8 + Math.floor(Math.random() * (15 * 60 + 40)), d = 14 + Math.floor(Math.random() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(Math.random() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
+      const wake = 6 * 60, end = 22 * 60, span = end - wake - 50;
+      for (let i = 0; i < S.balloons; i++) { const a = wake + 8 + Math.floor((i + Math.random() * 0.85) / S.balloons * span), d = 14 + Math.floor(Math.random() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(Math.random() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
       return { date: '', label: 'Dean', events: ev, wakeMin: 6 * 60, endMin: 22 * 60, max: S.balloons };
     }
     mdStoryPre(time, delta) {   // before the base update: no keys; his autoplay steers with the same steer a finger uses (no teleports)
@@ -705,6 +706,7 @@ export function makeMyDayScene(GameScene) {
       } else if ((st.refuse && st.sitK < 0.5) || (fin && fin.state === 'happy')) cross = 1;
       setStory({ mad: st.mad, tired: st.tired, sit: st.sitK, refuse: st.refuse, cross, wave, slip: slipK, stun: fin && (fin.state === 'robot' || fin.state === 'atoms') ? 1 : 0, t: time });
       this.mdStoryDraw(time, act);
+      this.mdReplayDraw();
     }
     mdOfferStep(time, dt) {   // Don walks in with "Don's Free Fucking Advice"; Dean refuses (each time angrier). The last offer is on the couch and ends with the slip, the pop and the robot
       const st = this.mdStoryGet(), S = SKIN_DEAN.story, O = S.offer, F = S.finale, gb = this.guy.body, t = this.today, f = this.mdFrac(), g = gb.center.x;
@@ -755,7 +757,7 @@ export function makeMyDayScene(GameScene) {
         park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2); o.phase += dt * 7;
         for (const d of o.diss) if (!d.done && o.t >= d.t0 + F.atomSecs) { d.done = true; o.converted++; o.gifts.push({ x: d.x, kind: d.kind, born: o.t, id: d.id }); }
         if (o.converted >= o.total && o.t > (o.diss.length ? o.diss[o.diss.length - 1].t0 : 0) + F.atomSecs + F.stunSecs) { o.state = 'happy'; o.t = 0; }
-      } else if (o.state === 'happy') { park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2); }
+      } else if (o.state === 'happy') { park(o.gx); o.x += (o.tx + 22 - o.x) * Math.min(1, dt * 2); if (o.t >= (F.happyHold || 8)) st.replay = true; }   // 5.8.12: after the hold, the unlabeled replay icon
     }
     mdStoryDraw(time, act) {   // Don and his balloon, Dean's bubbles, the robot and the atoms, the junk food, the couch and the TV
       const st = this.mdStoryGet(), S = SKIN_DEAN.story, O = S.offer, F = S.finale, o = st.off, gb = this.guy.body, k = time / 1000;
@@ -889,7 +891,44 @@ export function makeMyDayScene(GameScene) {
       g.lineStyle(1, 0x9fd8ff, 0.8).strokeCircle(sx + 7, sy + sh - 7, 5); g.fillStyle(0xe0453a, 1).fillCircle(sx + 7 + Math.cos(k * 2) * 2, sy + sh - 7 + Math.sin(k * 2) * 2, 1);   // minimap
       g.fillStyle(0x9fd8ff, 0.07).fillRect(sx, sy, sw, sh);   // glass sheen
     }
-    mdSplatReset() { if (this.guyGfx) this.guyGfx.setDepth(6); if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); setStory(null); this.mdStory = null; for (const o of ['mdAdvG', 'mdAdvText', 'mdNpcG', 'mdGiftG', 'mdLitterG', 'mdCouchG']) if (this[o]) { this[o].destroy(); this[o] = null; } this.mdStoryActSeen = false; }
+    mdReplayDraw() {   // 5.8.12: after the happy scene holds, an unlabeled circular-arrow icon restarts the story from Act 1
+      const st = this.mdStoryGet();
+      if (!st.replay) { this.mdReplayHide(true); return; }
+      const x = WIDTH / 2, y = 210;
+      if (!this.mdReplayG) this.mdReplayG = this.add.graphics().setDepth(8.8);
+      if (!this.mdReplayZone) {
+        const z = this.add.zone(x, y, 84, 84).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => this.mdStoryReplay());
+        this.mdReplayZone = z;
+      }
+      this.mdReplayG.mdKeep = true; this.mdReplayZone.mdKeep = true;
+      this.mdReplayG.setVisible(true);
+      this.mdReplayZone.setVisible(true).setPosition(x, y).setInteractive({ useHandCursor: true });
+      const g = this.mdReplayG; g.clear();
+      g.fillStyle(0x161916, 0.94).fillCircle(x, y, 32);
+      g.lineStyle(2, 0xe8e6e0, 1).strokeCircle(x, y, 32);
+      // unlabeled circular replay arrow (clockwise, a clear head so it is not a 'C')
+      const r = 13, a0 = -Math.PI * 0.15, a1 = Math.PI * 1.45;
+      g.lineStyle(4, 0xe8e6e0, 1);
+      g.beginPath(); g.arc(x, y, r, a0, a1, false); g.strokePath();
+      const ax = x + Math.cos(a1) * r, ay = y + Math.sin(a1) * r, tg = a1 + Math.PI / 2;
+      g.fillStyle(0xe8e6e0, 1).fillTriangle(ax + Math.cos(tg) * 2, ay + Math.sin(tg) * 2, ax + Math.cos(tg + 2.5) * 10, ay + Math.sin(tg + 2.5) * 10, ax + Math.cos(tg - 2.5) * 10, ay + Math.sin(tg - 2.5) * 10);
+    }
+    mdReplayHide(keep) {
+      if (this.mdReplayG) { if (keep) this.mdReplayG.setVisible(false).clear(); else { this.mdReplayG.destroy(); this.mdReplayG = null; } }
+      if (this.mdReplayZone) { if (keep) { this.mdReplayZone.disableInteractive().setVisible(false); } else { this.mdReplayZone.destroy(); this.mdReplayZone = null; } }
+    }
+    mdStoryReplay() {   // start the Dean story over from Act 1 (a fresh random day, same skin)
+      if (!this.mdStoryReal() && !(this.mdStory && this.mdStory.replay)) return;
+      const gb = this.guy && this.guy.body;
+      if (gb) { gb.reset(WIDTH / 2, FLOOR_Y - gb.height / 2); gb.setVelocity(0, 0); }
+      this.lastFacing = 1; this.hopping = false; this.sprinting = false; this.sprintDir = 0; this.steer.id = null;
+      this.mdSplatReset();
+      this.mdTodayLoad();
+      const st = this.mdStoryGet(); st.forceAct = 0; this.mdStoryActSeen = true;   // a ?debug&act=N in the URL must not jump the restarted story
+      if (this.today) this.mdTodaySet(this.today.wake);
+    }
+    mdSplatReset() { this.mdReplayHide(); if (this.guyGfx) this.guyGfx.setDepth(6); if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); setStory(null); this.mdStory = null; for (const o of ['mdAdvG', 'mdAdvText', 'mdNpcG', 'mdGiftG', 'mdLitterG', 'mdCouchG']) if (this[o]) { this[o].destroy(); this[o] = null; } this.mdStoryActSeen = false; }
     mdSplatLand(b) {   // a turd reached the floor (it pops, docks or rebounds as always): it leaves a splat where it landed
       const t = this.today, S = SKIN_DEAN.splat; if (!t || !b || !b.body || t.over) return;
       const st = this.mdStoryGet();
@@ -1191,7 +1230,7 @@ export function makeMyDayScene(GameScene) {
     // ---- Today: the calendar day as a clock; each event is a balloon that drops at its start and must be kept up until its end ----
     mdTodayLoad(which, how) {
       if (this.mdStoryOn() && this.mdStoryGet().ai) {   // 5.8.9: Dean plays his own day of random balloons (no calendar, no network)
-        this.mdTodayMsg = ''; this.mdTodayStart(this.mdDeanDay()); const first = (this.today.items || [])[0]; if (first) this.mdTodaySet(first.start - 0.3);
+        this.mdTodayMsg = ''; this.mdTodayStart(this.mdDeanDay()); this.mdTodaySet(this.today.wake);   // 5.8.12: always start at wake so Act 1 plays (the calendar auto-start that skipped to the first balloon is left alone in Normal)
         return Promise.resolve();
       }
       this.mdTodayMsg = 'Loading\u2026';
@@ -1611,7 +1650,11 @@ export function makeMyDayScene(GameScene) {
       this.mdTodayUi();
     }
     mdTodayUi() { this.applyUi(); for (const fn of listeners) fn(this); }
-    mdDaySpeed() { return daySpeed(); }
+    mdDaySpeed() {   // 5.8.12: only the Dean autoplay story uses story.realSecs; Normal and ?ai=off keep the tuned day speed (default 4 min/s)
+      const t = this.today, S = SKIN_DEAN.story;
+      if (this.mdStoryReal() && S.realSecs > 0 && t && t.end > t.wake) return (t.end - t.wake) / S.realSecs;
+      return daySpeed();
+    }
     // 5.7.22 autoplay: the button (or ?auto=1) reloads the day from its first event and plays it; Stop hands the guy back
     mdAutoStart(which) { this.mdAutoOn = true; if (which !== undefined) this.mdAutoWhich = which; return this.mdTodayLoad(this.mdAutoWhich, 'auto'); }
     mdAutoStop() { this.mdAutoOn = false; if (this.mdPilot) this.mdPilot.setDrive(false); for (const fn of listeners) fn(this); }
@@ -1627,7 +1670,11 @@ export function makeMyDayScene(GameScene) {
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (this.mdAutoOn) t.autoUsed = true;   // 5.7.31: a day the autopilot played (even partly) is never saved
       if (!t.over) {
-        t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
+        t.clock += dt * this.mdDaySpeed();   // day minutes per real second (Normal: 4 = the 16 awake hours take 4 minutes; Dean story: SKIN_DEAN.story.realSecs)
+        if (this.mdStoryReal()) {
+          const o = this.mdStory && this.mdStory.off, hold = (SKIN_DEAN.story.finale && SKIN_DEAN.story.finale.happyHold) || 8;
+          if (o && o.fin && ((o.state === 'happy' && o.t < hold) || this.mdStory.replay) && t.clock >= t.end) t.clock = t.end - 0.01;
+        }
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
       if (this.mdSkinOn()) { t.skinUsed = true; this.mdTaint = true; this.mdSkinHook('step', time, dt); } else if (this.mdSplatG) this.mdSplatReset();   // 5.8.7
