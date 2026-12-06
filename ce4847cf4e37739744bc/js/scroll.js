@@ -2,8 +2,8 @@
 // auto-scrolls at clock speed. Standing still does not stop time. Forward-only: the left
 // screen edge is a wall that pushes him. Same My Day data, balloons, counters and art;
 // a separate mode, so the vertical Today board is unchanged.
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS } from './config.js?v=20261201v5cjn';
-import { getHat, getGlasses } from './character.js?v=20261201v5cjn';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS } from './config.js?v=20261201v5cjo';
+import { getHat, getGlasses } from './character.js?v=20261201v5cjo';
 
 export const scrollFlagOn = () => {
   try {
