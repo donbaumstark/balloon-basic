@@ -1122,6 +1122,7 @@ export function makeMyDayScene(GameScene) {
         const lk = this.mdLockedTo;
         if (lk.state !== 'up' || !t.items.includes(lk) || (lk.commitUntil != null && t.clock >= lk.commitUntil && !this.balloons.some((b) => b.mdToday === lk && b.mdLockRise))) this.mdLockedTo = null;
       }
+      if (this.mdLockedTo) for (const it of t.items) if (it !== this.mdLockedTo && it.state === 'up') it.lockSeen = true;   // 5.7.39: a balloon that is up while he is locked elsewhere is blocked (the star rule never charges a TV show lost that way)
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (this.mdAutoOn) t.autoUsed = true;   // 5.7.31: a day the autopilot played (even partly) is never saved
       if (!t.over) {

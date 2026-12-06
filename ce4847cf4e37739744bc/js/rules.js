@@ -129,7 +129,9 @@ export function starsFor(items, tvs = tvsNow, phone = phoneNow) {
     if (seen.has(a)) continue; const grp = [a]; seen.add(a);
     for (let k = 0; k < grp.length; k++) for (const b of tvs0) if (!seen.has(b) && b.start < grp[k].end && grp[k].start < b.end) { grp.push(b); seen.add(b); }
     const usePhone = !!phone && phoneFree(grp), slots = nTv + (usePhone ? 1 : 0);
-    if (grp.filter(won).length < Math.min(slots, grp.length)) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')}${slots > 1 ? `, ${nTv} TV${nTv > 1 ? 's' : ''}${usePhone ? ' + phone' : ''}` : ''})`); }
+    // 5.7.39: a show that was lost while he was locked (a ref, a meeting, Lights: it.lockSeen, set by the game) was blocked, so it never costs a star: the extra wins a group needs shrink by the blocked ones, but one win is always needed
+    const blocked = grp.filter((g) => !won(g) && g.lockSeen).length, need = Math.min(slots, grp.length, Math.max(1, grp.length - blocked));
+    if (grp.filter(won).length < need) { flex = false; notes.push(`TV not won (${grp.map((g) => g.short).join(' / ')}${slots > 1 ? `, ${nTv} TV${nTv > 1 ? 's' : ''}${usePhone ? ' + phone' : ''}` : ''})`); }
   }
   for (const i of list) {
     const ref = i.pay === 'ref' || i.category === 'ref';
