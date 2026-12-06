@@ -1,5 +1,5 @@
-import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5cjk';
-import { tuneWalkOverlay } from './tune.js?v=20261201v5cjk';
+import { BALLOON_TYPES, BALLOON_KINDS, MAX_BALLOONS, STORAGE_SETTINGS, levelFeatureSlot } from './config.js?v=20261201v5cjl';
+import { tuneWalkOverlay } from './tune.js?v=20261201v5cjl';
 
 export const COLOR_CHOICES = [
   ['Red', '#e5484d'], ['Yellow', '#f2c94c'], ['Green', '#46a758'],

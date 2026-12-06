@@ -1,17 +1,17 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES } from './config.js?v=20261201v5cjk';
-import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjk';   // 5.7.20 money
-import * as Rec from './recorder.js?v=20261201v5cjk';
-import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjk';
-import { getSettings } from './settings.js?v=20261201v5cjk';
-import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5cjk';
-import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjk';
-import { setHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjk';
-import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5cjk';
-import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cjk';
-import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cjk';   // 5.7.24 location rule + commitment
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES } from './config.js?v=20261201v5cjl';
+import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjl';   // 5.7.20 money
+import * as Rec from './recorder.js?v=20261201v5cjl';
+import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjl';
+import { getSettings } from './settings.js?v=20261201v5cjl';
+import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5cjl';
+import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjl';
+import { setHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjl';
+import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5cjl';
+import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cjl';
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cjl';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -154,8 +154,8 @@ export function saveDay(items) {
 
 
 // ---- 5.7.14 "Today": a static calendar day (today.json) played as a day clock ----
-export const TODAY_URL = 'today.json?v=20261201v5cjk';
-export const TODAY_SPARK_URL = 'today-spark.json?v=20261201v5cjk';   // 5.7.20: the Spark trip test day (?today=spark)
+export const TODAY_URL = 'today.json?v=20261201v5cjl';
+export const TODAY_SPARK_URL = 'today-spark.json?v=20261201v5cjl';   // 5.7.20: the Spark trip test day (?today=spark)
 export const TODAY_MAX = MYDAY_MAX;     // the 16-balloon limit still holds; more events: the first 16 by start
 export const TODAY_BED_MIN = 22 * 60;   // bedtime; the day runs longer only if an event ends later
 export const TODAY_WAKE_MIN = 6 * 60;   // wake, unless an event starts earlier (then 1 h before the first one)
