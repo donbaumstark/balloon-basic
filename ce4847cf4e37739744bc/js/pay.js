@@ -29,6 +29,7 @@ export function saveWallet(w) {
 export function payFor(it) {
   if (!it || !it.pay) return null;
   if (it.pay === 'ref') return { kind: 'ref', label: PAY.ref.label, cents: cents(PAY.ref.perGame), toWallet: true };
+  if (it.pay === 'spark' && it.orderCents != null) return { kind: 'spark', label: 'Spark order', cents: Math.max(0, Math.round(it.orderCents)), toWallet: true };   // 5.8.0: one Spark evening order
   if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), toWallet: true };
   if (it.pay === 'work') {   // 5.7.26: each time Work landed it docked a half hour; the docks come off the pay (never below $0)
     const base = cents(PAY.workHourly * ((it.end - it.start) / 60)), lunch = Math.min(base, cents(PAY.workHourly * Math.max(0, it.lunchUnpaid || 0) / 60));   // 5.7.26: lunch is unpaid

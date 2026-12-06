@@ -92,6 +92,10 @@ export const getCat = () => catNow;
 export const setCat = (on) => { catNow = !!on; };
 // 5.7.37 the phone (the 30-star unlock): one extra screen for TV shows. Show slots = TVs + 1, except during a focus lock (a ref game or a meeting / Team Ties: cameras on, no screens),
 // when only the TVs count. On or off for the day; a day keeps the value it started with (today.phone).
+// 5.8.0 the Tesla unlock (opens the Spark evening board): on or off for the day; a day keeps the value it started with (today.spark)
+let sparkNow = false;
+export const getSpark = () => sparkNow;
+export const setSpark = (on) => { sparkNow = !!on; };
 let phoneNow = false;
 export const getPhone = () => phoneNow;
 export const setPhone = (on) => { phoneNow = !!on; };

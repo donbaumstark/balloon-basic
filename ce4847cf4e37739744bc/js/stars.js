@@ -31,6 +31,11 @@ export const unlockList = () => (Array.isArray(STARS.unlocks) ? STARS.unlocks : 
 export const unlocksReached = (total) => unlockList().filter((u) => total >= u.stars);
 export const nextUnlock = (total) => unlockList().find((u) => total < u.stars) || null;
 
+// 5.8.0 the Spark cut scene is shown once per device (debug, autoplay and test runs never write this: myday.js decides)
+export const SPARK_KEY = 'balloon3.spark.v1';
+export const sparkSeen = (ls = store()) => { try { const r = JSON.parse((ls && ls.getItem(SPARK_KEY)) || 'null'); return !!(r && r.seen); } catch (e) { return false; } };
+export function markSparkSeen(ls = store()) { try { if (ls) { ls.setItem(SPARK_KEY, JSON.stringify({ v: 1, seen: true })); return true; } } catch (e) { /* private mode */ } return false; }
+
 // 5.7.38 the Unlocks screen (read only): every unlock in order with its state. fromTomorrow = earned at today's report and its perk (a note) starts next day.
 export function unlockRows(total, fromTomorrow = []) {
   const list = unlockList(), ft = new Set(fromTomorrow || []), t = Math.max(0, Math.round(Number(total) || 0)), nx = nextUnlock(t);

@@ -191,11 +191,24 @@ export const STARS = {
     { id: 'runShoes', name: 'Running shoes', stars: 20, speedMul: 1.10, shoes: true, note: '(from tomorrow)' },   // 5.7.35: bright running shoes; walking / run speed x1.10 from the next day (fixed at day start). Jump, taps, falls and locks are unchanged   // 5.7.34: a black baseball cap with a clip-on LED light on the brim; hats are worn one at a time (the chip cycles Beanie, Cap, none)
     { id: 'cat', name: 'Cat', stars: 25, cat: true, note: '(from tomorrow)' },   // 5.7.36: a small house cat helper (see CAT); on from the next day, fixed at day start like the TVs and the speed
     { id: 'phone', name: 'Phone', stars: 30, phone: true, note: '(from tomorrow)' },   // 5.7.37: one extra screen for TV shows (show slots = TVs + 1); not usable during a focus lock (refs, meetings: cameras on). On from the next day, fixed at day start
+    { id: 'tesla', name: 'Tesla', stars: 40, spark: true, note: '(from tomorrow)' },   // 5.8.0: the seventh unlock opens the Spark evening board (hidden until then); fixed at day start
     //: TVS becomes 2 (two overlapping shows can both be watched), from the next day
   ],
 };
 // 5.7.36 the cat helper (the 25-star unlock). It sits on the floor. When a flexible balloon (a chore or a TV show: no calendar place; never Work, refs, meetings / Team Ties, Lunch, Spark legs;
 // Lights cannot be missed anyway) is about to touch the floor and he is not under it, the cat leaps and bats it back up once; it then gets a normal fall again. The bat is not one of his taps.
+// 5.8.0 the Spark evening board (Tesla unlock): after the work day an evening of a few delivery orders. Each order is ONE balloon with two legs (pickup, then drop-off): every leg is a fall timer
+// (the existing Spark-leg engine). Flat pay per delivered order; a missed leg loses the order (no pay, no dock). Hard limits: maxOrders orders, and the board ends at endAt.
+export const SPARK = {
+  startAt: '18:00', endAt: '21:00',   // about 3 game hours
+  perOrder: 8,                        // dollars per delivered order
+  maxOrders: 5,                       // hard limit
+  // at = when the order appears; pickMins / dropMins = the fall time (game minutes) of the pickup leg and of the drop-off leg; orders never overlap
+  orders: [
+    { at: '18:05', pickMins: 12, dropMins: 16 }, { at: '18:42', pickMins: 10, dropMins: 15 }, { at: '19:15', pickMins: 12, dropMins: 18 },
+    { at: '19:55', pickMins: 10, dropMins: 15 }, { at: '20:30', pickMins: 11, dropMins: 14 },
+  ],
+};
 export const CAT = {
   savesPerDay: 1,   // bats per day
   underPx: 60,      // he counts as "under it" when he is within this many px (sideways) of the balloon: the cat leaves it to him

@@ -1,16 +1,16 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT } from './config.js?v=20261201v5cir';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK } from './config.js?v=20261201v5cir';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cir';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cir';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cir';
 import { getSettings } from './settings.js?v=20261201v5cir';
 import { playChime } from './sound.js?v=20261201v5cir';
-import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar } from './stars.js?v=20261201v5cir';
+import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen } from './stars.js?v=20261201v5cir';
 import { setHat, setShoes, drawCat } from './character.js?v=20261201v5cir';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cir';
-import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getPhone, setPhone, showSlots } from './rules.js?v=20261201v5cir';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cir';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -176,8 +176,9 @@ export const eventsConflict = (a, b) => !(a.flexible || b.flexible) && a.start <
 export function buildToday(data) {
   const evs = (data && Array.isArray(data.events) ? data.events : []).filter((e) => e && !e.declined);
   const timed = evs.filter((e) => !e.allDay && hm(e.start) != null && hm(e.end) != null);
-  const wake = timed.length ? Math.min(TODAY_WAKE_MIN, Math.min(...timed.map((e) => hm(e.start))) - 60) : TODAY_WAKE_MIN;
-  const end = Math.max(TODAY_BED_MIN, ...timed.map((e) => hm(e.end)));
+  const wake0 = timed.length ? Math.min(TODAY_WAKE_MIN, Math.min(...timed.map((e) => hm(e.start))) - 60) : TODAY_WAKE_MIN;
+  const end0 = Math.max(TODAY_BED_MIN, ...timed.map((e) => hm(e.end)));
+  const wake = Number.isFinite(data && data.wakeMin) ? data.wakeMin : wake0, end = Number.isFinite(data && data.endMin) ? data.endMin : end0;   // 5.8.0: the Spark evening sets its own 6-9 PM window
   const rows = evs.map((e, i) => {
     const all = !!e.allDay || hm(e.start) == null || hm(e.end) == null;
     let start = all ? wake : hm(e.start), stop = all ? end : Math.max(hm(e.end), hm(e.start) + 1);
@@ -186,8 +187,9 @@ export function buildToday(data) {
     const flexible = typeof e.flexible === 'boolean' ? e.flexible : defaultFlexible(e);   // flexible: no calendar location (Work and pausesWork stay placed)
     const movable = typeof e.movable === 'boolean' ? e.movable : (pay === 'ref' || pay === 'spark' ? false : !!cr.movable);   // a ref game or a Spark trip is fixed
     const category = typeof e.category === 'string' && e.category.trim() ? e.category.trim().slice(0, 16) : (pay === 'ref' ? 'ref' : pay === 'spark' ? 'job' : pay === 'work' ? 'work' : cr.category);
-    const legs = pay === 'spark' ? sparkLegs() : null;   // 5.7.20: Spark = pickup, then one bounce timer per stop; the event runs from pickup to the last stop
-    if (legs) { start = sparkPickup(); stop = legs[legs.length - 1].at; }
+    const own = pay === 'spark' && Array.isArray(e.legs) ? e.legs.map(hm).filter((m) => m != null).map((m) => ({ at: m, note: '', heavy: false })) : [];   // 5.8.0: a Spark order brings its own legs (pickup, drop-off)
+    const legs = pay === 'spark' ? (own.length ? own : sparkLegs()) : null;   // 5.7.20: Spark = pickup, then one bounce timer per stop; the event runs from pickup to the last stop
+    if (legs) { if (!own.length) start = sparkPickup(); stop = legs[legs.length - 1].at; }
     return { n: i, title: String(e.title || 'Event').slice(0, 28), short: String(e.short || e.title || 'Event').slice(0, 10), start, end: stop, allDay: all,
       exclusive: !flexible && e.exclusive === true, group: typeof e.conflict === 'string' ? e.conflict.trim().slice(0, 24) : '', type: e.type === 'fixed' || e.type === 'movable' ? e.type : null,   // type: reserved for later (not used yet)
       focus: FOCUS_LEVELS.includes(e.focus) ? e.focus : (isMeeting(e) ? 'full' : null),   // 5.7.24: color/focus stay as given; flexible only means never a rival, not a softer focus
@@ -195,7 +197,7 @@ export function buildToday(data) {
       oneHit: e.oneHit === true, hitFixed: e.hitFixed === true, meeting: e.meeting === true || (e.meeting !== false && isMeeting(e)), pausesWork: e.pausesWork === true || (e.pausesWork !== false && isMeeting(e)), lunch: pay === 'work' && e.lunch && hm(e.lunch.start) != null && hm(e.lunch.end) > hm(e.lunch.start) ? { start: hm(e.lunch.start), end: hm(e.lunch.end), mins: hm(e.lunch.end) - hm(e.lunch.start) } : null, lunchState: 'before', lunchUnpaid: 0, lunchOutAt: null, lunchInAt: null, lunchLate: false,   // 5.7.26: Lunch lives inside Work
       tetherTo: typeof e.tetherTo === 'string' && e.tetherTo.trim() ? e.tetherTo.trim().slice(0, 24) : (e.tetherTo !== false && (e.meeting === true || isMeeting(e)) ? 'Work' : null),   // 5.7.26: Team Ties: a visible string from Work (held at the top, still paying)
       taps: Number.isFinite(Number(e.taps)) && Number(e.taps) >= 1 ? Math.min(60, Math.round(Number(e.taps))) : null, tapsFinish: e.tapsFinish === true, tv: typeof e.tv === 'boolean' ? e.tv : undefined,   // 5.7.26
-      pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
+      pay, cost: e.cost === 'lights' ? 'lights' : null, legs, legsDone: 0, order: own.length > 0, orderCents: own.length && Number.isFinite(Number(e.orderCents)) ? Math.max(0, Math.round(Number(e.orderCents))) : null, helper: typeof e.helper === 'string' && e.helper.trim() ? e.helper.trim().slice(0, 24) : null,   // 5.7.20
       slowFall: e.slowFall === true, lockMins: Number.isFinite(Number(e.lockMins)) && Number(e.lockMins) > 0 ? Math.min(180, Math.max(1, Number(e.lockMins))) : null,
       gcolor: typeof e.gcolor === 'string' ? e.gcolor.trim().slice(0, 24) : '',
       loc: !flexible && typeof e.loc === 'string' ? e.loc.trim().slice(0, 120) : '', locKey: flexible ? HOME_SPOT : locKey(e.loc, e.title),   // 5.7.22 location (empty = home); 5.7.24: a flexible balloon has no place
@@ -249,6 +251,10 @@ function drawUnlockMark(g, id, x, y, on) {
   } else if (id === 'cat') {   // cat face
     g.fillStyle(c(0xf0a050), 1).fillTriangle(x - 10, y - 3, x - 8, y - 12, x - 2, y - 7).fillTriangle(x + 10, y - 3, x + 8, y - 12, x + 2, y - 7).fillCircle(x, y + 2, 10);
     g.fillStyle(c(0x2a1d15), 1).fillCircle(x - 4, y, 1.4).fillCircle(x + 4, y, 1.4).fillTriangle(x - 1.6, y + 3.5, x + 1.6, y + 3.5, x, y + 5.5);
+  } else if (id === 'tesla') {   // a small sedan
+    g.fillStyle(c(0xdfe3e8), 1).fillRoundedRect(x - 13, y - 2, 26, 8, 3).fillPoints([{ x: x - 8, y: y - 2 }, { x: x - 4, y: y - 9 }, { x: x + 5, y: y - 9 }, { x: x + 10, y: y - 2 }], true);
+    g.fillStyle(c(0x3a4f66), 1).fillPoints([{ x: x - 5, y: y - 3 }, { x: x - 2.5, y: y - 8 }, { x: x + 4, y: y - 8 }, { x: x + 7, y: y - 3 }], true);
+    g.fillStyle(c(0x2a2d33), 1).fillCircle(x - 7, y + 6, 3).fillCircle(x + 7, y + 6, 3); g.fillStyle(c(0xffe27a), 1).fillCircle(x + 12, y + 1, 1.3);
   } else if (id === 'phone') {   // phone
     g.fillStyle(c(0x3a3f46), 1).fillRoundedRect(x - 7, y - 12, 14, 24, 3).lineStyle(1.3, line, 1).strokeRoundedRect(x - 7, y - 12, 14, 24, 3);
     g.fillStyle(c(0x9fd8ff), 1).fillRect(x - 5, y - 9, 10, 15); g.fillStyle(line, 1).fillCircle(x, y + 9, 1);
@@ -701,6 +707,7 @@ export function makeMyDayScene(GameScene) {
         else if (tq === 'spark') this.mdTodayLoad('spark');
         else if (tq) this.mdTodayLoad();
         else if (!mdCustomSession) this.mdTodayLoad(undefined, 'auto');
+        if (q.has('debug') && q.get('evening') === 'spark') { let n = 0; const iv = setInterval(() => { n++; if (this.today && !this.today.board) { clearInterval(iv); this.mdSparkStart(); } else if (n > 60) clearInterval(iv); }, 150); }   // 5.8.0: test shortcut (debug only): straight into the evening board when the Tesla is unlocked
       } catch (e) { /* no query */ }
     }
     mdDrawScale() {
@@ -764,7 +771,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLockedTo = null;
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
-      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() ? { saves: 0 } : null, phone: getPhone(), clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), spark: getSpark(), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
@@ -860,20 +867,22 @@ export function makeMyDayScene(GameScene) {
       if (this.moneyText) this.tweens.add({ targets: this.moneyText, scale: 1.3, duration: 120, delay: 800, yoyo: true });
     }
     // ---- 5.7.20 Spark: a multi-leg balloon. Each stop is a bounce timer; a hit completes the leg and sends it to the top until the next stop starts ----
+    mdLegLabel(it) { const d = it.legsDone || 0, n = it.legs.length; return it.order ? `${it.short}\n${d >= n ? 'delivered' : d ? 'drop-off' : 'pickup'}` : `${it.short}\n${d}/${n}`; }   // 5.8.0: an order says pickup / drop-off
     mdLegDeadline(it) { return it.legs[Math.min(it.legsDone || 0, it.legs.length - 1)].at; }
     mdLegHit(b, time) {
       const it = b.mdToday, n = it.legs.length;
       if ((it.legsDone || 0) >= n) return;
       it.legsDone = (it.legsDone || 0) + 1;
       b.mdLegWait = false; b.mdFalling = false; b.mdParked = false; b.pinned = false; b.mdLegDue = null;
-      b.mdText = `${it.short}\n${it.legsDone}/${n}`;
+      b.mdText = this.mdLegLabel(it);
+      if (it.legsDone >= n && it.order) it.tapDone = true;   // 5.8.0: the last leg of an order wins it at once (mdTodayEnd pays it)
       if (it.legsDone >= n) {   // every stop is done: keep falling and bouncing (safe) until the window ends, then it is WON
         b.mdSafe = true; b.mdLegFall = false;
         this.mdSetFall(b, b.body ? b.body.center.y : 200, b.mdRise || 0);
       } else {
         b.mdSafe = false; b.mdLegFall = true;   // the next leg starts at the apex, with that leg's own duration (no ceiling wait)
       }
-      const lt = this.add.text(b.body.center.x, Math.max(96, b.body.center.y - b.r - 10), it.legsDone >= n ? 'LAST STOP!' : `stop ${it.legsDone}/${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffb74d', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
+      const lt = this.add.text(b.body.center.x, Math.max(96, b.body.center.y - b.r - 10), it.order ? (it.legsDone >= n ? 'DELIVERED!' : 'PICKED UP!') : it.legsDone >= n ? 'LAST STOP!' : `stop ${it.legsDone}/${n}`, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffb74d', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
       this.tweens.add({ targets: lt, y: lt.y - 36, alpha: 0, duration: 900, onComplete: () => lt.destroy() });
       Rec.event(time, 'myday-leg', { n: it.legsDone, of: n });
     }
@@ -926,7 +935,7 @@ export function makeMyDayScene(GameScene) {
       b.mdText = it.short; b.mdName = it.short;
       if (it.legs) {   // 5.7.20 Spark: the first leg runs from pickup to stop 1; he falls so that he reaches the floor exactly at that stop
         if (it.putBack) it.legsDone = it.legs.filter((l) => l.at <= this.today.clock).length;
-        b.mdLegFall = true; b.mdLegWait = false; b.mdFalling = true; b.mdDropV = 0; b.mdLegDue = this.today.clock + this.mdLegDur(it, it.legsDone || 0); b.mdParked = false; b.mdText = `${it.short}\n${it.legsDone}/${it.legs.length}`;
+        b.mdLegFall = true; b.mdLegWait = false; b.mdFalling = true; b.mdDropV = 0; b.mdLegDue = this.today.clock + this.mdLegDur(it, it.legsDone || 0); b.mdParked = false; b.mdText = this.mdLegLabel(it);
       }
       this.balloons.push(b); this.syncAlias();
       it.state = 'up';
@@ -1143,7 +1152,7 @@ export function makeMyDayScene(GameScene) {
           if (b && b.mdLockRise) { /* Lights is still rising through its lock; it wins when the rise finishes */ }
           else this.mdTodayEnd(it);
         }
-        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b && b.mdLunch) { b.mdText = `${LUNCH.label}\n${fmtLeft(Math.max(0, it.lunch.end - t.clock))}`; b.mdName = LUNCH.label; } else if (b) { b.mdText = it.legs ? `${it.short}\n${it.legsDone}/${it.legs.length}` : `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
+        else if (it.state === 'up') { const b = this.mdTodayBalloon(it); if (b && b.mdLunch) { b.mdText = `${LUNCH.label}\n${fmtLeft(Math.max(0, it.lunch.end - t.clock))}`; b.mdName = LUNCH.label; } else if (b) { b.mdText = it.legs ? this.mdLegLabel(it) : `${it.short}\n${fmtLeft(it.end - t.clock)}`; b.mdName = it.short; } }
       }
       for (const l of [...t.leavers]) {
         l.age += dt; l.y += l.vy * dt;
@@ -1227,6 +1236,7 @@ export function makeMyDayScene(GameScene) {
       this.mdHatReached = pr.reached; this.mdStarTotal = pr.total;
       if (prog && prog.newUnlocks && prog.newUnlocks.length) this.mdFromTomorrow = new Set([...(this.mdFromTomorrow || []), ...prog.newUnlocks.map((u) => u.id)]);
       setSpeedMul(Math.max(1, ...pr.reached.map((u) => u.speedMul || 0)));   // 5.7.35: Running shoes; counts from the next day like the TVs
+      setSpark(pr.reached.some((u) => u.spark));   // 5.8.0: the Tesla opens the Spark evening board; on from the next day (today.spark is fixed at day start)
       setPhone(pr.reached.some((u) => u.phone));   // 5.7.37: the phone; on from the next day (today.phone is fixed at day start)
       setCat(pr.reached.some((u) => u.cat));   // 5.7.36: the cat helper; on from the next day (today.cat is fixed at day start)
       setShoes(pr.reached.some((u) => u.shoes));   // the shoes are drawn as soon as they are earned
@@ -1249,7 +1259,7 @@ export function makeMyDayScene(GameScene) {
     mdTvIconDestroy() { for (const o of [this.mdTvBack, this.mdTvG, this.mdTvText, this.mdPhoneText]) if (o) o.destroy(); this.mdTvBack = this.mdTvG = this.mdTvText = this.mdPhoneText = null; }
     mdTvIconSync() {
       this.mdTvIconDestroy();
-      const t = this.today, n = t && t.tvs, ph = !!(t && t.phone); if (this.mdMode !== 'today' || !n || (n < 2 && !ph)) return;
+      const t = this.today, n = t && t.tvs, ph = !!(t && t.phone); if (this.mdMode !== 'today' || !n || (n < 2 && !ph) || (t && t.board)) return;
       const x = ph ? 104 : 112, y = 62, k = ph ? 0.87 : 1, g = this.add.graphics().setDepth(12);   // with the phone everything is a little smaller so it stays clear of the money text
       g.lineStyle(1.3, 0x8a9099, 1).lineBetween(x + 7 * k, y - 6 * k, x + 3 * k, y - 10 * k).lineBetween(x + 7 * k, y - 6 * k, x + 11 * k, y - 10 * k);   // rabbit ears
       g.fillStyle(0x3a3f46, 1).fillRoundedRect(x, y - 6 * k, 15 * k, 12 * k, 2.5).lineStyle(1.3, 0xbfc5cc, 1).strokeRoundedRect(x, y - 6 * k, 15 * k, 12 * k, 2.5);
@@ -1270,6 +1280,61 @@ export function makeMyDayScene(GameScene) {
       const right = (this.mdPhoneRight != null ? this.mdPhoneRight : this.mdTvText.x + this.mdTvText.width) + 2;
       this.mdTvBack = this.add.graphics().setDepth(11.5); this.mdTvBack.fillStyle(0x10161c, 0.92).fillRoundedRect(x - 2, y - 12, right - x + 2, 24, 5);
     }
+    // ---- 5.8.0 the Spark evening board (the Tesla unlock, 40 stars, from tomorrow): the end-of-day report offers "Evening: Spark"; it starts a separate ~3 game hour board of a few delivery orders.
+    // Each order is one balloon with two legs (pickup, then drop-off) on the Spark-leg engine; a flat pay per delivered order; a missed leg loses the order (no pay, no dock). No stars, hidden until unlocked. ----
+    mdSparkData() {
+      const mm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, orders = SPARK.orders.slice(0, SPARK.maxOrders);   // hard limit: maxOrders
+      const events = orders.map((o, i) => { const a = hm(o.at), p = a + o.pickMins, d = p + o.dropMins; return { title: `Spark order ${i + 1}`, short: `Order ${i + 1}`, start: mm(a), end: mm(d), pay: 'spark', legs: [mm(p), mm(d)], orderCents: Math.round(SPARK.perOrder * 100), flexible: false, movable: false, loc: 'Spark Driver', focus: 'partial', color: '#2fa84f' }; });
+      return { label: 'Spark evening', date: (this.today && this.today.date) || '', events, wakeMin: hm(SPARK.startAt), endMin: hm(SPARK.endAt), board: 'spark' };
+    }
+    mdSparkStart() {
+      if (!this.today || !this.today.spark) return false;   // hidden until the Tesla is unlocked (today.spark is fixed at day start)
+      const go = () => { if (this.mdMode === 'today') this.mdTodayStart(this.mdSparkData()); };
+      if (sparkSeen()) go(); else this.mdSparkIntro(() => { if (!this.mdSaveOff()) markSparkSeen(); go(); });   // the first time: a short skippable cut scene
+      return true;
+    }
+    mdSparkIntro(done) {   // about 3 s, tap anywhere or Skip; a simple drawn Tesla drives in with its lights on
+      if (this.mdSparkIntroObjs) return;
+      const objs = [], push = (o) => { objs.push(o); return o; }, F = 'system-ui, sans-serif';
+      const bg = push(this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x0b1018, 1).setDepth(60).setInteractive()); bg.mdUi = true;
+      const g = push(this.add.graphics().setDepth(61));
+      g.fillStyle(0x151c27, 1).fillRect(0, 330, WIDTH, 120); g.fillStyle(0x23272e, 1).fillRect(0, 400, WIDTH, 70);
+      g.fillStyle(0xcfd3d8, 0.8); for (let x = 6; x < WIDTH; x += 46) g.fillRect(x, 434, 24, 3);
+      const car = push(this.add.graphics().setDepth(62)); car.setPosition(-110, 424);
+      car.fillStyle(0xfff3b0, 0.18).fillTriangle(60, -6, 150, -22, 150, 14);   // headlight beam
+      car.fillStyle(0xdfe3e8, 1).fillRoundedRect(-62, -20, 124, 24, 9).fillPoints([{ x: -38, y: -19 }, { x: -22, y: -40 }, { x: 24, y: -40 }, { x: 46, y: -19 }], true);
+      car.fillStyle(0x3a4f66, 1).fillPoints([{ x: -30, y: -21 }, { x: -18, y: -37 }, { x: -2, y: -37 }, { x: -2, y: -21 }], true).fillPoints([{ x: 2, y: -21 }, { x: 2, y: -37 }, { x: 22, y: -37 }, { x: 38, y: -21 }], true);
+      car.fillStyle(0x2a2d33, 1).fillCircle(-38, 4, 12).fillCircle(38, 4, 12); car.fillStyle(0x9aa0a8, 1).fillCircle(-38, 4, 5).fillCircle(38, 4, 5);
+      car.fillStyle(0xffe27a, 1).fillEllipse(58, -8, 8, 6); car.fillStyle(0xe5483c, 1).fillRect(-62, -12, 5, 5);
+      const T = (y, str, size, color, bold) => push(this.add.text(WIDTH / 2, y, str, { fontFamily: F, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(62));
+      const t1 = T(240, 'Tesla unlocked', '24px', '#eceae4', true).setAlpha(0), t2 = T(274, 'Spark Driver: evening deliveries', '13px', '#b6f2c0', false).setAlpha(0);
+      T(630, 'Tap anywhere to skip', '11px', '#7d8590', false);
+      const sk = push(this.add.rectangle(WIDTH - 50, 140, 64, 24, 0x1d2630, 1).setStrokeStyle(1, 0x8ecbff, 0.8).setDepth(62).setInteractive({ useHandCursor: true })); sk.mdUi = true;
+      push(this.add.text(WIDTH - 50, 140, 'Skip', { fontFamily: F, fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(63));
+      let over = false; const tweens = [], timers = [];
+      const finish = () => { if (over) return; over = true; tweens.forEach((tw) => tw.stop()); timers.forEach((tm) => tm.remove(false)); objs.forEach((o) => o.destroy()); this.mdSparkIntroObjs = null; done(); };
+      bg.on('pointerdown', finish); sk.on('pointerdown', finish);
+      tweens.push(this.tweens.add({ targets: car, x: WIDTH / 2, duration: 1400, ease: 'Cubic.easeOut' }));
+      timers.push(this.time.delayedCall(1300, () => tweens.push(this.tweens.add({ targets: [t1, t2], alpha: 1, duration: 450 }))));
+      timers.push(this.time.delayedCall(3200, finish));
+      this.mdSparkIntroObjs = objs;
+    }
+    mdSparkSummary() {
+      const t = this.today, c = this.mdTodayCounts(), objs = [], F = 'system-ui, sans-serif';
+      this.mdStarChipSync(); this.mdUnlocksClose();
+      const dim = this.add.rectangle(WIDTH / 2, 366, WIDTH - 40, 480, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0x7ee08a, 0.8);
+      const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: F, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
+      objs.push(dim, tx(146, 'Spark evening is over', '12px', '#9a9e98'));
+      const btn = (x, w, label, col, fn) => { const r = this.add.rectangle(x, 146, w, 22, 0x14202a, 1).setStrokeStyle(1.5, col, 0.9).setDepth(21).setInteractive({ useHandCursor: true }); r.mdUi = true; r.on('pointerdown', fn); objs.push(r, this.add.text(x, 146, label, { fontFamily: F, fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(22)); };
+      btn(WIDTH - 66, 64, 'Unlocks', 0x8ecbff, () => { if (this.mdUnlocksPanel) this.mdUnlocksClose(); else this.mdUnlocksOpen(); });
+      btn(60, 64, 'Again', 0x7ee08a, () => this.mdSparkStart());
+      objs.push(tx(190, `Delivered ${c.won} of ${c.total}`, '24px', '#7ee08a', true), tx(222, `Earned ${fmtMoney(this.earnedCents)}`, '16px', '#f2c94c', true));
+      t.items.forEach((it, i) => { const won = it.state === 'won'; objs.push(tx(262 + i * 26, `${won ? '+' : 'x'} ${it.short}  ${won ? fmtMoney(it.paid || 0) : 'missed'}`, '13px', won ? '#eceae4' : '#7d8590', won)); });
+      objs.push(tx(560, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true), tx(580, 'A missed order pays nothing and costs nothing', '10px', '#9a9e98'), tx(594, 'Open + Balloon, then Load my calendar day, for a new day', '10px', '#7d8590'));
+      t.summary = { board: 'spark', progress: null, stars: null, starNotes: [], won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: 0, objs };
+      Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents, board: 'spark' });
+      this.mdTodayUi();
+    }
     // ---- 5.7.38 the Unlocks screen: read only, closes with x, swallows every tap inside it (the player never moves). Opened by a small "Unlocks" button on the end-of-day report
     // and by a star-total chip on the play screen. "from tomorrow" marks an unlock earned at today's report whose perk starts next day. ----
     mdUnlocksClose() { if (this.mdUnlocksPanel) { for (const o of this.mdUnlocksPanel) o.destroy(); this.mdUnlocksPanel = null; } }
@@ -1286,11 +1351,11 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(0x24302b, 1).fillRoundedRect(bx, 192, bw, 10, 5); if (bar.frac > 0) g.fillStyle(bar.next ? 0x8ecbff : 0x7ee08a, 1).fillRoundedRect(bx, 192, Math.max(10, bw * bar.frac), 10, 5);
       T(WIDTH / 2, 216, bar.label, '11px', bar.next ? '#8ecbff' : '#8ee3a0', false);
       rows.forEach((r, i) => {
-        const cy = 266 + i * 56, on = r.earned, ew = WIDTH - 68;
-        push(this.add.rectangle(WIDTH / 2, cy, ew, 50, on ? 0x1d2b20 : 0x1a1a18, 1).setStrokeStyle(r.isNext ? 2 : 1.2, on ? 0x7ee08a : r.isNext ? 0x8ecbff : 0x4a4a46, 1).setDepth(41));
+        const step = rows.length > 6 ? 48 : 56, cy = 262 + i * step + (rows.length > 6 ? 0 : 4), on = r.earned, ew = WIDTH - 68;
+        push(this.add.rectangle(WIDTH / 2, cy, ew, step - 6, on ? 0x1d2b20 : 0x1a1a18, 1).setStrokeStyle(r.isNext ? 2 : 1.2, on ? 0x7ee08a : r.isNext ? 0x8ecbff : 0x4a4a46, 1).setDepth(41));
         drawUnlockMark(g, r.id, 62, cy, on);
-        T(92, cy - 9, r.name, '14px', on ? '#eceae4' : '#8a8a84', true, 0);
-        T(92, cy + 10, `${r.stars} stars`, '11px', on ? '#9ad7a3' : '#7d8590', false, 0);
+        T(92, cy - 8, r.name, '14px', on ? '#eceae4' : '#8a8a84', true, 0);
+        T(92, cy + 9, `${r.stars} stars`, '11px', on ? '#9ad7a3' : '#7d8590', false, 0);
         if (r.fromTomorrow) { T(WIDTH - 46, cy - 9, 'Earned', '12px', '#7ee08a', true, 1); T(WIDTH - 46, cy + 10, 'from tomorrow', '11px', '#ffb866', true, 1); }
         else if (on) T(WIDTH - 46, cy, 'Earned', '12px', '#7ee08a', true, 1);
         else { T(WIDTH - 46, cy - 9, 'Locked', '12px', '#8a8a84', true, 1); T(WIDTH - 46, cy + 10, `${r.left} to go`, '11px', r.isNext ? '#8ecbff' : '#7d8590', false, 1); }
@@ -1336,6 +1401,7 @@ export function makeMyDayScene(GameScene) {
       return !!((q && (q.has('debug') || q.get('nosave') === '1')) || wd);
     }
     mdTodayShowSummary() {   // the day is over: "You won X of N" with every balloon, won ones in color
+      if (this.today && this.today.board === 'spark') return this.mdSparkSummary();
       const t = this.today, c = this.mdTodayCounts(), objs = [];
       const dim = this.add.rectangle(WIDTH / 2, 366, WIDTH - 40, 480, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0xc9a227, 0.8);
       const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
@@ -1348,6 +1414,8 @@ export function makeMyDayScene(GameScene) {
       const starStr = [1, 2, 3].map((n) => (n <= st.stars ? '\u2605' : '\u2606')).join(' ');   // 5.7.27: 1 to 3 stars, shown big
       objs.push(dim, tx(146, `${t.label} is over`, '12px', '#9a9e98'), tx(178, starStr, '36px', st.stars ? '#f2c94c' : '#6f6d66', true), tx(214, `You won ${c.won} of ${c.total}`, '22px', '#f2c94c', true));
       objs.push(ub, ubt);
+      if (t.spark) { const sb = this.add.rectangle(84, 146, 104, 22, 0x10261a, 1).setStrokeStyle(1.5, 0x7ee08a, 0.9).setDepth(21).setInteractive({ useHandCursor: true }); sb.mdUi = true; sb.on('pointerdown', () => this.mdSparkStart());   // 5.8.0 the Tesla is unlocked: the evening choice
+        objs.push(sb, this.add.text(84, 146, 'Evening: Spark', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#b6f2c0' }).setOrigin(0.5).setDepth(22)); }
       const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
       objs.push(tx(238, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '13px', '#7ee08a', true));   // 5.7.20: the day's pay
       if (prog.valid) {   // 5.7.31: best for this date (a replay can only raise it) and the Total stars over every date played
