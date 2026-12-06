@@ -1,16 +1,16 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK } from './config.js?v=20261201v5ciu';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS } from './config.js?v=20261201v5ciu';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5ciu';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5ciu';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5ciu';
 import { getSettings } from './settings.js?v=20261201v5ciu';
 import { playChime } from './sound.js?v=20261201v5ciu';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5ciu';
-import { setHat, setShoes, drawCat } from './character.js?v=20261201v5ciu';
+import { setHat, setShoes, setBuds, drawCat } from './character.js?v=20261201v5ciu';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5ciu';
-import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5ciu';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5ciu';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -255,6 +255,9 @@ function drawUnlockMark(g, id, x, y, on) {
     g.fillStyle(c(0xdfe3e8), 1).fillRoundedRect(x - 13, y - 2, 26, 8, 3).fillPoints([{ x: x - 8, y: y - 2 }, { x: x - 4, y: y - 9 }, { x: x + 5, y: y - 9 }, { x: x + 10, y: y - 2 }], true);
     g.fillStyle(c(0x3a4f66), 1).fillPoints([{ x: x - 5, y: y - 3 }, { x: x - 2.5, y: y - 8 }, { x: x + 4, y: y - 8 }, { x: x + 7, y: y - 3 }], true);
     g.fillStyle(c(0x2a2d33), 1).fillCircle(x - 7, y + 6, 3).fillCircle(x + 7, y + 6, 3); g.fillStyle(c(0xffe27a), 1).fillCircle(x + 12, y + 1, 1.3);
+  } else if (id === 'earbuds') {   // a white pair with stems and two sound arcs
+    for (const dx of [-8, 8]) { g.fillStyle(c(0xf6f7f4), 1).fillCircle(x + dx, y - 4, 5.5).fillRoundedRect(x + dx - 1.4 + (dx < 0 ? 3 : -3), y - 3, 3, 13, 1.5); g.lineStyle(1.2, c(0x8a8f96), 1).strokeCircle(x + dx, y - 4, 5.5); }
+    g.lineStyle(1.4, c(0x7fd4ff), 1).beginPath().arc(x, y - 12, 5, Math.PI * 1.15, Math.PI * 1.85, false).strokePath();
   } else if (id === 'phone') {   // phone
     g.fillStyle(c(0x3a3f46), 1).fillRoundedRect(x - 7, y - 12, 14, 24, 3).lineStyle(1.3, line, 1).strokeRoundedRect(x - 7, y - 12, 14, 24, 3);
     g.fillStyle(c(0x9fd8ff), 1).fillRect(x - 5, y - 9, 10, 15); g.fillStyle(line, 1).fillCircle(x, y + 9, 1);
@@ -771,7 +774,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLockedTo = null;
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
-      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), spark: getSpark(), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() && !(data && data.board) ? { saves: 0 } : null, phone: getPhone(), earbuds: getEarbuds() && !(data && data.board) ? { pings: 0 } : null, spark: getSpark(), board: (data && data.board) || null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
@@ -911,7 +914,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
-      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy();
+      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1138,6 +1141,7 @@ export function makeMyDayScene(GameScene) {
         t.clock += dt * daySpeed();   // day minutes per real second (4 = the 16 awake hours take 4 minutes)
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
+      this.mdPingSync();
       for (const it of t.items) {
         if (it.state === 'up' && it.tapDone) { if (it.lockMins && LIGHTS.bonusMax > 0 && !it.bonus && t.clock <= it.end - LIGHTS.minLeftMins && this.mdTodayBalloon(it)) this.mdLightsWin(it); else this.mdTodayEnd(it); continue; }   // 5.7.26: a chore is won on its Nth tap; 5.7.30: Lights stays up for bonus taps
         if (it.bonus && it.state === 'won' && !it.bonus.gone) {   // 5.7.30 Lights bonus stage: label, then it floats away at the cap or when its window ends
@@ -1146,6 +1150,7 @@ export function makeMyDayScene(GameScene) {
           else { bb.mdText = `${it.short}\nsmiles ${it.bonus.n}/${LIGHTS.bonusMax}`; bb.mdName = it.short; }
           continue;
         }
+        if (it.state === 'waiting') this.mdEarPing(it);   // 5.8.3
         if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
         else if (it.state === 'up' && t.clock >= it.end) {
           const b = this.mdTodayBalloon(it);
@@ -1163,6 +1168,31 @@ export function makeMyDayScene(GameScene) {
       this.mdDrawTether();
       if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
+    }
+    // ---- 5.8.3 the white earbuds (50 stars): an early "ping" chip, at most EARBUDS.pingsPerDay a day, for a balloon that needs him somewhere ----
+    mdPingDestroy() { if (this.mdPings) for (const p of this.mdPings) p.objs.forEach((o) => o.destroy()); this.mdPings = []; }
+    mdEarPing(it) {
+      const t = this.today; if (!t || !t.earbuds || t.board || t.over || it.pinged || it.flexible || it.pay === 'work') return;
+      if (t.earbuds.pings >= EARBUDS.pingsPerDay || t.clock >= it.start || t.clock < it.start - EARBUDS.leadMins) return;
+      it.pinged = true; t.earbuds.pings += 1;
+      const y = 114 + (this.mdPings || []).filter((p) => !p.gone).length * 24, F = 'system-ui, sans-serif';
+      const bg = this.add.rectangle(66, y, 100, 20, 0x14202a, 0.97).setStrokeStyle(1.5, 0x9ad7ff, 0.95).setDepth(11), g = this.add.graphics().setDepth(12);
+      g.fillStyle(0xf6f7f4, 1).fillCircle(24, y - 1, 3.2).fillRect(25, y - 1, 1.8, 6.5); g.lineStyle(1.2, 0x9ad7ff, 1).beginPath().arc(24, y - 1, 6.5, -0.9, 0.9, false).strokePath().beginPath().arc(24, y - 1, 9.5, -0.9, 0.9, false).strokePath();   // an earbud with two sound arcs
+      const tx = this.add.text(72, y, '', { fontFamily: F, fontSize: '11px', fontStyle: 'bold', color: '#cfeeff' }).setOrigin(0.5).setDepth(13);
+      if (!this.mdPings) this.mdPings = []; this.mdPings.push({ it, bg, g, tx, objs: [bg, g, tx], gone: false, dropAt: 0 });
+      if (getSettings().sound) playChime();
+      Rec.event(this.time.now, 'myday-ping', { title: it.title, n: t.earbuds.pings });
+    }
+    mdPingSync() {
+      const t = this.today; if (!this.mdPings || !this.mdPings.length) return;
+      for (const p of this.mdPings) {
+        if (p.gone) continue;
+        const left = Math.max(0, Math.ceil(p.it.start - t.clock));
+        if (p.it.state === 'waiting' && !t.over) { const s = `${p.it.short} ${left}m`; if (p.tx.text !== s) { p.tx.setText(s); if (p.tx.width > 78) p.tx.setScale(78 / p.tx.width); else p.tx.setScale(1); } continue; }
+        if (!p.dropAt) { p.dropAt = this.time.now; p.tx.setText(`${p.it.short} now`); }
+        if (t.over || this.time.now - p.dropAt > EARBUDS.afterSecs * 1000) { p.gone = true; this.tweens.add({ targets: p.objs, alpha: 0, duration: 300, onComplete: () => p.objs.forEach((o) => o.destroy()) }); }
+      }
+      this.mdPings = this.mdPings.filter((p) => !p.gone || p.objs.some((o) => o.active));
     }
     // ---- 5.7.36 the cat helper (25 stars). Cosmetic body, one real effect: once per day (CAT.savesPerDay) it bats a flexible balloon back up just before it lands ----
     mdCatInit() {
@@ -1236,6 +1266,8 @@ export function makeMyDayScene(GameScene) {
       this.mdHatReached = pr.reached; this.mdStarTotal = pr.total;
       if (prog && prog.newUnlocks && prog.newUnlocks.length) this.mdFromTomorrow = new Set([...(this.mdFromTomorrow || []), ...prog.newUnlocks.map((u) => u.id)]);
       setSpeedMul(Math.max(1, ...pr.reached.map((u) => u.speedMul || 0)));   // 5.7.35: Running shoes; counts from the next day like the TVs
+      setEarbuds(pr.reached.some((u) => u.earbuds));   // 5.8.3: the white earbuds' early ping; on from the next day (today.earbuds is fixed at day start)
+      setBuds(pr.reached.some((u) => u.earbuds));   // 5.8.3: the white pair is drawn as soon as it is earned
       setSpark(pr.reached.some((u) => u.spark));   // 5.8.0: the Tesla opens the Spark evening board; on from the next day (today.spark is fixed at day start)
       setPhone(pr.reached.some((u) => u.phone));   // 5.7.37: the phone; on from the next day (today.phone is fixed at day start)
       setCat(pr.reached.some((u) => u.cat));   // 5.7.36: the cat helper; on from the next day (today.cat is fixed at day start)
@@ -1323,7 +1355,7 @@ export function makeMyDayScene(GameScene) {
     mdSparkSummary() {   // 5.8.2: stars big (rule in config SPARK.stars), best per date saved apart from My Day, counted in Total stars; read-only runs (autoplay, debug, tests) never write
       const t = this.today, c = this.mdTodayCounts(), objs = [], F = 'system-ui, sans-serif';
       const st = sparkStars(c.won, c.total), noSave = this.mdSaveOff(), prog = recordSpark(t.date, st, c.won, { write: !noSave, nowIso: new Date().toISOString(), seed: debugSeed() });
-      this.mdHatRefresh(prog, false); this.mdUnlocksClose();
+      this.mdHatRefresh(prog, prog.newUnlocks.length > 0); this.mdUnlocksClose();
       const dim = this.add.rectangle(WIDTH / 2, 366, WIDTH - 40, 480, 0x0f1210, 0.97).setDepth(20).setStrokeStyle(2, 0x7ee08a, 0.8);
       const tx = (y, str, size, color, bold, cx = WIDTH / 2) => this.add.text(cx, y, str, { fontFamily: F, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center' }).setOrigin(0.5).setDepth(21);
       objs.push(dim, tx(146, 'Spark evening is over', '12px', '#9a9e98'), tx(178, [1, 2, 3].map((n) => (n <= st ? '\u2605' : '\u2606')).join(' '), '36px', st ? '#f2c94c' : '#6f6d66', true));
@@ -1337,7 +1369,12 @@ export function makeMyDayScene(GameScene) {
         else if (noSave) objs.push(this.add.text(bt.x + bt.width / 2 + 8, 260, 'not saved', { fontFamily: F, fontSize: '10px', color: '#7d8590' }).setOrigin(0, 0.5).setDepth(21));
       }
       objs.push(tx(277, `Total stars: ${prog.total}`, '11px', '#c9d1c9', false));
-      t.items.forEach((it, i) => { const won = it.state === 'won'; objs.push(tx(318 + i * 22, `${i + 1}. ${it.short}  ${won ? '+' + fmtMoney(it.paid || 0) : 'missed'}`, '13px', won ? '#eceae4' : '#7d8590', won)); });
+      if (prog.newUnlocks.length) {   // 5.8.3: Spark stars can earn an unlock too (the 50-star white earbuds); said once, with its note (from tomorrow)
+        const nu = prog.newUnlocks, line = nu.length === 1 ? `${nu[0].name}!${nu[0].note ? ' ' + nu[0].note : ''}` : `${nu.map((u) => u.name + (u.note ? ' ' + u.note : '')).join(', ')}!`;
+        objs.push(tx(296, `Unlocked: ${line}`, line.length > 30 ? '12px' : '14px', '#8ee3ff', true));
+      } else if (prog.next) objs.push(tx(296, `Next unlock: ${prog.next.name}, ${Math.min(prog.total, prog.next.stars)}/${prog.next.stars} stars`, '10px', '#8ecbff', false));
+      else if (prog.reached.length) objs.push(tx(296, 'All unlocks earned', '10px', '#8ee3a0', false));
+      t.items.forEach((it, i) => { const won = it.state === 'won'; objs.push(tx(322 + i * 22, `${i + 1}. ${it.short}  ${won ? '+' + fmtMoney(it.paid || 0) : 'missed'}`, '13px', won ? '#eceae4' : '#7d8590', won)); });
       const need2 = Math.ceil(c.total * SPARK.stars.twoFrac);
       objs.push(tx(520, `\u2605 any order  \u00b7  \u2605\u2605 ${need2} of ${c.total}  \u00b7  \u2605\u2605\u2605 all ${c.total}`, '10px', '#9a9e98'), tx(560, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true), tx(580, 'A missed order pays nothing and costs nothing', '10px', '#9a9e98'), tx(594, 'Open + Balloon, then Load my calendar day, for a new day', '10px', '#7d8590'));
       t.summary = { board: 'spark', progress: prog, stars: st, starNotes: [], won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: 0, objs };
@@ -1360,7 +1397,7 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(0x24302b, 1).fillRoundedRect(bx, 192, bw, 10, 5); if (bar.frac > 0) g.fillStyle(bar.next ? 0x8ecbff : 0x7ee08a, 1).fillRoundedRect(bx, 192, Math.max(10, bw * bar.frac), 10, 5);
       T(WIDTH / 2, 216, bar.label, '11px', bar.next ? '#8ecbff' : '#8ee3a0', false);
       rows.forEach((r, i) => {
-        const step = rows.length > 6 ? 48 : 56, cy = 262 + i * step + (rows.length > 6 ? 0 : 4), on = r.earned, ew = WIDTH - 68;
+        const step = rows.length > 7 ? 42 : rows.length > 6 ? 48 : 56, cy = 262 + i * step + (rows.length > 6 ? 0 : 4), on = r.earned, ew = WIDTH - 68;
         push(this.add.rectangle(WIDTH / 2, cy, ew, step - 6, on ? 0x1d2b20 : 0x1a1a18, 1).setStrokeStyle(r.isNext ? 2 : 1.2, on ? 0x7ee08a : r.isNext ? 0x8ecbff : 0x4a4a46, 1).setDepth(41));
         drawUnlockMark(g, r.id, 62, cy, on);
         T(92, cy - 8, r.name, '14px', on ? '#eceae4' : '#8a8a84', true, 0);
@@ -1454,7 +1491,8 @@ export function makeMyDayScene(GameScene) {
       objs.push(tx(560, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
       const smilesTxt = ((this.saraSmiles || 0) > 0 || t.items.some((i) => i.lockMins)) ? `Sara smiles: ${this.saraSmiles || 0}` + (prog.valid && prog.bestSmiles > (this.saraSmiles || 0) ? `  \u00b7  best ${prog.bestSmiles}` : '') : '';   // 5.7.30: bonus taps on Lights; no money, no stars
       const catTxt = t.cat ? `Cat saves: ${t.cat.saves}/${CAT.savesPerDay}` : '';   // 5.7.36: only on a day the cat was out
-      if (smilesTxt || catTxt) objs.push(tx(577, [smilesTxt, catTxt].filter(Boolean).join('  \u00b7  '), '11px', smilesTxt ? '#ff9fbd' : '#ffb866', true));
+      const pingTxt = t.earbuds ? `Pings: ${t.earbuds.pings}/${EARBUDS.pingsPerDay}` : '';   // 5.8.3: only on a day the white earbuds were in
+      if (smilesTxt || catTxt || pingTxt) objs.push(tx(577, [smilesTxt, catTxt, pingTxt].filter(Boolean).join('  \u00b7  '), '11px', smilesTxt ? '#ff9fbd' : catTxt ? '#ffb866' : '#9ad7ff', true));
       objs.push(tx(594, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
       t.summary = { progress: prog, smiles: this.saraSmiles || 0, stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });

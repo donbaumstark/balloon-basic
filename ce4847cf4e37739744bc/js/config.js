@@ -192,6 +192,7 @@ export const STARS = {
     { id: 'cat', name: 'Cat', stars: 25, cat: true, note: '(from tomorrow)' },   // 5.7.36: a small house cat helper (see CAT); on from the next day, fixed at day start like the TVs and the speed
     { id: 'phone', name: 'Phone', stars: 30, phone: true, note: '(from tomorrow)' },   // 5.7.37: one extra screen for TV shows (show slots = TVs + 1); not usable during a focus lock (refs, meetings: cameras on). On from the next day, fixed at day start
     { id: 'tesla', name: 'Tesla', stars: 40, spark: true, note: '(from tomorrow)' },   // 5.8.0: the seventh unlock opens the Spark evening board (hidden until then); fixed at day start
+    { id: 'earbuds', name: 'White earbuds', stars: 50, earbuds: true, note: '(from tomorrow)' },   // 5.8.3: the eighth unlock (Spark stars can earn it): white stem earbuds on the character; each day a few early pings (see EARBUDS); on from the next day, fixed at day start
     //: TVS becomes 2 (two overlapping shows can both be watched), from the next day
   ],
 };
@@ -212,6 +213,14 @@ export const SPARK = {
   },
   // evening stars (best per date, saved apart from My Day, count toward Total): 1 = any order delivered; 2 = at least twoFrac of the orders (rounded up); 3 = every order
   stars: { twoFrac: 0.8 },
+};
+// 5.8.3 the white earbuds (the 50-star unlock). Cosmetic body (a white pair with stems instead of the gray ear-hooks); one real effect: an early ping.
+// Up to pingsPerDay times a day, when a balloon that needs him somewhere (a calendar place; never Work, never a chore / TV show without one) is leadMins game minutes away from dropping,
+// a small "ping" chip (the balloon's name and the minutes left) shows on the left and the chime plays (if sound is on). It only warns: the balloon, its timing and its pay do not change. Not on the Spark evening board.
+export const EARBUDS = {
+  pingsPerDay: 3,   // hard cap per day
+  leadMins: 10,     // game minutes of warning (about 2.5 s at the default day speed)
+  afterSecs: 0.8,   // the chip stays this long after the balloon drops, then fades
 };
 export const CAT = {
   savesPerDay: 1,   // bats per day

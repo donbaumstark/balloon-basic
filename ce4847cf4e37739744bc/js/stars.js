@@ -67,8 +67,14 @@ export function recordSpark(date, stars, orders, { write = true, ls = store(), n
     sv.days[date] = { stars: r.best, orders: Math.max(prev ? prev.orders : 0, int(orders, 0, 99)), at: (r.newBest || !prev) ? String(nowIso || '') : (prev.at || '') };
     r.saved = putSpark(sv, ls); if (!r.saved) { r.best = prevBest; r.newBest = false; }
   }
-  const total = totalStars(loadStarSave(ls)) + int(seed, 0, 999), reached = unlocksReached(total);
-  return { ...r, total, reached, next: nextUnlock(total), newUnlocks: [] };
+  const save = loadStarSave(ls), total = totalStars(save) + int(seed, 0, 999), reached = unlocksReached(total);
+  // 5.8.3: Spark stars can reach an unlock (the 50-star white earbuds). Said once: remembered in My Day's `seen` (the only thing this writes there; its days are kept as they are).
+  let newUnlocks = [];
+  if (valid && write && r.saved) {
+    newUnlocks = reached.filter((u) => !save.seen[u.id]); for (const u of newUnlocks) save.seen[u.id] = String(nowIso || '1');
+    if (newUnlocks.length) { try { if (ls) ls.setItem(STARS_KEY, JSON.stringify({ v: 1, days: save.days, seen: save.seen })); } catch (e) { newUnlocks = []; } }
+  }
+  return { ...r, total, reached, next: nextUnlock(total), newUnlocks };
 }
 
 // 5.7.38 the Unlocks screen (read only): every unlock in order with its state. fromTomorrow = earned at today's report and its perk (a note) starts next day.

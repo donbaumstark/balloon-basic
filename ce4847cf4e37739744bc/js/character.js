@@ -14,6 +14,10 @@ export const getHat = () => HAT;
 let SHOES = false;
 export const setShoes = (on) => { SHOES = !!on; };
 export const getShoes = () => SHOES;
+// 5.8.3: white stem earbuds (the 50-star unlock). Draw only, like the hat and the shoes: they replace the gray ear-hooks.
+let BUDS = false;
+export const setBuds = (on) => { BUDS = !!on; };
+export const getBuds = () => BUDS;
 export const SWING_MS = 400;   // same cosmetic arm swing as the stick figure (it is set from main.js)
 
 // squash on a hit: a quick squash, then a stretch, then settle (about 0.3 s). Returns -1 (squash) .. +0.33 (stretch) .. 0.
@@ -306,6 +310,13 @@ export function drawKid(gg, body, opts) {
     const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
     for (const side of [-1, 1]) {
       const ex = cx + side * (HR_X - 0.5), ey = cy + 3;   // the ear (an ellipse 3.6 x 4.2)
+      if (BUDS) {   // 5.8.3 white earbuds: a bright pod in the ear and a short stem hanging down past the lobe, no hook
+        const px = X(ex - side * 0.3), py = Y(ey + 0.6), sx = X(ex - side * 0.1), sy0 = Y(ey + 1.2), sy1 = Y(ey + 8.6);
+        gg.lineStyle(3.5 * u, C.outline, 0.9).lineBetween(sx, sy0, sx, sy1); gg.lineStyle(2.1 * u, 0xf6f7f4, 1).lineBetween(sx, sy0, sx, sy1);
+        gg.fillStyle(0xf6f7f4, 1).fillCircle(px, py, 2.3 * u); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeCircle(px, py, 2.3 * u);
+        gg.fillStyle(0xb9bdb8, 1).fillCircle(px - side * 0.5 * u, py + 0.2 * u, 0.55 * u);
+        continue;
+      }
       const hook = [];
       for (let i = 0; i <= 10; i += 1) { const a = (-0.2 + (i / 10) * 0.95) * Math.PI; hook.push({ x: X(ex + side * Math.cos(a) * 3.9), y: Y(ey - Math.sin(a) * 4.7) }); }   // over the top, down behind the ear
       gg.lineStyle(2.1 * u, C.outline, 0.8).strokePoints(hook, false, false);

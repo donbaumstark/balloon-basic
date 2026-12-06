@@ -96,6 +96,10 @@ export const setCat = (on) => { catNow = !!on; };
 let sparkNow = false;
 export const getSpark = () => sparkNow;
 export const setSpark = (on) => { sparkNow = !!on; };
+// 5.8.3 the white earbuds (the 50-star unlock): the early ping is on or off for the day; a day keeps the value it started with (today.earbuds)
+let earbudsNow = false;
+export const getEarbuds = () => earbudsNow;
+export const setEarbuds = (on) => { earbudsNow = !!on; };
 let phoneNow = false;
 export const getPhone = () => phoneNow;
 export const setPhone = (on) => { phoneNow = !!on; };
