@@ -692,12 +692,18 @@ export function makeMyDayScene(GameScene) {
       if (st.ai && act >= 3) for (const b of this.balloons) {   // backup: a balloon near him is eased away so it always lands clear (a gap of clearDx - radius - hand reach)
         if (!b.body || !b.mdToday || b.body.center.y < FLOOR_Y - 330) continue; const d = b.body.center.x - gb.center.x;
         if (Math.abs(d) > S.clearDx + 40 && Math.abs(d) < (act >= 5 ? 420 : 260) && b.body.velocity.y > 0) { b.body.setVelocityX(-Math.sign(d) * Math.min(130, (Math.abs(d) - S.clearDx - 28) * 1.6)); }   // the far ones drift in so each lands just out of reach, not across the room
-        if (b.body.center.y > FLOOR_Y - 150 && Math.abs(d) < S.clearDx) { const sd = d === 0 ? 1 : Math.sign(d); b.body.x += sd * Math.min(7, S.clearDx - Math.abs(d)); }   // the last stretch: it slides out of reach (never in it)
+        if (b.body.center.y > FLOOR_Y - 160 && Math.abs(d) < S.clearDx && typeof b.body.reset === 'function') { const sd = d === 0 ? 1 : Math.sign(d); b.body.reset(gb.center.x + sd * S.clearDx, b.body.center.y); }   // the last stretch: snap just out of reach (reset sets the center)
         if (Math.abs(d) < S.clearDx + 8) { const sd = d === 0 ? 1 : Math.sign(d); b.body.setVelocityX(sd * Math.min(240, 70 + (S.clearDx + 8 - Math.abs(d)) * 3.2)); }
       }
       this.mdOfferStep(time, dt);
-      const fin = o && o.fin ? o : null, slipK = fin && fin.state === 'slip' ? Math.max(0.001, fin.k || 0) : 0;
-      setStory({ mad: st.mad, tired: st.tired, sit: st.sitK, refuse: st.refuse, cross: (st.refuse && st.sitK < 0.5) || (fin && fin.state === 'happy') ? 1 : 0, slip: slipK, stun: fin && (fin.state === 'robot' || fin.state === 'atoms') ? 1 : 0, t: time });
+      const off = st.off, fin = off && off.fin ? off : null, slipK = fin && fin.state === 'slip' ? Math.max(0.001, fin.k || 0) : 0;
+      let wave = null, cross = 0;
+      if (st.refuse && off && !off.fin && off.state === 'offer' && st.sitK < 0.5) {   // 5.8.11: one hand waves Don off a couple of times, then the arms cross; later offers are bigger and faster
+        const Off = S.offer, dur = Off.waveSecs / (1 + off.i * Off.waveSpeedStep), amp = Off.waveAmp + off.i * Off.waveAmpStep;
+        if (off.t < dur) wave = { i: off.i, t: off.t, dur, amp, flicks: Off.waveFlicks, side: off.side };
+        else cross = 1;
+      } else if ((st.refuse && st.sitK < 0.5) || (fin && fin.state === 'happy')) cross = 1;
+      setStory({ mad: st.mad, tired: st.tired, sit: st.sitK, refuse: st.refuse, cross, wave, slip: slipK, stun: fin && (fin.state === 'robot' || fin.state === 'atoms') ? 1 : 0, t: time });
       this.mdStoryDraw(time, act);
     }
     mdOfferStep(time, dt) {   // Don walks in with "Don's Free Fucking Advice"; Dean refuses (each time angrier). The last offer is on the couch and ends with the slip, the pop and the robot
@@ -708,8 +714,10 @@ export function makeMyDayScene(GameScene) {
         const fin = st.offN === O.at.length, at = fin ? F.at : O.at[st.offN];
         if (!fin && f > at + O.lateSkip) { st.offN++; return; }   // a jump in time (tests) skips the offers already long past
         if (f >= at && this.mdStoryAct() >= (fin ? 5 : 2) && (!fin || st.sitK >= 1)) {
-          const side = fin ? 1 : (g > WIDTH / 2 ? -1 : 1);
-          st.off = o = { i: st.offN, fin, state: 'in', t: 0, side, x: side > 0 ? WIDTH + 34 : -34, phase: 0, tx: fin ? S.couchX + F.donDx : Math.min(WIDTH - WALL - 34, Math.max(WALL + 34, g + side * O.dx)), bal: 1, k: 0, shim: 0, pop: null, diss: [], gifts: [], total: 0, converted: 0 };
+          let side = fin ? 1 : (g > WIDTH / 2 ? -1 : 1), tx;
+          if (fin) tx = S.couchX + F.donDx;
+          else { const lo = WALL + 34, hi = WIDTH - WALL - 34; tx = g + side * O.dx; if (tx < lo || tx > hi) { side = -side; tx = g + side * O.dx; } tx = Math.min(hi, Math.max(lo, tx)); }
+          st.off = o = { i: st.offN, fin, state: 'in', t: 0, side, x: side > 0 ? WIDTH + 34 : -34, phase: 0, tx, bal: 1, k: 0, shim: 0, pop: null, diss: [], gifts: [], total: 0, converted: 0 };
           Rec.event(this.time.now, 'dean-offer', { i: o.i, fin });
         }
       }
@@ -752,6 +760,7 @@ export function makeMyDayScene(GameScene) {
     mdStoryDraw(time, act) {   // Don and his balloon, Dean's bubbles, the robot and the atoms, the junk food, the couch and the TV
       const st = this.mdStoryGet(), S = SKIN_DEAN.story, O = S.offer, F = S.finale, o = st.off, gb = this.guy.body, k = time / 1000;
       if (!this.mdAdvG) this.mdAdvG = this.add.graphics().setDepth(9.6);
+      if (this.guyGfx) this.guyGfx.setDepth(o && !o.fin && ['in', 'offer', 'shrug', 'out'].includes(o.state) ? 6.5 : 6);   // 5.8.11: Dean stays in front of Don so the wave-off is visible
       if (!this.mdNpcG) this.mdNpcG = this.add.graphics().setDepth(6.2);
       if (!this.mdGiftG) this.mdGiftG = this.add.graphics().setDepth(1.7);
       const g = this.mdAdvG, n = this.mdNpcG, G = this.mdGiftG; g.clear(); n.clear(); G.clear();
@@ -880,10 +889,14 @@ export function makeMyDayScene(GameScene) {
       g.lineStyle(1, 0x9fd8ff, 0.8).strokeCircle(sx + 7, sy + sh - 7, 5); g.fillStyle(0xe0453a, 1).fillCircle(sx + 7 + Math.cos(k * 2) * 2, sy + sh - 7 + Math.sin(k * 2) * 2, 1);   // minimap
       g.fillStyle(0x9fd8ff, 0.07).fillRect(sx, sy, sw, sh);   // glass sheen
     }
-    mdSplatReset() { if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); setStory(null); this.mdStory = null; for (const o of ['mdAdvG', 'mdAdvText', 'mdNpcG', 'mdGiftG', 'mdLitterG', 'mdCouchG']) if (this[o]) { this[o].destroy(); this[o] = null; } this.mdStoryActSeen = false; }
+    mdSplatReset() { if (this.guyGfx) this.guyGfx.setDepth(6); if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); setStory(null); this.mdStory = null; for (const o of ['mdAdvG', 'mdAdvText', 'mdNpcG', 'mdGiftG', 'mdLitterG', 'mdCouchG']) if (this[o]) { this[o].destroy(); this[o] = null; } this.mdStoryActSeen = false; }
     mdSplatLand(b) {   // a turd reached the floor (it pops, docks or rebounds as always): it leaves a splat where it landed
       const t = this.today, S = SKIN_DEAN.splat; if (!t || !b || !b.body || t.over) return;
       const st = this.mdStoryGet();
+      if (this.mdStoryReal() && st.act >= 3) {   // 5.8.11: a last-instant snap so a fast fall can't sneak inside his reach before the post-update ease
+        const g = this.guy.body.center.x, d = b.body.center.x - g, clear = SKIN_DEAN.story.clearDx;
+        if (Math.abs(d) < clear && typeof b.body.reset === 'function') { const sd = d === 0 ? 1 : Math.sign(d); b.body.reset(g + sd * clear, b.body.center.y); }
+      }
       if (st.act >= 3) { st.log.push({ dx: Math.round(b.body.center.x - this.guy.body.center.x), seated: st.sitK >= 1, r: b.r, act: st.act, x: Math.round(b.body.center.x) }); if (st.log.length > 80) st.log.shift(); }
       if (!this.mdSplatActive()) return;
       const x = Math.min(WIDTH - WALL - S.halfW, Math.max(WALL + S.halfW, b.body.center.x));
@@ -1253,6 +1266,7 @@ export function makeMyDayScene(GameScene) {
       it.helper = helperId ? String(helperId).slice(0, 24) : null; return true;
     }
     mdPayWin(it, pos) {
+      if (this.mdSkinOn()) return;   // 5.8.11: Dean never banks pay, writes the wallet, or plays a coin burst (the story day has no pay anyway; this also covers the calendar debug path)
       const r = bankWin(this.wallet, it, (this.today && this.today.date) || 'day', new Date().toISOString());
       if (!r || r.cents <= 0) return;
       it.paid = r.cents; it.paidTo = r.who; it.dockedCents = r.docked || 0; it.lunchCents = r.lunch || 0; this.dockedCents += r.docked || 0;
@@ -1263,6 +1277,7 @@ export function makeMyDayScene(GameScene) {
       this.mdMoneyText();
     }
     mdChargeCost(it, pos) {   // the first catch of a costing balloon (Lights) takes its price out of the wallet; the coins fly out of the counter to the balloon
+      if (this.mdSkinOn()) return;   // 5.8.11: Dean does not spend from the wallet either
       if (!it || it.spent || !this.wallet) return;
       const r = spendCost(this.wallet, it, (this.today && this.today.date) || '', new Date().toISOString());
       if (!r) return;

@@ -66,7 +66,7 @@ export function drawKid(gg, body, opts) {
   const NPC = !!opts.npc;   // 5.8.9: Don, the helper, is the normal character with no accessories (hats, earbuds, orange shoes). LK stays null so every shape fallback is the normal path — a truthy stub look was leaving headW/torsoHalf undefined and he drew as a dark oval.
   const C = NPC ? CHARACTER.colors : skinColors(CHARACTER.colors);
   const LK = NPC ? null : SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
-  const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5;
+  const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5, wave = (!seated && ST && ST.wave && ST.wave.dur > 0) ? ST.wave : null, waveK = wave ? clamp(wave.t / wave.dur, 0, 1) : 0, waveFlick = wave ? Math.abs(Math.sin(waveK * Math.PI * (wave.flicks || 2))) : 0;
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
   const now = opts.now || 0, face = opts.facing || 1, sprint = !!opts.sprint && !opts.armsUp && !seated;
@@ -202,9 +202,9 @@ export function drawKid(gg, body, opts) {
   const cupOn = !!(LK && LK.cup && CUP && !air && !swinging && !moving);   // Dean's drink: only while he stands idle
   let cupHand = null, cupS = 0;
   if (cupOn) { const p = ((CUP.t || 0) % 5); const ez = (v) => v * v * (3 - 2 * v); cupS = p < 1 ? ez(p) : p < 2.2 ? 1 : p < 3.2 ? 1 - ez(p - 2.2) : 0; }   // raise, sip, lower, rest
-  const pose = { moving, bob: +bob.toFixed(2), sx: +sx.toFixed(3), sy: +sy.toFixed(3), happy: false, raise: { '-1': 0, '1': 0 } };
+  const pose = { moving, bob: +bob.toFixed(2), sx: +sx.toFixed(3), sy: +sy.toFixed(3), happy: false, raise: { '-1': 0, '1': 0 }, hand: {}, wave: wave ? { i: wave.i, k: +waveK.toFixed(3), flick: +waveFlick.toFixed(3), amp: wave.amp, side: wave.side, dur: wave.dur } : null };
   const arm = (side) => {
-    const r = cross && !seated ? 0 : slipK > 0 ? 0.92 + 0.08 * Math.sin(now / 60 + side) : Math.max(raise, reachSide(side));
+    const r = wave || (cross && !seated) ? 0 : slipK > 0 ? 0.92 + 0.08 * Math.sin(now / 60 + side) : Math.max(raise, reachSide(side));
     pose.raise[side] = +r.toFixed(2);
     const shx = side * (LK ? LK.shoulder : 11) + bx, shy = 38 + by;
     const aimLean = aim ? clamp((aim.x - gx) * 0.06, -5, 5) : 0;
@@ -212,7 +212,12 @@ export function drawKid(gg, body, opts) {
     let restElb = [side * (LK ? LK.restElb : 17) + bx, 48 + by], restHand = [side * (LK ? LK.restElb : 17) - side * 1 + (moving ? -side * sw * 0.6 : 0) + bx, 60 + by];
     // up pose: out past the head to a hand beside and above it (inside the hit box of the hand)
     const spread = 21 + (hs - 1) * 15;
-    if (cross && !seated) { restElb = [side * 15 + bx, 52 + by]; restHand = [-side * 8 + bx, 46 + by]; }   // Dean refuses: arms crossed over the chest
+    if (wave && side === wave.side) {   // 5.8.11: the hand toward Don flicks out a couple of times (later offers: bigger amp, faster dur)
+      const a = wave.amp || 1, f = waveFlick;
+      restElb = [side * (16 + 6 * a * f) + bx, 47 - 7 * a * f + by];
+      restHand = [side * (22 + 20 * a * f) + bx, 50 - 18 * a * f + by];
+    }
+    if (cross && !seated && !wave) { restElb = [side * 15 + bx, 52 + by]; restHand = [-side * 8 + bx, 46 + by]; }   // Dean refuses: arms crossed over the chest after the wave
     if (seated && sitFull) { restElb = [side * 13 + face * 4 + bx, 51 + by]; restHand = [face * 11 + side * 3.2 + bx, 61 + by]; }   // both hands on the controller
     const upElb = [side * 26 + bx * 0.4, 24 + by * 0.4], upHand = [side * spread + aimLean + bx * 0.2, seated ? 6 : -8];
     const e = [lerp(restElb[0], upElb[0], r), lerp(restElb[1], upElb[1], r)];
@@ -228,6 +233,7 @@ export function drawKid(gg, body, opts) {
     const mr = 5.6 * (1 + (hs - 1) * 0.5);
     ell(h[0], h[1], mr, mr * 0.95, C.hands);
     ell(h[0] - side * (mr * 0.8), h[1] - (r > 0.5 ? mr * 0.45 : -mr * 0.1), mr * 0.45, mr * 0.4, C.hands);
+    pose.hand = pose.hand || {}; pose.hand[side] = { x: +h[0].toFixed(1), y: +h[1].toFixed(1) };
   };
   if (seated && sitFull) {   // the game controller in his lap (drawn under the hands)
     const kx = face * 11 + bx, ky = 61 + by;
