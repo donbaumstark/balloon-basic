@@ -49,4 +49,31 @@ export function fakesAppend(items, wake, end, rng) {
   return items;
 }
 
+// 5.9.2: three reveal power-ups, timer-picked in quiet stretches of the day, reachable x that looks random.
+export function boostsPlace(wake, end, rng) {
+  const n = FAKE_DAY.boosts || 3, lo = loX() + 8, hi = hiX() - 8;
+  const wins = [
+    [8 * 60 + 8, 9 * 60 + 25],     // Work only; the fall is done before Dashcam even at autoplay day speed
+    [13 * 60 + 20, 14 * 60 + 40],  // Work only, after lunch
+    [15 * 60 + 30, 16 * 60 + 15],  // Work only, mid-afternoon, well before the evening refs
+  ];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const [a, b] = wins[i] || [((wake || 240) + 60), ((end || 1380) - 60)];
+    const start = Math.round(a + rng() * Math.max(1, b - a));
+    let x = Math.round(lo + rng() * (hi - lo)), tries = 0;
+    while (tries < 8 && out.some((d) => Math.abs(d.x - x) < 48)) { x = Math.round(lo + rng() * (hi - lo)); tries += 1; }
+    out.push({ i, start, x, state: 'wait' });
+  }
+  return out;
+}
+
+export function fakeRanks(items, rng) {   // a fixed order of the bad balloons; a growing prefix of this list is shown as poop
+  const fakes = (items || []).filter((it) => it.mdFake);
+  const order = fakes.map((it) => it.idx);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const tmp = order[i]; order[i] = order[j]; order[j] = tmp; }
+  const rank = {}; order.forEach((idx, r) => { rank[idx] = r; });
+  return rank;
+}
+
 export { hh, loX, hiX };

@@ -485,7 +485,9 @@ export const FAKE_DAY = {
   decaySecs: 12,
   floorMul: 0.40,
   realSecs: 80,         // 5.9.1: only the ?path= autoplay demo uses this (hand-play ?fakes=1 keeps the normal day speed)
-  hitSecs: 3.0          // real seconds (hitFixed): Path B can still cross; a stacked-drag Path A cannot
+  hitSecs: 3.0,         // real seconds (hitFixed): Path B can still cross; a stacked-drag Path A cannot
+  boosts: 3,            // 5.9.2: reveal power-up drops in ?fakes=1 (glasses). Each catch raises the revealed share of fakes by 1/3
+  boostFall: 3.4        // real seconds, ceiling to floor
 };
 
 

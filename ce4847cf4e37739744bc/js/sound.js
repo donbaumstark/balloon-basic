@@ -104,3 +104,24 @@ export function playSquelch() {
   og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.12, t + 0.03); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
   osc.connect(og).connect(ctx.destination); osc.start(t); osc.stop(t + 0.28);
 }
+
+// 5.9.2: a quiet tick when a reveal power-up is caught (not the balloon pop).
+export let tickCount = 0;
+export function playTick() {
+  tickCount += 1;
+  if (!ctx) unlockAudio();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(1480, t);
+  osc.frequency.exponentialRampToValueAtTime(1100, t + 0.06);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(0.045, t + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + 0.1);
+}
+
