@@ -490,4 +490,29 @@ export const FAKE_DAY = {
   boostFall: 3.4        // real seconds, ceiling to floor
 };
 
+// 5.9.3: the AirPods upgrade in My Day Today. Catching a drop, already owning the 50-star earbuds, or ?pods=1
+// slows the WORLD (balloon fall/drift and the day clock) by worldMul; the guy's walk/run/hop stay at full speed.
+// Music is two WebAudio loops (no files): a fast stressful one until the upgrade is on, then a calm one.
+export const AIRPODS = {
+  worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower
+  drop: true,           // a single catchable drop if the upgrade is not already owned
+  startMin: 8 * 60 + 18,
+  endMin: 9 * 60 + 5,
+  fallSecs: 3.4,
+  catchPx: 58,
+  music: {
+    on: true,
+    stress: { bpm: 148, wave: 'square', gain: 0.035, notes: [
+      [659, 1], [494, 0.5], [523, 0.5], [587, 1], [523, 0.5], [494, 0.5],
+      [440, 1], [440, 0.5], [523, 0.5], [659, 1], [587, 0.5], [523, 0.5],
+      [494, 1.5], [523, 0.5], [587, 1], [659, 1], [523, 1], [440, 1], [440, 2],
+      [587, 1], [698, 0.5], [880, 1], [784, 0.5], [698, 0.5], [659, 1.5], [523, 0.5], [659, 1], [587, 0.5], [523, 0.5], [494, 2]
+    ] },
+    calm: { bpm: 70, wave: 'sine', gain: 0.04, notes: [
+      [262, 2], [330, 2], [392, 2], [330, 2], [349, 2], [392, 2], [330, 2], [262, 2],
+      [196, 2], [262, 2], [330, 2], [294, 2], [262, 4], [220, 2], [196, 2]
+    ] }
+  }
+};
+
 

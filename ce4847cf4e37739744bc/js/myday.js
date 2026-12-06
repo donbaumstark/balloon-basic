@@ -1,12 +1,12 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL } from './config.js?v=20261201v5cjj';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS } from './config.js?v=20261201v5cjj';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjj';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjj';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjj';
 import { getSettings } from './settings.js?v=20261201v5cjj';
-import { playChime, playSplat, playSquelch, playTick } from './sound.js?v=20261201v5cjj';
+import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5cjj';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjj';
 import { setHat, setShoes, setBuds, setBeats, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjj';
 import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5cjj';
@@ -50,6 +50,11 @@ export const dayFallMul = () => dayFallMulN(getTune().dayFall);   // 0.35x .. 2.
 export const dayLiftFrac = () => 0.35 + 0.65 * (clampN(getTune().dayLift, DAY_LIFT.min, DAY_LIFT.max, DAY_LIFT.def) - 1) / 9;   // share of the way to the ceiling (default 10 = all of it)
 export const dayTimersOn = () => Number(getTune().dayTimers) !== 0;
 export const daySpeed = () => clampN(getTune().daySpeed, DAY_SPEED.min, DAY_SPEED.max, DAY_SPEED.def);
+// 5.9.3: AirPods world scale (1 = off). Balloon fall/drift and day timers use this; the guy's walk does not.
+let podsMul = 1;
+export const getPodsMul = () => podsMul;
+export const setPodsMul = (m) => { const n = Number(m); podsMul = (Number.isFinite(n) && n > 0) ? n : 1; };
+const speedNow = () => daySpeed() * podsMul;
 // 5.7.16 focus: how much of his attention an event needs. Every touch sends any balloon to the ceiling; the focus level only sets how long the
 // balloon then takes to fall back to the floor: its "time between hits". For background (Work), secs is real seconds, fixed, not scaled by
 // Day speed. For partial and full, secs is real seconds at Day speed 4 and scales with Day speed so it stays the same number of game minutes.
@@ -63,28 +68,28 @@ export const FOCUS_DAY_SPEED = 4;
 export const focusSecs = (level, mins) => { const f = FOCUS[level] || FOCUS.partial; return Array.isArray(f.secs) ? f.secs[0] + (f.secs[1] - f.secs[0]) * Math.min(1, Math.max(0, (mins - 30) / 150)) : f.secs; };
 // real seconds for a ceiling-to-floor fall. background (Work) and hitFixed events stay at hitSecs no matter the Day speed; the rest scale.
 const isFastTap = (it) => !!it && (it.focus === 'full' || it.category === 'ref' || it.pay === 'ref');
-const bounceGOf = (it) => (isFastTap(it) && it.taps >= 1 ? FEEL.bounceGRef : FEEL.bounceG);   // 5.7.26: ref balloons pop up faster so a tap every 5 game minutes is possible
-const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceGRef);   // floor to ceiling for a ref balloon (about 0.5 s)
+const bounceGOf = (it) => (isFastTap(it) && it.taps >= 1 ? FEEL.bounceGRef : FEEL.bounceG) * podsMul * podsMul;   // 5.7.26: ref balloons pop up faster so a tap every 5 game minutes is possible
+const riseSecsRef = () => Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / (FEEL.bounceGRef * podsMul * podsMul));   // floor to ceiling for a ref balloon (about 0.5 s)
 export const hitFallSecs = (it, now = null) => {
   if (it.bonus && it.state === 'won') return Math.max(FEEL.fallMinSecs, LIGHTS.bonusFallSecs);   // 5.7.30: Lights bonus stage: a steady fall, so a smile is a few seconds apart
   if (it.pay === 'work' && it.lunch && it.taps >= 1) {   // 5.7.26: lunch inside Work
     if (it.lunchDrop && it.lunchState === 'before') return LUNCH.dueFallSecs;   // 5.8.5: Work dropped to his hands after a meeting tether ended (once a day): the same quick fall as a due lunch
-    if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / daySpeed());
+    if (it.lunchState === 'out') return Math.max(FEEL.fallMinSecs, it.lunch.mins / speedNow());
     if (it.lunchState === 'before' && now != null && now >= it.lunch.start - LUNCH.slackMins && now < it.lunch.end) return LUNCH.dueFallSecs;   // 5.7.27: lunch is due (Work back from Team Ties): drop to his hands quickly so lunch goes out about when it starts   // the orange balloon falls over the lunch length
     const rem = it.lunch.start - (now == null ? -1e9 : now), gap = (it.end - it.start) / it.taps;
-    if (it.lunchState === 'before' && now != null && rem > 0 && rem <= 1.5 * gap) return Math.max(FEEL.fallMinSecs, rem / daySpeed() - Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / FEEL.bounceG));   // time the last blue fall so the tap lands at the lunch start
+    if (it.lunchState === 'before' && now != null && rem > 0 && rem <= 1.5 * gap) return Math.max(FEEL.fallMinSecs, rem / speedNow() - Math.sqrt(2 * (FLOOR_Y - MYDAY_CEIL_Y - 60) / (FEEL.bounceG * podsMul * podsMul)));   // time the last blue fall so the tap lands at the lunch start
   }
   if (it.taps >= 1 && it.lockMins && now != null && it.lockUntil != null) {   // 5.7.26 Lights after its lock: never longer than the time left, so a late arrival can still be tapped a second time before the event ends
-    return Math.max(FEEL.fallMinSecs, Math.min(((it.end - it.start) / it.taps) / daySpeed(), (it.end - now) / daySpeed()));
+    return Math.max(FEEL.fallMinSecs, Math.min(((it.end - it.start) / it.taps) / speedNow(), (it.end - now) / speedNow()));
   }
   if (it.taps >= 1) {   // 5.7.26: the fall from ceiling to floor is the event's game minutes / its taps, in real seconds by Day speed (refs and full focus may be fast; the rest keep fallMinSecs)
-    const gap = ((it.end - it.start) / it.taps) / daySpeed() * (isFastTap(it) ? FEEL.refGapMul : 1);   // real seconds between two taps (refs a bit tighter: the first touch only comes after the drop-in)
-    if (isFastTap(it)) return Math.max(FEEL.fallMinSecsRef, gap - (FEEL.refCycleIncludesRise ? riseSecsRef() : 0));   // refs: the quick pop up counts inside the gap, so a tap at the floor lands the next tap on time
-    return Math.max(FEEL.fallMinSecs, gap);
+    const gap = ((it.end - it.start) / it.taps) / speedNow() * (isFastTap(it) ? FEEL.refGapMul : 1);   // real seconds between two taps (refs a bit tighter: the first touch only comes after the drop-in)
+    if (isFastTap(it)) return Math.max(FEEL.fallMinSecsRef / podsMul, gap - (FEEL.refCycleIncludesRise ? riseSecsRef() : 0));   // refs: the quick pop up counts inside the gap, so a tap at the floor lands the next tap on time
+    return Math.max(FEEL.fallMinSecs / podsMul, gap);
   }
   const secs = Math.max(1, it.hitSecs || focusSecs(it.focus, (it.end - it.start) || 60));
-  if (it.hitFixed || it.focus === 'background') return secs;
-  return Math.max(FEEL.fallMinSecs, secs * FOCUS_DAY_SPEED / daySpeed());   // 5.7.25: never faster than fallMinSecs ceiling to floor, so a fast Day speed stays fair
+  if (it.hitFixed || it.focus === 'background') return secs / podsMul;
+  return Math.max(FEEL.fallMinSecs / podsMul, secs * FOCUS_DAY_SPEED / speedNow());   // 5.7.25: never faster than fallMinSecs ceiling to floor, so a fast Day speed stays fair
 };
 
 export const MYDAY_CEIL_Y = MYDAY_SCALE_TOP_Y + 4;   // top of the room: the only thing that ever stops a rising balloon
@@ -386,9 +391,9 @@ export function makeMyDayScene(GameScene) {
     }
     mdGroundSecs(b) {   // display only: seconds until this balloon would reach the floor if he does not touch it again
       if (!b.body || b.locked || b.mdWorkPaused) return Infinity;
-      if (b.mdLegFall && this.today && b.mdToday && b.mdToday.legs) return Math.max(0, ((b.mdLegDue != null ? b.mdLegDue : this.mdLegDeadline(b.mdToday)) - this.today.clock) / daySpeed());   // Spark: seconds left on this leg
+      if (b.mdLegFall && this.today && b.mdToday && b.mdToday.legs) return Math.max(0, ((b.mdLegDue != null ? b.mdLegDue : this.mdLegDeadline(b.mdToday)) - this.today.clock) / this.mdDaySpeed());   // Spark: seconds left on this leg
       const yc = b.body.center.y, vy = b.body.velocity.y, floorC = FLOOR_Y - b.r;
-      if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || DROP_V);
+      if (b.mdFalling) return Math.max(0, floorC - yc) / Math.max(20, vy, b.mdDropV || (DROP_V * podsMul));
       const vFall = Math.max(3, b.phys.vmax * this.board1GravityMul(getSettings()) * roomBlueFall());
       if (vy < 0) { const peak = b.peakY != null ? b.peakY : yc; return Math.abs(vy) / bounceGOf(b.mdToday) + Math.max(0, floorC - peak) / vFall; }
       return Math.max(0, floorC - yc) / Math.max(vFall, 0.9 * vy);
@@ -616,7 +621,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today, R = this.mdRealUnlocks; if (!t || !R) return;
       const d = this.mdSkinDef(), off = !!(d && d.noTech);
       t.tvs = off ? TVS : R.tvs; t.speedMul = off ? SPEED_MUL : R.speedMul; t.cat = off ? null : R.cat; t.phone = off ? false : R.phone; t.earbuds = off ? null : R.earbuds; t.spark = off ? false : R.spark;
-      if (live && this.mdMode === 'today') { this.mdCatInit(); this.mdTvIconSync(); }   // switching skins mid-day: the cat and the screens icon follow at once
+      if (live && this.mdMode === 'today') { this.mdCatInit(); this.mdTvIconSync(); this.mdPodsSync(); }   // switching skins mid-day: the cat and the screens icon follow at once; AirPods upgrade follows too
     }
     mdSkinHook(k, ...a) { const d = this.mdSkinDef(), f = d && d.rules && d.rules[k]; return f ? this[f](...a) : undefined; }
     // ---- 5.8.7 Dean rules: splats on the floor (SKIN_DEAN.splat) ----
@@ -1218,16 +1223,16 @@ export function makeMyDayScene(GameScene) {
         if (!b.body) continue;
         if (b.mdToday && b.mdToday.legs && this.today && this.mdLegStep(b)) { /* 5.7.20 Spark legs drive this balloon */ }
         else if (b.mdSlowFall && !b.mdLockRise && this.today && b.mdToday) {   // Lights: drift so the floor is reached at the event's end
-          const left = Math.max(0.15, (b.mdToday.end - this.today.clock) / daySpeed());
+          const left = Math.max(0.15, (b.mdToday.end - this.today.clock) / this.mdDaySpeed());
           const d = (FLOOR_Y - b.r) - b.body.center.y;
           b.body.setGravityY(0); b.body.setVelocityY(d > 0 ? d / left : 40);
         } else if (b.mdLockRise && this.today && b.mdToday) {   // Lights: a slow rise lasting lockMins game minutes, then it is won
           const dest = MYDAY_CEIL_Y + b.r, leftMin = (b.mdToday.lockUntil || this.today.clock) - this.today.clock;
-          const left = Math.max(0.05, leftMin / daySpeed()), d = b.body.center.y - dest;
+          const left = Math.max(0.05, leftMin / this.mdDaySpeed()), d = b.body.center.y - dest;
           b.body.setGravityY(0);
           if (d <= 3 || leftMin <= 0) this.mdFinishLockRise(b);
           else b.body.setVelocityY(-d / left);
-        } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || DROP_V));
+        } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || (DROP_V * podsMul)));
         if (b.mdDrop) this.mdDropStep(b);   // 5.8.5
         // 5.7.18: a safe balloon (oneHit after its first touch, or Lights after its locked rise) auto-rebounds near the floor and never pops
         if (b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);
@@ -1235,6 +1240,7 @@ export function makeMyDayScene(GameScene) {
 
       this.mdTodayStep(time, delta);
       if (this.mdFakesOn()) this.mdBoostsStep(time, delta);   // 5.9.2: after the clock moves, so a drop starts on time
+      if (this.mdMode === 'today' && this.today) this.mdPodsStep(time, delta);   // 5.9.3: AirPods drop, after the clock moves
       if (this.mdFakesOn()) this.mdFakesPost(time, delta);   // after TodayStep so won/missed tallies include balloons that just ended
       this.mdFrame();
       if (this.mdStoryOn()) this.mdDeanClean();   // 5.8.9: last, so nothing drawn later in the frame shows a label
@@ -1549,7 +1555,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdFakesChrome() {   // 5.9.1 autoplay demo: no labels or text, but the reveal icon stays
       if (!this.mdFakesAuto()) return;
-      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.uiGfx, this.roomGfx, this.mdFakesBtn, this.mdFakesBtnG, this.mdBoostsG].filter(Boolean));
+      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.uiGfx, this.roomGfx, this.mdFakesBtn, this.mdFakesBtnG, this.mdBoostsG, this.mdPodsG].filter(Boolean));
       for (const o of this.children.list) {
         if (keep.has(o) || o.mdKeep) continue;
         const ty = o.type;
@@ -1623,6 +1629,7 @@ export function makeMyDayScene(GameScene) {
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
       if (this.mdFakesOn()) { this.mdFakes = null; this.mdFakesInit(); }   // 5.9.0: mix look-alike fakes into this Today list (after the legend is built from the real events)
       this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
+      this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -1736,7 +1743,7 @@ export function makeMyDayScene(GameScene) {
       if (b.mdLegFall && !b.pinned) {
         if (b.body.velocity.y < 0) return false;   // still on the way up from the hit; start this leg's fall at the apex
         if (b.mdLegDue == null) b.mdLegDue = t.clock + this.mdLegDur(it, it.legsDone || 0);
-        const left = Math.max(0.05, (b.mdLegDue - t.clock) / daySpeed()), d = (FLOOR_Y - b.r) - b.body.center.y;
+        const left = Math.max(0.05, (b.mdLegDue - t.clock) / this.mdDaySpeed()), d = (FLOOR_Y - b.r) - b.body.center.y;
         b.body.setGravityY(0); b.body.setVelocityY(d > 0 ? Math.min(900, d / left) : 60);
         b.mdParked = false;
         return true;
@@ -1753,6 +1760,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
       this.mdLunchUiDestroy(); this.mdLunchArmed = false; this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
       if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtn = null; } if (this.mdFakesBtnG) { this.mdFakesBtnG.destroy(); this.mdFakesBtnG = null; } this.mdBoostsClear(); this.mdFakes = null;   // 5.9.0 / 5.9.2
+      this.mdPodsClear(); this.mdPodsDrop = null; setPodsMul(1); stopDayMusic();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1772,7 +1780,7 @@ export function makeMyDayScene(GameScene) {
       const b = this.makeOneBalloon(kind, x, y);
       b.phys = { ...b.phys, riseG: bounceGOf(it) }; b.mdPhys0 = b.phys;
       b.mdItem = `t${it.idx}`; b.mdToday = it; b.mdHours = it.hours; b.board1 = true;
-      b.mdSlowFall = !!it.slowFall; b.mdFalling = !it.slowFall; b.mdDropV = it.slowFall ? 0 : (it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V);
+      b.mdSlowFall = !!it.slowFall; b.mdFalling = !it.slowFall; b.mdDropV = it.slowFall ? 0 : (it.rivals && it.rivals.length ? EXCL_DROP_V : DROP_V) * podsMul;
       b.mdText = it.short; b.mdName = it.short;
       if (it.legs) {   // 5.7.20 Spark: the first leg runs from pickup to stop 1; he falls so that he reaches the floor exactly at that stop
         if (it.putBack) it.legsDone = it.legs.filter((l) => l.at <= this.today.clock).length;
@@ -1981,7 +1989,7 @@ export function makeMyDayScene(GameScene) {
       const it = b.mdToday, t = this.today; if (!it || !t || !b.body) return;
       b.mdFalling = false; b.mdSlowFall = false; b.mdLockRise = true;
       it.lockUntil = t.clock + it.lockMins; this.mdStartCommit(it); this.mdLockedTo = it;
-      const dest = MYDAY_CEIL_Y + b.r, T = Math.max(0.2, it.lockMins / daySpeed()), d = Math.max(8, b.body.center.y - dest);
+      const dest = MYDAY_CEIL_Y + b.r, T = Math.max(0.2, it.lockMins / this.mdDaySpeed()), d = Math.max(8, b.body.center.y - dest);
       b.body.setGravityY(0); b.body.setVelocity(0, -d / T);
       b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.hits = (b.hits || 0) + 1;
     }
@@ -2011,11 +2019,85 @@ export function makeMyDayScene(GameScene) {
       this.mdTodayUi();
     }
     mdTodayUi() { this.applyUi(); for (const fn of listeners) fn(this); }
-    mdDaySpeed() {   // 5.8.12 / 5.9.1: Dean story and the fakes ?path= demo use their own realSecs; Normal and hand-play ?fakes=1 keep the tuned day speed (default 4 min/s)
+    mdDaySpeed() {   // 5.8.12 / 5.9.1: Dean story and the fakes ?path= demo use their own realSecs; Normal and hand-play ?fakes=1 keep the tuned day speed (default 4 min/s). 5.9.3: AirPods scale the day clock (the guy's walk does not use this).
       const t = this.today, S = SKIN_DEAN.story;
-      if (this.mdStoryReal() && S.realSecs > 0 && t && t.end > t.wake) return (t.end - t.wake) / S.realSecs;
-      if (this.mdFakesAuto() && FAKE_DAY.realSecs > 0 && t && t.end > t.wake) return (t.end - t.wake) / FAKE_DAY.realSecs;
-      return daySpeed();
+      let base = daySpeed();
+      if (this.mdStoryReal() && S.realSecs > 0 && t && t.end > t.wake) base = (t.end - t.wake) / S.realSecs;
+      else if (this.mdFakesAuto() && FAKE_DAY.realSecs > 0 && t && t.end > t.wake) base = (t.end - t.wake) / FAKE_DAY.realSecs;
+      return base * getPodsMul();
+    }
+    mdPodsForced() {   // ?pods=1 starts already owned; ?pods=0 turns the upgrade off (no drop, no effect)
+      try {
+        const v = (new URLSearchParams(location.search).get('pods') || '').toLowerCase();
+        if (v === '0' || v === 'off' || v === 'false') return 0;
+        if (v === '1' || v === 'true' || v === 'on') return 1;
+      } catch (e) { /* no search */ }
+      return null;
+    }
+    mdPodsAllowed() { return this.mdMode === 'today' && this.today && !this.today.board && !this.mdStoryOn() && !this.mdFakesAuto(); }
+    mdPodsOn() { return !!(this.mdPodsAllowed() && this.today && this.today.pods); }
+    mdPodsSync() {   // owning (already earned earbuds, ?pods=1, or a catch) slows the world and switches the music to the calm loop
+      const allow = this.mdPodsAllowed(), force = this.mdPodsForced(), t = this.today;
+      if (!t || !allow || force === 0) {
+        if (t) t.pods = false;
+        setPodsMul(1);
+        if (allow && force !== 0 && getSettings().sound) startDayMusic('stress');
+        else stopDayMusic();
+        return;
+      }
+      if (force === 1 || t.pods || (t.earbuds && this.mdRealUnlocks && this.mdRealUnlocks.earbuds)) t.pods = true;
+      setPodsMul(t.pods ? (AIRPODS.worldMul || 1) : 1);
+      if (getSettings().sound) startDayMusic(t.pods ? 'calm' : 'stress');
+      else stopDayMusic();
+      if (t.pods) { try { setBuds(true); } catch (e) { /* draw only */ } }
+    }
+    mdPodsPlace() {
+      const t = this.today, force = this.mdPodsForced();
+      if (!t || !this.mdPodsAllowed() || t.pods || force === 1 || force === 0 || AIRPODS.drop === false) { this.mdPodsDrop = null; return; }
+      const a = AIRPODS.startMin, b = AIRPODS.endMin, rng = pathsRng((FAKE_DAY.seed || 5901) + 93);
+      const start = Math.round(a + rng() * Math.max(1, (b || a + 40) - a));
+      const x = Math.round(loX() + 24 + rng() * Math.max(8, hiX() - loX() - 48));
+      this.mdPodsDrop = { start, x, state: 'wait', y: null };
+    }
+    mdPodsClear() {
+      if (this.mdPodsG) { this.mdPodsG.destroy(); this.mdPodsG = null; }
+      if (this.mdPodsDrop && this.mdPodsDrop.state === 'up') this.mdPodsDrop.state = 'wait';
+      if (this.mdPodsDrop) this.mdPodsDrop.y = null;
+    }
+    mdPodsCatch() {
+      const t = this.today, d = this.mdPodsDrop; if (!t || !d || d.state === 'got' || !this.mdPodsAllowed()) return false;
+      d.state = 'got'; t.pods = true;
+      try { playTick(); } catch (e) { /* no audio */ }
+      this.mdPodsSync();
+      return true;
+    }
+    mdPodsStep(time, delta) {
+      const t = this.today, d = this.mdPodsDrop; if (!t || !d || d.state === 'got' || d.state === 'miss') { if (this.mdPodsG) this.mdPodsG.clear(); return; }
+      const dt = Math.max(0, Math.min(0.05, (delta || 16) / 1000)), fall = AIRPODS.fallSecs || 3.4;
+      const y0 = 56, y1 = FLOOR_Y - 16, v = Math.max(40, (y1 - y0) / fall);
+      if (d.state === 'wait') {
+        if (t.clock < d.start) return;
+        if (t.clock > d.start + fall * (typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() / Math.max(0.2, getPodsMul()) : 4) + 2) { d.state = 'miss'; return; }
+        d.state = 'up'; d.y = y0;
+      }
+      if (d.state === 'up') {
+        d.y = (d.y || y0) + v * dt;
+        const gb = this.guy && this.guy.body, r = AIRPODS.catchPx || 58;
+        if (gb && Math.abs(d.x - gb.center.x) < r && Math.abs(d.y - gb.center.y) < GUY.height / 2 + 18) this.mdPodsCatch();
+        if (d.state === 'up' && d.y >= y1) d.state = 'miss';
+      }
+      this.mdPodsDraw();
+    }
+    mdDrawPods(g, x, y) {   // bold white AirPods — no label, not a balloon
+      g.fillStyle(0xf4f6f2, 1); g.lineStyle(2.2, 0x1a1d1a, 1);
+      const pod = (sx) => { g.fillEllipse(x + sx, y - 1, 9.2, 12.4); g.strokeEllipse(x + sx, y - 1, 9.2, 12.4); g.fillRect(x + sx - 1.6, y + 5, 3.2, 11); g.lineBetween(x + sx - 1.6, y + 5, x + sx - 1.6, y + 16); g.lineBetween(x + sx + 1.6, y + 5, x + sx + 1.6, y + 16); g.fillStyle(0xd0d4ce, 1); g.fillCircle(x + sx - 2, y - 4, 1.5); g.fillStyle(0xf4f6f2, 1); };
+      pod(-8); pod(8);
+    }
+    mdPodsDraw() {
+      const d = this.mdPodsDrop;
+      if (!this.mdPodsG) { this.mdPodsG = this.add.graphics().setDepth(8.7); this.mdPodsG.mdKeep = true; }
+      const g = this.mdPodsG; g.clear();
+      if (d && d.state === 'up' && d.y != null) this.mdDrawPods(g, d.x, d.y);
     }
     // 5.7.22 autoplay: the button (or ?auto=1) reloads the day from its first event and plays it; Stop hands the guy back
     mdAutoStart(which) { this.mdAutoOn = true; if (which !== undefined) this.mdAutoWhich = which; return this.mdTodayLoad(this.mdAutoWhich, 'auto'); }

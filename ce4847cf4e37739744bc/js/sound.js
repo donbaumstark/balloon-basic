@@ -1,3 +1,4 @@
+import { AIRPODS } from './config.js?v=20261201v5cjj';
 // Soft pop per hit, generated with WebAudio (no asset file).
 let ctx = null;
 export let popCount = 0;
@@ -125,3 +126,53 @@ export function playTick() {
   osc.stop(t + 0.1);
 }
 
+
+// 5.9.3: two generated My Day loops (no files, no Spotify). A fast stressful Tetris-like line, or a calm one once AirPods are on.
+export let musicMode = null;
+export let musicStarts = 0;
+let musicGen = 0, musicTimeout = null, musicNodes = [];
+
+export function stopDayMusic() {
+  musicGen += 1;
+  if (musicTimeout) { clearTimeout(musicTimeout); musicTimeout = null; }
+  for (const n of musicNodes) { try { n.stop(); } catch (e) { /* already stopped */ } try { n.disconnect(); } catch (e2) { /* gone */ } }
+  musicNodes = [];
+  musicMode = null;
+}
+
+export function startDayMusic(mode) {
+  const P = AIRPODS && AIRPODS.music, preset = P && P[mode];
+  if (!P || P.on === false || !preset) { stopDayMusic(); return; }
+  if (musicMode === mode) return;
+  stopDayMusic();
+  unlockAudio();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) { /* autoplay block */ } }
+  if (ctx.state === 'suspended') return;
+  const gen = musicGen, notes = preset.notes || [], beat = 60 / Math.max(40, preset.bpm || 80);
+  musicMode = mode;
+  musicStarts += 1;
+  let i = 0, t0 = ctx.currentTime + 0.03;
+  const play = () => {
+    if (gen !== musicGen || musicMode !== mode || !ctx) return;
+    if (ctx.currentTime > t0 + 0.25) t0 = ctx.currentTime + 0.02;
+    const note = notes.length ? notes[i % notes.length] : [0, 1];
+    const f = note[0], len = Math.max(0.12, (note[1] || 1) * beat);
+    if (f > 0) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = preset.wave || 'sine';
+      osc.frequency.setValueAtTime(f, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.001, preset.gain || 0.04), t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + len * 0.92);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + len);
+      musicNodes.push(osc, gain);
+      if (musicNodes.length > 24) musicNodes.splice(0, 8);
+    }
+    i += 1; t0 += len;
+    const wait = Math.max(10, (t0 - ctx.currentTime) * 1000 - 25);
+    musicTimeout = setTimeout(play, wait);
+  };
+  play();
+}
