@@ -189,8 +189,18 @@ export const STARS = {
     { id: 'tv2', name: '2nd TV', stars: 10, tvs: 2, note: '(from tomorrow)' },
     { id: 'clipCap', name: 'Clip-light cap', stars: 15, chip: 'Cap' },
     { id: 'runShoes', name: 'Running shoes', stars: 20, speedMul: 1.10, shoes: true, note: '(from tomorrow)' },   // 5.7.35: bright running shoes; walking / run speed x1.10 from the next day (fixed at day start). Jump, taps, falls and locks are unchanged   // 5.7.34: a black baseball cap with a clip-on LED light on the brim; hats are worn one at a time (the chip cycles Beanie, Cap, none)
+    { id: 'cat', name: 'Cat', stars: 25, cat: true, note: '(from tomorrow)' },   // 5.7.36: a small house cat helper (see CAT); on from the next day, fixed at day start like the TVs and the speed
     //: TVS becomes 2 (two overlapping shows can both be watched), from the next day
   ],
+};
+// 5.7.36 the cat helper (the 25-star unlock). It sits on the floor. When a flexible balloon (a chore or a TV show: no calendar place; never Work, refs, meetings / Team Ties, Lunch, Spark legs;
+// Lights cannot be missed anyway) is about to touch the floor and he is not under it, the cat leaps and bats it back up once; it then gets a normal fall again. The bat is not one of his taps.
+export const CAT = {
+  savesPerDay: 1,   // bats per day
+  underPx: 60,      // he counts as "under it" when he is within this many px (sideways) of the balloon: the cat leaves it to him
+  leadPx: 34,       // the leap starts this far (plus what the balloon falls during the leap) above the floor
+  leapBase: 0.3, leapPerPx: 1 / 1400,   // leap time in seconds: base + distance x per px
+  homeInset: 34,    // the cat sits this far in from the right wall
 };
 // 5.7.29-30: optional bonus taps on Christmas Lights. After Lights is WON (its 2 taps, after the arrival lock) it can stay up to the end of its window; each extra tap is a "Sara smile" (a heart pops). No money, no stars.
 export const LIGHTS = {

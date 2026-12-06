@@ -327,3 +327,59 @@ export function drawKid(gg, body, opts) {
   }
   return pose;
 }
+
+// 5.7.36 the cat helper: a small drawn house cat (orange tabby, white chest and paws). Draw only. o = { x, y (floor under its feet), face (+1 / -1), now,
+// mode: 'sit' | 'leap' | 'run', reach (0..1: the swat), air (px it is off the floor) }. About 24 px wide, 24 px tall sitting.
+export function drawCat(g, o) {
+  const x = o.x, f = o.face || 1, now = o.now || 0, mode = o.mode || 'sit', y = o.y - (o.air || 0);
+  const OUT = 0x2a1a0e, FUR = 0xe8933a, STR = 0xb8651c, WHITE = 0xfff4e6;
+  const ell = (cx, cy, w, h, c) => { g.fillStyle(c, 1).fillEllipse(cx, cy, w, h); g.lineStyle(1.2, OUT, 1).strokeEllipse(cx, cy, w, h); };
+  g.lineStyle(1.2, OUT, 1);
+  if (mode === 'leap') {   // stretched up, one front paw swatting, hind legs trailing below
+    const r = o.reach || 0, wag = Math.sin(now / 90) * 2;
+    g.lineStyle(3.4, OUT, 1).beginPath().moveTo(x - f * 2, y - 3); g.lineTo(x - f * 7, y + 2 + wag); g.lineTo(x - f * 10, y - 1 + wag); g.strokePath();   // tail trailing
+    g.lineStyle(2.1, FUR, 1).beginPath().moveTo(x - f * 2, y - 3); g.lineTo(x - f * 7, y + 2 + wag); g.lineTo(x - f * 10, y - 1 + wag); g.strokePath();
+    ell(x, y - 10, 9.5, 17, FUR); g.fillStyle(WHITE, 1).fillEllipse(x + f * 1.4, y - 9, 4.6, 10);   // body and white belly
+    g.lineStyle(1.2, STR, 1).lineBetween(x - f * 4, y - 13, x - f * 2.4, y - 12).lineBetween(x - f * 4.2, y - 9, x - f * 2.6, y - 8.4);
+    ell(x - f * 2.4, y - 0.8, 4.2, 5, WHITE); ell(x + f * 2.4, y - 0.8, 4.2, 5, WHITE);   // hind paws
+    ell(x + f * 1, y - 23, 12, 10.5, FUR);   // head
+    g.fillStyle(FUR, 1).lineStyle(1.2, OUT, 1).fillTriangle(x - f * 4, y - 26, x - f * 3.4, y - 32, x - f * 0.4, y - 27.4).strokeTriangle(x - f * 4, y - 26, x - f * 3.4, y - 32, x - f * 0.4, y - 27.4);
+    g.fillTriangle(x + f * 3.2, y - 27.4, x + f * 6, y - 32, x + f * 6.8, y - 25).strokeTriangle(x + f * 3.2, y - 27.4, x + f * 6, y - 32, x + f * 6.8, y - 25);
+    g.fillStyle(0x2f8f4a, 1).fillCircle(x - f * 0.6, y - 23.4, 1.4).fillCircle(x + f * 3.6, y - 23.4, 1.4); g.fillStyle(0xff9fae, 1).fillCircle(x + f * 1.6, y - 21, 0.9);
+    const px = x + f * (6 + r * 2), py = y - 31 - r * 4;   // the swatting paw, up at the balloon
+    g.lineStyle(3, OUT, 1).beginPath().moveTo(x + f * 3.4, y - 16); g.lineTo(px, py); g.strokePath();
+    g.lineStyle(1.8, FUR, 1).beginPath().moveTo(x + f * 3.4, y - 16); g.lineTo(px, py); g.strokePath();
+    g.fillStyle(WHITE, 1).lineStyle(1, OUT, 1).fillCircle(px, py, 2.6).strokeCircle(px, py, 2.6);
+    ell(x - f * 4.8, y - 16, 3.6, 5.6, FUR);   // the other front leg, tucked
+    return;
+  }
+  if (mode === 'run') {   // a low trot back home
+    const bob = Math.abs(Math.sin(now / 70)) * 1.6;
+    g.lineStyle(3.2, OUT, 1).beginPath().moveTo(x - f * 10, y - 9 - bob); g.lineTo(x - f * 16, y - 15 - bob); g.strokePath();
+    g.lineStyle(2, FUR, 1).beginPath().moveTo(x - f * 10, y - 9 - bob); g.lineTo(x - f * 16, y - 15 - bob); g.strokePath();
+    ell(x - f * 3, y - 8 - bob, 17, 9, FUR); ell(x + f * 9, y - 11 - bob, 10, 9, FUR);
+    g.fillStyle(FUR, 1).lineStyle(1.2, OUT, 1).fillTriangle(x + f * 5.6, y - 14.6 - bob, x + f * 6.4, y - 19.6 - bob, x + f * 9, y - 15.2 - bob).strokeTriangle(x + f * 5.6, y - 14.6 - bob, x + f * 6.4, y - 19.6 - bob, x + f * 9, y - 15.2 - bob);
+    g.fillTriangle(x + f * 10, y - 15.2 - bob, x + f * 12.6, y - 19.6 - bob, x + f * 13.4, y - 14 - bob).strokeTriangle(x + f * 10, y - 15.2 - bob, x + f * 12.6, y - 19.6 - bob, x + f * 13.4, y - 14 - bob);
+    g.fillStyle(0x2f8f4a, 1).fillCircle(x + f * 11.4, y - 11.6 - bob, 1.2); g.fillStyle(0xff9fae, 1).fillCircle(x + f * 13.6, y - 9.8 - bob, 0.8);
+    const s = Math.sin(now / 70) * 3;
+    ell(x - f * 8 + s, y - 2, 5, 3.4, WHITE); ell(x + f * 5 - s, y - 2, 5, 3.4, WHITE);
+    return;
+  }
+  // sitting, tail swishing, facing f
+  const sw = Math.sin(now / 520) * 5, blink = (now % 3600) < 120;
+  g.lineStyle(3.4, OUT, 1).beginPath().moveTo(x - f * 7, y - 3); g.lineTo(x - f * 14, y - 5); g.lineTo(x - f * 15 - sw * 0.2, y - 13 - sw); g.strokePath();   // tail around the back
+  g.lineStyle(2.1, FUR, 1).beginPath().moveTo(x - f * 7, y - 3); g.lineTo(x - f * 14, y - 5); g.lineTo(x - f * 15 - sw * 0.2, y - 13 - sw); g.strokePath();
+  ell(x, y - 8, 15, 16, FUR);                                   // body
+  g.fillStyle(WHITE, 1).fillEllipse(x + f * 1.6, y - 7, 8, 11);   // white chest
+  g.lineStyle(1.2, STR, 1).lineBetween(x - f * 6, y - 11, x - f * 3.4, y - 10).lineBetween(x - f * 6.4, y - 7.6, x - f * 3.6, y - 7.2);   // back stripes
+  ell(x + f * 1.5, y - 20, 15, 12.5, FUR);                      // head
+  g.fillStyle(FUR, 1).lineStyle(1.2, OUT, 1).fillTriangle(x - f * 5, y - 23, x - f * 4.2, y - 30, x - f * 0.6, y - 25.4).strokeTriangle(x - f * 5, y - 23, x - f * 4.2, y - 30, x - f * 0.6, y - 25.4);
+  g.fillTriangle(x + f * 3.4, y - 25.4, x + f * 7, y - 30, x + f * 8, y - 22.4).strokeTriangle(x + f * 3.4, y - 25.4, x + f * 7, y - 30, x + f * 8, y - 22.4);
+  g.fillStyle(0xff9fae, 1).fillTriangle(x - f * 3.8, y - 24.4, x - f * 3.6, y - 28, x - f * 1.6, y - 25.6).fillTriangle(x + f * 4.6, y - 25.6, x + f * 6.4, y - 28, x + f * 6.8, y - 23.8);   // inner ears
+  g.lineStyle(1.2, STR, 1).lineBetween(x + f * 0.6, y - 26.2, x + f * 0.6, y - 24).lineBetween(x - f * 1.4, y - 26, x - f * 1.6, y - 24.4).lineBetween(x + f * 2.6, y - 26, x + f * 2.8, y - 24.4);   // forehead stripes
+  if (blink) g.lineStyle(1.3, OUT, 1).lineBetween(x - f * 2.8, y - 20.5, x - f * 0.6, y - 20.5).lineBetween(x + f * 3.4, y - 20.5, x + f * 5.6, y - 20.5);
+  else { g.fillStyle(0x7ed67a, 1).fillCircle(x - f * 1.8, y - 20.5, 1.9).fillCircle(x + f * 4.4, y - 20.5, 1.9); g.fillStyle(0x1a1a1a, 1).fillRect(x - f * 1.8 - 0.5, y - 22, 1, 3).fillRect(x + f * 4.4 - 0.5, y - 22, 1, 3); }
+  g.fillStyle(0xff9fae, 1).fillTriangle(x + f * 1.5 - 1.3, y - 18, x + f * 1.5 + 1.3, y - 18, x + f * 1.5, y - 16.6);   // nose
+  g.lineStyle(0.8, OUT, 0.85).lineBetween(x - f * 4, y - 17.6, x - f * 9, y - 18.6).lineBetween(x - f * 4, y - 16.6, x - f * 9, y - 16).lineBetween(x + f * 7, y - 17.6, x + f * 12, y - 18.6).lineBetween(x + f * 7, y - 16.6, x + f * 12, y - 16);   // whiskers
+  ell(x - f * 3.4, y - 1.8, 5.2, 3.4, WHITE); ell(x + f * 5, y - 1.8, 5.2, 3.4, WHITE);   // front paws
+}

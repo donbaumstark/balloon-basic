@@ -86,6 +86,10 @@ export const getTvs = () => tvsNow;
 let speedNow = SPEED_MUL;
 export const getSpeedMul = () => speedNow;
 export const setSpeedMul = (n) => { speedNow = Math.max(SPEED_MUL, Math.min(1.5, Number(n) || SPEED_MUL)); };
+// 5.7.36 the cat helper (the 25-star unlock): on or off for the day; a day keeps the value it started with (today.cat)
+let catNow = false;
+export const getCat = () => catNow;
+export const setCat = (on) => { catNow = !!on; };
 export const setTvs = (n) => { tvsNow = Math.max(TVS, Math.min(4, Math.round(Number(n)) || TVS)); };
 
 // 5.7.27 end-of-day stars: { stars 0..3, work, mustDo, flexible, notes[] }. Rival refs lost to a lock never cost a star (only refs he committed to count); a TV show skipped for the one TV does not count (one win per overlapping TV group is enough).

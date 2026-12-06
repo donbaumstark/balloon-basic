@@ -1,16 +1,16 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS } from './config.js?v=20261201v5cin';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT } from './config.js?v=20261201v5cin';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup } from './pay.js?v=20261201v5cin';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cin';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cin';
 import { getSettings } from './settings.js?v=20261201v5cin';
 import { playChime } from './sound.js?v=20261201v5cin';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE } from './stars.js?v=20261201v5cin';
-import { setHat, setShoes } from './character.js?v=20261201v5cin';
+import { setHat, setShoes, drawCat } from './character.js?v=20261201v5cin';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cin';
-import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul } from './rules.js?v=20261201v5cin';   // 5.7.24 location rule + commitment
+import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat } from './rules.js?v=20261201v5cin';   // 5.7.24 location rule + commitment
 
 export const MYDAY_KEY = 'balloon3.myday.v1';
 export const MYDAY_MAX = 16;          // hard limit: balloons in the room
@@ -619,7 +619,8 @@ export function makeMyDayScene(GameScene) {
       this.tweens.add({ targets: lt, y: lt.y - 50, alpha: 0, duration: 1300, onComplete: () => lt.destroy() });
       this.mdRebound(b);
     }
-    roomPop(b) {   // a floor hit pops it for real; the saved balloon stays in the list so it can be put back
+    roomPop(b) {   // a floor hit pops it for real;
+      if (this.mdCatBatNow(b)) return;   // 5.7.36: the cat catches a flexible balloon that reached the floor before its leap landed the saved balloon stays in the list so it can be put back
       if (b && b.mdWorkPaused && b.mdToday && b.mdToday.pay === 'work') { this.mdPauseWork(); return; }   // 5.7.26: held at the top by Team Ties / Lunch: it cannot land, so no dock
       if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
       if (b && b.mdSafe && b.mdToday && (b.mdToday.state === 'up' || b.mdBonus)) { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
@@ -694,6 +695,7 @@ export function makeMyDayScene(GameScene) {
     }
     update(time, delta) {
       if (this.mdPilot) this.mdPilot.step(time);   // 5.7.22: autoplay steers (the same steer input as a finger) and the run log watches, before the guy moves
+      this.mdCatStep(time);   // 5.7.36: the cat leaps for a flexible balloon about to land, before the floor check below
       super.update(time, delta);
       for (const b of this.balloons) {
         if (!b.body) continue;
@@ -736,7 +738,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLockedTo = null;
       if (this.mdPilot) this.mdPilot.destroy();
       this.mdMode = 'today';
-      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
+      this.today = { ...day, tvs: getTvs(), speedMul: getSpeedMul(), cat: getCat() ? { saves: 0 } : null, clock: day.wake, over: false, leavers: [], wonOrder: [], summary: null };
       this.dayCents = 0; this.earnedCents = 0; this.spentCents = 0; this.dockedCents = 0; this.helperCents = 0; this.moneyShown = 0; this.saraSmiles = 0; this.mdMoneyText();
       const mk = (size, color, weight) => this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: size, color, fontStyle: weight || 'normal' });
       this.mdClockText = mk('19px', '#eceae4', 'bold').setOrigin(0.5, 0).setPosition(WIDTH / 2, 8).setDepth(9);
@@ -750,7 +752,7 @@ export function makeMyDayScene(GameScene) {
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
-      this.mdLunchUiInit(); this.mdHatChipSync(); this.mdTvIconSync();
+      this.mdLunchUiInit(); this.mdHatChipSync(); this.mdTvIconSync(); this.mdCatInit();
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -874,7 +876,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today;
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
-      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdTvIconDestroy();
+      this.mdLunchUiDestroy(); this.mdHatChipDestroy(); this.mdTvIconDestroy(); this.mdCatDestroy();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1126,12 +1128,78 @@ export function makeMyDayScene(GameScene) {
       if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
     }
+    // ---- 5.7.36 the cat helper (25 stars). Cosmetic body, one real effect: once per day (CAT.savesPerDay) it bats a flexible balloon back up just before it lands ----
+    mdCatInit() {
+      this.mdCatDestroy(); const t = this.today; if (!t || !t.cat) return;
+      this.mdCat = { g: this.add.graphics().setDepth(4.5), x: WIDTH - WALL - CAT.homeInset, home: WIDTH - WALL - CAT.homeInset, face: -1, mode: 'sit', air: 0, reach: 0, b: null };
+      this.mdCatDraw(this.time ? this.time.now : 0);
+    }
+    mdCatDestroy() { if (this.mdCat && this.mdCat.g) this.mdCat.g.destroy(); this.mdCat = null; }
+    mdCatDraw(now) { const c = this.mdCat; if (!c) return; c.g.clear(); c.g.setDepth(c.mode === 'leap' ? 8 : 4.5); drawCat(c.g, { x: c.x, y: FLOOR_Y, face: c.face, now, mode: c.mode === 'back' ? (c.air > 2 ? 'leap' : 'run') : c.mode, reach: c.mode === 'back' ? 1 : c.reach, air: c.air }); }
+    mdCatEligible(b) {   // a falling, flexible chore / TV show that he is not about to catch himself
+      const it = b && b.mdToday, t = this.today; if (!it || !t || !t.cat || !b.body || t.over) return false;
+      if (it.state !== 'up' || !it.flexible || it.slowFall || it.lockMins || it.pay === 'work' || it.pay === 'ref' || it.pay === 'spark' || it.meeting || it.tetherTo || it.pausesWork || it.legs || it.oneHit) return false;
+      if (b.mdSafe || b.mdBonus || b.mdLockRise || b.mdLunch || b.mdWorkPaused || b.pinned || b.locked) return false;
+      if (it.isTv && this.mdTvBlocked(it)) return false;   // a show that cannot be counted now (all TVs busy) is not worth the cat's one save
+      return true;
+    }
+    mdCatUnder(b) { return Math.abs(this.guy.body.center.x - b.body.center.x) <= CAT.underPx; }
+    mdCatStep(time) {
+      const t = this.today, c = this.mdCat; if (!t || !c || this.mdMode !== 'today') return;
+      if (c.mode === 'sit' && t.cat.saves < CAT.savesPerDay && !t.over) {
+        for (const b of this.balloons) {
+          if (!this.mdCatEligible(b) || b.body.velocity.y <= 0 || this.mdCatUnder(b)) continue;
+          const rem = FLOOR_Y - b.body.bottom, dur = CAT.leapBase + Math.abs(b.body.center.x - c.x) * CAT.leapPerPx;
+          if (rem <= b.body.velocity.y * dur + CAT.leadPx) { c.mode = 'leap'; c.b = b; c.t0 = time; c.dur = dur; c.x0 = c.x; c.face = Math.sign(b.body.center.x - c.x) || c.face; break; }
+        }
+      }
+      if (c.mode === 'leap') {
+        const b = c.b, ok = b && b.body && this.balloons.includes(b) && this.mdCatEligible(b) && b.body.velocity.y > 0 && !this.mdCatUnder(b);
+        if (!ok) { c.mode = 'back'; c.b = null; c.air = 0; c.reach = 0; }   // he got there first (or it left play): the save is not used
+        else {
+          const p = Math.min(1, (time - c.t0) / 1000 / c.dur), e = 1 - (1 - p) * (1 - p);
+          c.x = c.x0 + (b.body.center.x - c.x0) * e; c.face = Math.sign(b.body.center.x - c.x0) || c.face;
+          c.air = Math.max(0, FLOOR_Y - b.body.bottom - 30) * e + Math.sin(p * Math.PI) * 5; c.reach = p;   // the paw (about 30 px above its feet) meets the bottom of the balloon
+          if (p >= 1 || FLOOR_Y - b.body.bottom <= 26) this.mdCatBat(b, time);
+        }
+      } else if (c.mode === 'back') {
+        const d = c.home - c.x; c.face = Math.sign(d) || c.face;
+        if (Math.abs(d) < 3) { c.x = c.home; c.mode = 'sit'; c.face = -1; } else c.x += Math.sign(d) * Math.min(Math.abs(d), 330 * Math.min(0.05, (this.game.loop.delta || 16) / 1000));
+        if (c.mode === 'back' && c.air > 0) c.air = Math.max(0, c.air - 220 * Math.min(0.05, (this.game.loop.delta || 16) / 1000));
+      }
+      this.mdCatDraw(time);
+    }
+    mdCatBat(b, time) {   // the swat: back up once, a normal fall again; not one of his taps (no tapCount / hits)
+      const t = this.today, c = this.mdCat, it = b.mdToday; if (!t || !t.cat || !it) return;
+      t.cat.saves += 1; it.catSaves = (it.catSaves || 0) + 1;
+      const x = b.body.center.x, y = b.body.bottom;
+      this.mdRebound(b); b.mdFalling = false;
+      if (c) { c.mode = 'back'; c.b = null; c.air = Math.max(0, FLOOR_Y - y - 30); c.reach = 1; }
+      Rec.event(this.time.now, 'myday-cat-save', { title: it.title });
+      this.mdPawPop(x, y);
+    }
+    mdCatBatNow(b) {   // the balloon reached the floor before the leap landed: the cat still gets it (only while it has its save)
+      const t = this.today, c = this.mdCat; if (!t || !t.cat || !c || t.cat.saves >= CAT.savesPerDay || !this.mdCatEligible(b)) return false;
+      if (this.mdCatUnder(b) && b.body.velocity.y <= 0) return false;
+      c.x = b.body.center.x; this.mdCatBat(b, this.time.now); return true;
+    }
+    mdPawPop(x, y) {   // a small paw pop and "Cat save!"
+      const cx = Math.min(WIDTH - 50, Math.max(50, x)), cy = Math.max(110, y - 36);
+      const g = this.add.graphics().setDepth(9.5).setPosition(cx, cy);
+      g.fillStyle(0xffd9a8, 1).lineStyle(1.5, 0x2a1a0e, 1).fillEllipse(0, 3, 13, 11).strokeEllipse(0, 3, 13, 11);
+      for (const [dx, dy] of [[-8, -6], [-2.8, -10], [2.8, -10], [8, -6]]) g.fillCircle(dx, dy, 3.2).strokeCircle(dx, dy, 3.2);
+      g.setScale(0.3); this.tweens.add({ targets: g, scale: 1.3, duration: 200, ease: 'Back.Out' });
+      this.tweens.add({ targets: g, y: g.y - 40, alpha: 0, delay: 600, duration: 800, onComplete: () => g.destroy() });
+      const tx = this.add.text(cx, cy + 22, 'Cat save!', { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#ffb866', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9.5);
+      this.tweens.add({ targets: tx, y: tx.y - 36, alpha: 0, delay: 700, duration: 900, onComplete: () => tx.destroy() });
+    }
     // ---- hats (5.7.32 LED beanie at 5 stars, 5.7.34 clip-light cap at 15): cosmetic only, one at a time. The newest one is worn the moment it is earned; a small chip top left cycles
     // the earned hats and then none, and the choice is saved on the device ----
     mdHatRefresh(prog, justUnlocked = false) {
       const pr = prog || progressNow({ seed: debugSeed() });
       this.mdHatReached = pr.reached;
       setSpeedMul(Math.max(1, ...pr.reached.map((u) => u.speedMul || 0)));   // 5.7.35: Running shoes; counts from the next day like the TVs
+      setCat(pr.reached.some((u) => u.cat));   // 5.7.36: the cat helper; on from the next day (today.cat is fixed at day start)
       setShoes(pr.reached.some((u) => u.shoes));   // the shoes are drawn as soon as they are earned
       setTvs(Math.max(TVS, ...pr.reached.map((u) => u.tvs || 0)));   // 5.7.33: the 2nd TV unlock; a day in play keeps the TVs it started with (today.tvs), so this counts from the next day
       if (this.mdHatChoice === undefined) this.mdHatChoice = loadHatChoice();
@@ -1217,7 +1285,9 @@ export function makeMyDayScene(GameScene) {
         objs.push(lbl);
       });
       objs.push(tx(560, `Wallet ${fmtMoney(this.wallet.cents)}`, '13px', '#f2c94c', true));
-      if ((this.saraSmiles || 0) > 0 || t.items.some((i) => i.lockMins)) objs.push(tx(577, `Sara smiles: ${this.saraSmiles || 0}` + (prog.valid && prog.bestSmiles > (this.saraSmiles || 0) ? `  \u00b7  best ${prog.bestSmiles}` : ''), '11px', '#ff9fbd', true));   // 5.7.30: bonus taps on Lights; no money, no stars
+      const smilesTxt = ((this.saraSmiles || 0) > 0 || t.items.some((i) => i.lockMins)) ? `Sara smiles: ${this.saraSmiles || 0}` + (prog.valid && prog.bestSmiles > (this.saraSmiles || 0) ? `  \u00b7  best ${prog.bestSmiles}` : '') : '';   // 5.7.30: bonus taps on Lights; no money, no stars
+      const catTxt = t.cat ? `Cat saves: ${t.cat.saves}/${CAT.savesPerDay}` : '';   // 5.7.36: only on a day the cat was out
+      if (smilesTxt || catTxt) objs.push(tx(577, [smilesTxt, catTxt].filter(Boolean).join('  \u00b7  '), '11px', smilesTxt ? '#ff9fbd' : '#ffb866', true));
       objs.push(tx(594, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
       t.summary = { progress: prog, smiles: this.saraSmiles || 0, stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
