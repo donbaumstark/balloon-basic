@@ -37,8 +37,8 @@ export const hitWobble = (ms) => {
 // A skin has a PALETTE (colors laid over CHARACTER.colors) and a LOOK (shape and outfit flags this file reads while drawing). Everything is draw only, painted
 // over the same invisible box, so hit boxes, reach, speed and both arms are unchanged. To add a skin: a palette + a look here, then an entry in myday.js MD_SKINS.
 // DEAN (a prank skin, from private photos that are NOT in the repo; only the cartoon is): stocky, broad and round-faced, short brown hair swept back, a short beard,
-// no glasses; dressed as "the Dude": a loose open plaid bathrobe over a baggy faded white V-neck, baggy khaki shorts, black-and-white slides, sunglasses pushed up
-// on his head, and a wide-eyed, raised-brow stare.
+// no glasses, no sunglasses, no earbuds, no hat: just short brown hair and his face. Dressed as "the Dude": a loose open plaid bathrobe over a baggy faded white
+// V-neck, baggy khaki shorts, black-and-white slides, and a wide-eyed, raised-brow stare.
 export const SKIN_PALETTES = {
   dean: {
     hair: 0x5b4130, hairTop: 0x6d503b, skin: 0xf0c6a6, hands: 0xf3cbae, stubble: 0x5b4535, eyes: 0x5a3b22, cheeks: 0xe58a78, mouth: 0x4a1f1f,
@@ -47,7 +47,7 @@ export const SKIN_PALETTES = {
   },
 };
 export const SKIN_LOOKS = {
-  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true, cup: true, noGear: true, story: true },   // noGear: no hats, clip lights or earbuds of any tier are DRAWN on Dean (their effects still work); only the Dude outfit shows
+  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: false, wild: true, cup: true, noGear: true, story: true },   // 5.8.14: noGear + no shades: nothing on the head but hair and face (hats, clip lights, earbuds, sunglasses are not drawn); the Dude robe, V-neck, shorts and slides stay
 };
 // 5.8.8: the Dean White Russian. myday.js calls setCup({ t }) (seconds since the cup came out) while he stands idle, and setCup(null) the moment he moves or taps. Draw only.
 // 5.8.9: Dean's story. myday.js calls setStory({ sit (0..1), happy, t }) every frame while the skin is on: he always smiles (happy = laughing, for a moment after the referral card lands), sit takes him from standing to
@@ -261,8 +261,9 @@ export function drawKid(gg, body, opts) {
     gg.fillStyle(C.hair, 1).fillPoints(cap, true);
     gg.fillStyle(C.hairTop || C.hair, 0.7).fillEllipse(X(cx - face * 1.5), Y(cy - HR_Y * 0.82), W(HR_X * 1.0), Hh(HR_Y * 0.36));   // a sheen on the top
     gg.lineStyle(1.2 * u, 0x33241a, 0.8);
-    for (const k of [-3, -1.5, 0, 1.5, 3]) gg.lineBetween(X(cx + k * HR_X * 0.2), Y(hl(0.5 + k * 0.1) + 1.2), X(cx + k * HR_X * 0.26 - face * 2.2), Y(cy - HR_Y * 0.98 - 1.2 + Math.abs(k) * 0.5));   // strands swept back
-    for (const sd of [-1, 1]) gg.fillStyle(C.hair, 0.95).fillRect(X(cx + sd * (HR_X - 2.6)), Y(cy - 3), W(2.2), Hh(10));   // sideburns
+    gg.lineStyle(OW * 0.7, C.hairTop || C.hair, 0.95);
+    for (const k of [-3, -1.5, 0, 1.5, 3]) gg.lineBetween(X(cx + k * HR_X * 0.2), Y(hl(0.5 + k * 0.1) + 1.2), X(cx + k * HR_X * 0.26 - face * 2.2), Y(cy - HR_Y * 0.98 - 1.2 + Math.abs(k) * 0.5));   // strands swept back, in hair color (not a dark band)
+    for (const sd of [-1, 1]) { gg.fillStyle(C.hair, 1).fillEllipse(X(cx + sd * (HR_X - 1.8)), Y(cy + 1.2), W(4.8), Hh(13)); gg.fillStyle(C.hair, 0.95).fillRect(X(cx + sd * (HR_X - 2.6)), Y(cy - 3), W(2.6), Hh(11)); }   // 5.8.14: fuller brown side hair down to the ears, so the sides of the head read as hair (not a device)
   } else if (CHARACTER.hairStyle === 'buzz') {
     // a close buzz: stays inside the skull (not a beanie), thinner / lighter on the crown, no tuft
     // 5.7.28 (from his photos): short and a little high on the forehead, receding at the temples (a soft M), buzzed down the sides to the ears
@@ -311,7 +312,7 @@ export function drawKid(gg, body, opts) {
   }
   gg.lineStyle(OW, C.outline, 1).strokeEllipse(X(cx), Y(cy), W(HR_X * 2), Hh(HR_Y * 2));
   if (mad > 0) gg.fillStyle(0xe0453a, 0.5 * mad).fillEllipse(X(cx), Y(cy), W(HR_X * 2 - 1), Hh(HR_Y * 2 - 1));   // Dean, angry: the face goes red
-  if (LK && LK.shades) {   // Dean: dark sunglasses pushed up on his head (a hat covers them)
+  if (LK && LK.shades) {   // 5.8.14: off for Dean (nothing on the head but hair and face)
     const gy = cy - HR_Y * 0.7, gf = C.glassFrame || 0x17171a;
     gg.lineStyle(1.8 * u, gf, 1).lineBetween(X(cx - 11.6), Y(gy - 0.4), X(cx - HR_X + 0.8), Y(gy + 3.6)).lineBetween(X(cx + 11.6), Y(gy - 0.4), X(cx + HR_X - 0.8), Y(gy + 3.6));   // the arms
     for (const sd of [-1, 1]) { gg.fillStyle(gf, 1).fillEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.lineStyle(OW * 0.6, 0x6a6d75, 1).strokeEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.fillStyle(0xffffff, 0.55).fillEllipse(X(cx + sd * 6.6 - 2.2), Y(gy - 1.1), W(3.4), Hh(1.3)); }
@@ -454,7 +455,12 @@ export function drawKid(gg, body, opts) {
     gg.lineStyle(1.5 * u, 0xc8261c, 0.95); const vx = cx + 8.4, vy = cy - HR_Y * 0.62;
     gg.lineBetween(X(vx), Y(vy), X(vx + 3), Y(vy + 2.6)).lineBetween(X(vx + 3), Y(vy), X(vx), Y(vy + 2.6)).lineBetween(X(vx + 1.5), Y(vy - 1), X(vx + 1.5), Y(vy + 3.6));
   }
-  if (mad > 0.85) for (const side of [-1, 1]) for (let i = 0; i < 3; i += 1) { const k = ((now / 700) + i / 3) % 1; gg.fillStyle(0xffffff, 0.7 * (1 - k)).fillCircle(X(cx + side * (HR_X + 1.5 + k * 3)), Y(cy - 1 - k * 15), (1.3 + k * 1.6) * u); }
+  if (mad > 0.85) {   // 5.8.14: cartoon steam rises from the crown (soft puffs, not gray pods at the ears)
+    for (const side of [-0.5, 0.5]) for (let i = 0; i < 3; i += 1) {
+      const k = ((now / 700) + i / 3) % 1, sx = cx + side * HR_X * 0.4 + Math.sin((now / 220) + i + side) * 1.6, sy = cy - HR_Y - 3 - k * 14;
+      gg.fillStyle(0xffffff, 0.55 * (1 - k)).fillEllipse(X(sx), Y(sy), W(2.4 + k * 2.2), Hh(1.5 + k * 1.3));
+    }
+  }
   if (tired > 0.3) for (let i = 0; i < 2; i += 1) { const k = ((now / 900) + i / 2) % 1; gg.fillStyle(0x8fd3ff, 0.85 * (1 - k * 0.7)).fillCircle(X(cx - face * (HR_X - 1.5) - 2 * i), Y(cy - 6 + k * 16), (1.4 + 0.5 * (1 - k)) * u); }   // sweat
   // 5.7.28: light gray ear-hook earbuds: a small pod at the ear canal and a hook that loops over the top of the ear
   if (CHARACTER.earbuds && !NPC && !(LK && LK.noGear)) {

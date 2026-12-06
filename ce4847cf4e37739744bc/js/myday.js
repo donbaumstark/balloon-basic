@@ -579,10 +579,12 @@ export function makeMyDayScene(GameScene) {
       return held >= this.mdShowSlots();
     }
     mdCatchFx(b, y, time) {
+      if (this.mdSkinOn()) return;   // 5.8.14: no catch-hint ring (or buzz) in Dean mode — it reads as HUD
       b.mdFx = { x: b.body.center.x, y, at: time, n: b.mdBounces || 0 };
       if (FEEL.buzzMs > 0 && typeof navigator !== 'undefined' && navigator.vibrate) { try { navigator.vibrate(FEEL.buzzMs); } catch (e) { /* no haptics here */ } }
     }
     mdDrawCatchFx(g, b) {   // 5.7.25: a ring and a few sparks at the touch point, in the balloon's color, gone in ringSecs
+      if (this.mdSkinOn()) return;   // 5.8.14: hidden in Dean mode
       const f = b.mdFx; if (!f || !this.time) return;
       const k = (this.time.now - f.at) / (FEEL.ringSecs * 1000);
       if (k < 0 || k >= 1) return;
@@ -827,7 +829,7 @@ export function makeMyDayScene(GameScene) {
           else { L.fillStyle(0xffffff, 1).fillRect(x - 5, fy - 13, 10, 13); L.fillStyle(0xd8362f, 1).fillRect(x - 5, fy - 9, 10, 3).fillRect(x - 5, fy - 3, 10, 3); L.lineStyle(1, 0x141a22, 0.9).strokeRect(x - 5, fy - 13, 10, 13); L.lineStyle(1.6, 0xd8362f, 1).lineBetween(x + 1, fy - 13, x + 5, fy - 19); }
         }
       }
-      if (act >= 5) this.mdDrawCouchTv(time); else if (this.mdCouchG) this.mdCouchG.clear();
+      if (act >= 5) this.mdDrawCouchTv(time); else if (this.mdCouchG) { this.mdCouchG.clear(); this.mdCouchG.setVisible(false); }   // 5.8.14: the couch and TV do not exist at all until Act 5 (the give-up)
     }
     mdDrawRobot(n, g, o, time) {   // a sleek white-and-black humanoid helper: generic, no logo, no name; it steps out of the burst, then raises its hands and rearranges atoms
       const F = SKIN_DEAN.story.finale, x = o.rx, fy = FLOOR_Y, face = -o.side, w = Math.sin(o.phase) * 5, up = o.state === 'atoms' ? 1 : 0;
@@ -875,7 +877,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdDrawCouchTv(time) {   // a green couch on the left (backrest behind him), and a TV on a stand on the right running a made-up city driving game (no real logo or name)
       if (!this.mdCouchG) this.mdCouchG = this.add.graphics().setDepth(1.4);
-      const g = this.mdCouchG, S = SKIN_DEAN.story, cx = S.couchX, fy = FLOOR_Y; g.clear();
+      const g = this.mdCouchG, S = SKIN_DEAN.story, cx = S.couchX, fy = FLOOR_Y; g.setVisible(true).clear();
       const fr = (x, y, w, h, r, fill, line) => { g.fillStyle(fill, 1).fillRoundedRect(x, y, w, h, r); g.lineStyle(2, line || 0x141a22, 1).strokeRoundedRect(x, y, w, h, r); };
       fr(cx - 34, fy - 56, 20, 46, 7, 0x4f6a48);   // backrest
       fr(cx - 36, fy - 14, 76, 13, 5, 0x5d7a54);   // seat cushion
