@@ -4,7 +4,7 @@
 import { STARS } from './config.js?v=20261201v5cil';
 
 export const STARS_KEY = 'balloon3.stars.v1';
-export const HAT_KEY = 'balloon3.hat.v1';   // 5.7.32: wear the unlocked hat? { v:1, on: bool }; no entry = on (default on once unlocked)
+export const HAT_KEY = 'balloon3.hat.v1';   // 5.7.32/5.7.34: which hat is worn (see loadHatChoice)
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const int = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(n) || 0)));
 const store = () => { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch (e) { return null; } };
@@ -54,6 +54,30 @@ export function recordDay(date, stars, smiles, { write = true, ls = store(), now
   return fin();
 }
 
-// the wear toggle (device preference). Default on; only an explicit off turns it off.
-export function loadHatOn(ls = store()) { try { const r = JSON.parse((ls && ls.getItem(HAT_KEY)) || 'null'); return !(r && r.on === false); } catch (e) { return true; } }
-export function saveHatOn(on, ls = store()) { try { if (ls) { ls.setItem(HAT_KEY, JSON.stringify({ v: 1, on: !!on })); return true; } } catch (e) { /* private mode */ } return false; }
+// 5.7.34 the hat choice (device preference): one hat at a time. Saved as { v:2, hat:'<id>' | 'none' }; no entry = the newest unlocked hat.
+// An old 5.7.32 entry { v:1, on:false } means "no hat"; { v:1, on:true } was the default, so it counts as no choice yet.
+export const HAT_NONE = 'none';
+export function loadHatChoice(ls = store()) {
+  try {
+    const r = JSON.parse((ls && ls.getItem(HAT_KEY)) || 'null');
+    if (r && typeof r === 'object') {
+      if (typeof r.hat === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(r.hat)) return r.hat;
+      if (r.on === false) return HAT_NONE;
+    }
+  } catch (e) { /* unreadable: no choice */ }
+  return null;
+}
+export function saveHatChoice(hat, ls = store()) { try { if (ls) { ls.setItem(HAT_KEY, JSON.stringify({ v: 2, hat: String(hat || HAT_NONE).slice(0, 24) })); return true; } } catch (e) { /* private mode */ } return false; }
+// the hats he has earned (config entries with chip:), oldest first, and which one is worn now (the saved choice if it is still earned, else the newest)
+export const hatsReached = (reached) => (reached || []).filter((u) => u && u.chip);
+export function hatNow(reached, choice) {
+  const hats = hatsReached(reached);
+  if (!hats.length) return null;
+  if (choice === HAT_NONE) return HAT_NONE;
+  return (hats.find((h) => h.id === choice) || hats[hats.length - 1]).id;
+}
+// the next one in the cycle: each earned hat in order, then none, then back to the first
+export function hatNext(reached, cur) {
+  const ids = [...hatsReached(reached).map((h) => h.id), HAT_NONE], i = ids.indexOf(cur);
+  return ids[(i + 1) % ids.length];
+}

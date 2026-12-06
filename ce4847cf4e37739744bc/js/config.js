@@ -184,8 +184,10 @@ export const STARS = {
   workMaxDocks: 2,      // Work still counts as kept with up to this many landings (each docks a half hour)
   // 5.7.32 star unlocks: each is earned when the saved Total stars (js/stars.js) reaches `stars`. The first: the LED beanie (cosmetic only). Later entries can gate things like the Spark board; there is no UI for locked items except the one report line "Next unlock".
   unlocks: [
-    { id: 'ledBeanie', name: 'LED beanie', stars: 5 },
-    { id: 'tv2', name: '2nd TV', stars: 10, tvs: 2 },   // 5.7.33: TVS becomes 2 (two overlapping shows can both be watched), from the next day
+    { id: 'ledBeanie', name: 'LED beanie', stars: 5, chip: 'Beanie' },
+    { id: 'tv2', name: '2nd TV', stars: 10, tvs: 2, note: '(from tomorrow)' },
+    { id: 'clipCap', name: 'Clip-light cap', stars: 15, chip: 'Cap' },   // 5.7.34: a black baseball cap with a clip-on LED light on the brim; hats are worn one at a time (the chip cycles Beanie, Cap, none)
+    //: TVS becomes 2 (two overlapping shows can both be watched), from the next day
   ],
 };
 // 5.7.29-30: optional bonus taps on Christmas Lights. After Lights is WON (its 2 taps, after the arrival lock) it can stay up to the end of its window; each extra tap is a "Sara smile" (a heart pops). No money, no stars.

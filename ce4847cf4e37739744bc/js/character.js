@@ -224,6 +224,38 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(0xffffff, 1).fillCircle(X(lx + dx), Y(ly + dy), 1.35 * u);
     }
   }
+  if (HAT === 'clipCap') {
+    // 5.7.34 clip-light cap (from his photo, drawn fresh, no label art): a black baseball cap, a curved brim, and a small black clip-on LED light on the brim edge
+    // with a lime-white strip. It sits over the hair; the face, ears, arms and hit boxes are untouched.
+    const BX = HR_X + 1.2, topY = cy - HR_Y - 2.4, rim = (t) => cy - 6.4 + t * t * 4.4;
+    const pts = (fn, n = 16, sc = 1) => { const o = []; for (let i = 0; i <= n; i += 1) { const t = -1 + (2 * i) / n; o.push({ x: X(cx + t * BX * sc), y: Y(fn(t)) }); } return o; };
+    const crown = [];
+    for (let i = 0; i <= 24; i += 1) { const a = Math.PI + (Math.PI * i) / 24, t = Math.cos(a); crown.push({ x: X(cx + t * BX), y: Y(rim(t) + Math.sin(a) * (rim(0) - topY)) }); }
+    const bot = pts(rim);
+    gg.fillStyle(0x1f2024, 1).fillPoints([...crown, ...bot.slice().reverse()], true);
+    gg.fillStyle(0x4a4e56, 0.6).fillEllipse(X(cx - 5.5), Y(topY + 5.2), W(11), Hh(5.6));   // soft sheen on the crown
+    for (const k of [-0.5, 0.5]) gg.lineStyle(0.8 * u, 0x3a3d43, 0.95).lineBetween(X(cx + k * BX * 0.2), Y(topY + 1.2), X(cx + k * BX * 0.95), Y(rim(k * 0.95) - 0.4));   // panel seams
+    gg.fillStyle(0x2d2f34, 1).fillCircle(X(cx), Y(topY + 0.6), 1.3 * u);                    // the button on top
+    gg.lineStyle(OW, C.outline, 1).strokePoints(crown, false);
+    gg.lineStyle(0.9 * u, 0x5c606a, 0.85).strokePoints(crown.slice(3, 22), false);   // a lighter rim so the black cap still reads on the dark room
+    // brim: a curved visor across the brow, a little wider and lower toward the way he faces
+    const bro = (t) => rim(t) + 4.2 - Math.abs(t) * 1.4 + (t * face > 0 ? 1.2 : 0);
+    const BS = 1.1, brim = [...pts((t) => rim(t) - 0.4, 16, BS), ...pts(bro, 16, BS).reverse()];
+    gg.fillStyle(0x0f1012, 1).fillPoints(brim, true);
+    gg.lineStyle(0.8 * u, 0x3b3d44, 0.9).strokePoints(pts((t) => bro(t) - 0.5, 16, BS).slice(2, 15), false);   // the stitched edge catches a little light
+    gg.lineStyle(OW, C.outline, 1).strokePoints(pts(bro, 16, BS), false);
+    gg.lineStyle(OW * 0.8, C.outline, 1).lineBetween(X(cx - BX * BS), Y(rim(-1) - 0.4), X(cx - BX * BS), Y(bro(-1))).lineBetween(X(cx + BX * BS), Y(rim(1) - 0.4), X(cx + BX * BS), Y(bro(1)));
+    // the clip-on light: two small prongs gripping the brim from above, a black housing on the edge, a lime-white strip, a soft glow below
+    const lx = cx - face * 3.2, ly = bro(-face * 0.25) - 0.2, pulse = 0.92 + 0.08 * Math.sin((now || 0) / 380);
+    gg.fillStyle(0xe6f77a, 0.07 * pulse).fillCircle(X(lx), Y(ly + 3), 15 * u);
+    gg.fillStyle(0xf2ffa6, 0.12 * pulse).fillCircle(X(lx), Y(ly + 2.4), 9 * u);
+    gg.lineStyle(1.5 * u, 0x0a0a0b, 1).lineBetween(X(lx - 4.2), Y(ly - 4.4), X(lx - 4.2), Y(ly - 0.8)).lineBetween(X(lx + 4.2), Y(ly - 4.4), X(lx + 4.2), Y(ly - 0.8));
+    gg.lineStyle(1.2 * u, 0x0a0a0b, 1).lineBetween(X(lx - 4.2), Y(ly - 4.4), X(lx - 6), Y(ly - 5.4));   // the clip's little hook
+    gg.fillStyle(0x0a0a0b, 1).fillRoundedRect(X(lx - 7), Y(ly - 1.2), W(14), Hh(5.6), 2 * u);
+    gg.lineStyle(0.8 * u, 0x3b3d44, 1).strokeRoundedRect(X(lx - 7), Y(ly - 1.2), W(14), Hh(5.6), 2 * u);
+    gg.fillStyle(0xd8f23a, 1).fillRoundedRect(X(lx - 5.4), Y(ly + 0.1), W(10.8), Hh(2.5), 1.1 * u);
+    gg.fillStyle(0xfbffd0, 1).fillRoundedRect(X(lx - 4.8), Y(ly + 0.35), W(9.6), Hh(1.1), 0.6 * u);
+  }
   // light jaw stubble
   if (CHARACTER.stubble) {
     const st = C.stubble || C.hair;

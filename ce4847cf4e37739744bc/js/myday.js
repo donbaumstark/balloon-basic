@@ -7,7 +7,7 @@ import * as Rec from './recorder.js?v=20261201v5cil';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cil';
 import { getSettings } from './settings.js?v=20261201v5cil';
 import { playChime } from './sound.js?v=20261201v5cil';
-import { recordDay, progressNow, debugSeed, loadHatOn, saveHatOn } from './stars.js?v=20261201v5cil';
+import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE } from './stars.js?v=20261201v5cil';
 import { setHat } from './character.js?v=20261201v5cil';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cil';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs } from './rules.js?v=20261201v5cil';   // 5.7.24 location rule + commitment
@@ -1122,20 +1122,24 @@ export function makeMyDayScene(GameScene) {
       if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
     }
-    // ---- 5.7.32 the LED beanie (first star unlock): cosmetic only. Worn by default once unlocked; a small chip top left toggles it and the choice is saved on the device ----
+    // ---- hats (5.7.32 LED beanie at 5 stars, 5.7.34 clip-light cap at 15): cosmetic only, one at a time. The newest one is worn the moment it is earned; a small chip top left cycles
+    // the earned hats and then none, and the choice is saved on the device ----
     mdHatRefresh(prog, justUnlocked = false) {
       const pr = prog || progressNow({ seed: debugSeed() });
-      this.mdHatAvail = pr.reached.some((u) => u.id === 'ledBeanie');
+      this.mdHatReached = pr.reached;
       setTvs(Math.max(TVS, ...pr.reached.map((u) => u.tvs || 0)));   // 5.7.33: the 2nd TV unlock; a day in play keeps the TVs it started with (today.tvs), so this counts from the next day
-      if (this.mdHatOn === undefined) this.mdHatOn = loadHatOn();
-      if (justUnlocked) { this.mdHatOn = true; if (!this.mdSaveOff()) saveHatOn(true); }   // default on the moment it is earned
-      setHat(this.mdHatAvail && this.mdHatOn ? 'ledBeanie' : null);
+      if (this.mdHatChoice === undefined) this.mdHatChoice = loadHatChoice();
+      const fresh = justUnlocked && hatsReached(pr.newUnlocks).length;   // a hat earned just now: wear the newest
+      if (fresh) { this.mdHatChoice = hatsReached(pr.newUnlocks).pop().id; if (!this.mdSaveOff()) saveHatChoice(this.mdHatChoice); }
+      this.mdHatWorn = hatNow(pr.reached, this.mdHatChoice);   // null = no hat earned yet; 'none' = chosen bare
+      setHat(this.mdHatWorn && this.mdHatWorn !== HAT_NONE ? this.mdHatWorn : null);
       this.mdHatChipSync();
     }
     mdHatToggle() {
-      if (!this.mdHatAvail) return;
-      this.mdHatOn = !this.mdHatOn; setHat(this.mdHatOn ? 'ledBeanie' : null);
-      if (!this.mdSaveOff()) saveHatOn(this.mdHatOn);   // autoplay and test runs never write
+      if (!this.mdHatWorn) return;
+      this.mdHatChoice = hatNext(this.mdHatReached, this.mdHatWorn); this.mdHatWorn = this.mdHatChoice;
+      setHat(this.mdHatWorn !== HAT_NONE ? this.mdHatWorn : null);
+      if (!this.mdSaveOff()) saveHatChoice(this.mdHatChoice);   // autoplay and test runs never write
       this.mdHatChipSync();
     }
     // 5.7.33: a small TV icon with the count ("x2") once he has a second TV; nothing is drawn with just one
@@ -1153,7 +1157,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdHatChipDestroy() { for (const o of [this.mdHatChip, this.mdHatChipText]) if (o) o.destroy(); this.mdHatChip = this.mdHatChipText = null; }
     mdHatChipSync() {
-      const want = !!(this.mdHatAvail && this.mdMode === 'today' && this.today);
+      const want = !!(this.mdHatWorn && this.mdMode === 'today' && this.today);
       if (!want) { this.mdHatChipDestroy(); return; }
       if (!this.mdHatChip) {
         const cx = 60, cy = 62;
@@ -1161,9 +1165,10 @@ export function makeMyDayScene(GameScene) {
         this.mdHatChip.mdUi = true; this.mdHatChip.on('pointerdown', () => this.mdHatToggle());
         this.mdHatChipText = this.add.text(cx, cy, '', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#bfeaff' }).setOrigin(0.5).setDepth(11);
       }
-      const txt = `Beanie ${this.mdHatOn ? 'on' : 'off'}`;
+      const on = this.mdHatWorn !== HAT_NONE, h = hatsReached(this.mdHatReached).find((u) => u.id === this.mdHatWorn);
+      const txt = on ? `Hat: ${h ? h.chip : ''}` : 'Hat: none';
       if (this.mdHatChipText.text !== txt) this.mdHatChipText.setText(txt);
-      this.mdHatChip.setAlpha(this.mdHatOn ? 1 : 0.65); this.mdHatChipText.setAlpha(this.mdHatOn ? 1 : 0.65);
+      this.mdHatChip.setAlpha(on ? 1 : 0.65); this.mdHatChipText.setAlpha(on ? 1 : 0.65);
     }
     mdSaveOff() {   // 5.7.31: autoplay and test runs never write saved progress (?save=1 forces saving, for testing the saving itself)
       let q = null; try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
@@ -1187,9 +1192,12 @@ export function makeMyDayScene(GameScene) {
         if (prog.newBest) objs.push(this.add.text(bt.x + bt.width / 2 + 8, 260, 'New best!', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#7ee08a', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(21));
         else if (noSave) objs.push(this.add.text(bt.x + bt.width / 2 + 8, 260, 'not saved', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#7d8590' }).setOrigin(0, 0.5).setDepth(21));
         objs.push(tx(277, `Total stars: ${prog.total}`, '11px', '#c9d1c9', false));
-        if (prog.newUnlocks.length) objs.push(tx(295, `Unlocked: ${prog.newUnlocks.map((u) => u.name).join(', ')}!`, '14px', '#8ee3ff', true));   // 5.7.32: said once, the moment the total reaches it
+        if (prog.newUnlocks.length) {   // 5.7.34: an unlock that starts later says so, e.g. "Unlocked: 2nd TV! (from tomorrow)"
+          const nu = prog.newUnlocks, line = nu.length === 1 ? `${nu[0].name}!${nu[0].note ? ' ' + nu[0].note : ''}` : `${nu.map((u) => u.name + (u.note ? ' ' + u.note : '')).join(', ')}!`;
+          objs.push(tx(295, `Unlocked: ${line}`, line.length > 30 ? '12px' : '14px', '#8ee3ff', true));
+        }   // 5.7.32: said once, the moment the total reaches it
         else if (prog.next) objs.push(tx(294, `Next unlock: ${prog.next.name}, ${Math.min(prog.total, prog.next.stars)}/${prog.next.stars} stars`, '10px', '#8ecbff', false));
-        this.mdHatRefresh(prog, prog.newUnlocks.some((u) => u.id === 'ledBeanie'));
+        this.mdHatRefresh(prog, prog.newUnlocks.length > 0);
       }
       const g = this.add.graphics().setDepth(21); objs.push(g);
       t.items.forEach((it, i) => {
