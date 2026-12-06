@@ -22,7 +22,7 @@ export const getBuds = () => BUDS;
 let BEATS = false;
 export const setBeats = (on) => { BEATS = !!on; };
 export const getBeats = () => BEATS;
-// 5.9.4: bought glasses worn on the face. Draw only; myday.js sets this after a paid (or free) catch. Drawn on the default look and on Dean (noGear does not hide these).
+// 5.9.4: bought glasses worn on the face. Draw only; myday.js sets this after a paid (or free) catch. Hidden when the skin sets showGear: false (Dean).
 let FACE_GLASSES = false;
 export const setGlasses = (on) => { FACE_GLASSES = !!on; };
 export const getGlasses = () => FACE_GLASSES;
@@ -51,7 +51,7 @@ export const SKIN_PALETTES = {
   },
 };
 export const SKIN_LOOKS = {
-  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: false, wild: true, cup: true, noGear: true, story: true },   // 5.8.14: noGear + no shades: nothing on the head but hair and face (hats, clip lights, earbuds, sunglasses are not drawn); the Dude robe, V-neck, shorts and slides stay
+  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: false, wild: true, cup: true, noGear: true, showGear: false, story: true },   // 5.8.14 / 5.9.5: showGear:false (and noGear): nothing on the head or face — no hat, glasses, earbuds, or other gear; the Dude robe, V-neck, shorts and slides stay. Gear effects can still apply.
 };
 // 5.8.8: the Dean White Russian. myday.js calls setCup({ t }) (seconds since the cup came out) while he stands idle, and setCup(null) the moment he moves or taps. Draw only.
 // 5.8.9: Dean's story. myday.js calls setStory({ sit (0..1), happy, t }) every frame while the skin is on: he always smiles (happy = laughing, for a moment after the referral card lands), sit takes him from standing to
@@ -70,6 +70,7 @@ export function drawKid(gg, body, opts) {
   const NPC = !!opts.npc;   // 5.8.9: Don, the helper, is the normal character with no accessories (hats, earbuds, orange shoes). LK stays null so every shape fallback is the normal path — a truthy stub look was leaving headW/torsoHalf undefined and he drew as a dark oval.
   const C = NPC ? CHARACTER.colors : skinColors(CHARACTER.colors);
   const LK = NPC ? null : SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
+  const showGear = !(LK && LK.showGear === false);   // 5.9.5: a skin may hide all head/face gear (Dean: showGear:false); effects still apply, only the drawing is skipped
   const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5, wave = (!seated && ST && ST.wave && ST.wave.dur > 0) ? ST.wave : null, waveK = wave ? clamp(wave.t / wave.dur, 0, 1) : 0, waveFlick = wave ? Math.abs(Math.sin(waveK * Math.PI * (wave.flicks || 2))) : 0;
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
@@ -322,7 +323,21 @@ export function drawKid(gg, body, opts) {
     for (const sd of [-1, 1]) { gg.fillStyle(gf, 1).fillEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.lineStyle(OW * 0.6, 0x6a6d75, 1).strokeEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.fillStyle(0xffffff, 0.55).fillEllipse(X(cx + sd * 6.6 - 2.2), Y(gy - 1.1), W(3.4), Hh(1.3)); }
     gg.lineStyle(1.6 * u, gf, 1).lineBetween(X(cx - 1.2), Y(gy - 0.6), X(cx + 1.2), Y(gy - 0.6));   // the bridge
   }
-  if (!NPC && !(LK && LK.noGear) && HAT === 'ledBeanie') {
+  if (!NPC && showGear && HAT === 'beanie') {   // 5.9.5: the free basic hat — a plain knit beanie, no light. Hidden when the skin sets showGear: false. Face, ears, arms and hit boxes stay untouched.
+    const BX = HR_X + 1.3, topY = cy - HR_Y - 2.2, cuffB = (tt) => cy - 6 + tt * tt * 4.6, cuffT = (tt) => cuffB(tt) - 8.4;
+    const edge = (fn) => { const pts = []; for (let i = 0; i <= 16; i += 1) { const tt = -1 + (2 * i) / 16; pts.push({ x: X(cx + tt * BX), y: Y(fn(tt)) }); } return pts; };
+    const top = edge(cuffT), bot = edge(cuffB);
+    const crown = [];
+    for (let i = 0; i <= 24; i += 1) { const a = Math.PI + (Math.PI * i) / 24, tt = Math.cos(a); crown.push({ x: X(cx + tt * BX), y: Y(cuffT(tt) + Math.sin(a) * (cuffT(0) - topY)) }); }
+    gg.fillStyle(0x6d7682, 1).fillPoints([...crown, ...top.slice().reverse()], true);
+    gg.fillStyle(0x9aa3ae, 0.55).fillEllipse(X(cx - 5), Y(topY + 5.5), W(11), Hh(6));
+    for (let k = -4; k <= 4; k += 1) { const tt = k / 4.6; gg.lineStyle(0.7 * u, 0x4e555e, 0.55).lineBetween(X(cx + tt * BX * 0.9), Y(cuffT(tt) - 0.4), X(cx + tt * BX * 0.6), Y(topY + 2.6 + Math.abs(tt) * 5)); }
+    gg.fillStyle(0x555c66, 1).fillPoints([...top, ...bot.slice().reverse()], true);
+    for (let k = -9; k <= 9; k += 1) { const tt = k / 9.6; gg.lineStyle(0.7 * u, 0x3d434b, 0.55).lineBetween(X(cx + tt * BX), Y(cuffT(tt) + 0.5), X(cx + tt * BX), Y(cuffB(tt) - 0.5)); }
+    gg.lineStyle(0.9 * u, 0xc4c9d0, 0.9).strokePoints(top, false);
+    gg.lineStyle(OW, C.outline, 1).strokePoints([...crown], false).strokePoints(bot, false);
+    gg.lineStyle(OW * 0.8, C.outline, 1).lineBetween(X(cx - BX), Y(cuffT(-1)), X(cx - BX), Y(cuffB(-1))).lineBetween(X(cx + BX), Y(cuffT(1)), X(cx + BX), Y(cuffB(1)));
+  } else if (!NPC && showGear && !(LK && LK.noGear) && HAT === 'ledBeanie') {
     // 5.7.32 LED beanie (from his photo, drawn fresh, no label art): a charcoal knit beanie with a folded ribbed cuff to the brow and a small
     // rounded light panel on the front with four bright LEDs and a soft cool glow. It sits over the hair; the face, ears, arms and hit boxes are untouched.
     const BX = HR_X + 1.3, topY = cy - HR_Y - 2.2, cuffB = (t) => cy - 6 + t * t * 4.6, cuffT = (t) => cuffB(t) - 8.4;
@@ -354,7 +369,7 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(0xffffff, 1).fillCircle(X(lx + dx), Y(ly + dy), 1.35 * u);
     }
   }
-  if (!NPC && !(LK && LK.noGear) && HAT === 'clipCap') {
+  if (!NPC && showGear && !(LK && LK.noGear) && HAT === 'clipCap') {
     // 5.7.34 clip-light cap (from his photo, drawn fresh, no label art): a black baseball cap, a curved brim, and a small black clip-on LED light on the brim edge
     // with a lime-white strip. It sits over the hair; the face, ears, arms and hit boxes are untouched.
     const BX = HR_X + 1.2, topY = cy - HR_Y - 2.4, rim = (t) => cy - 6.4 + t * t * 4.4;
@@ -437,7 +452,7 @@ export function drawKid(gg, body, opts) {
       gg.lineStyle(3.4 * u, C.hair, 1).strokePoints(br, false, false);
     }
   }
-  if (!NPC && FACE_GLASSES) {   // 5.9.4: bought glasses sit on the eyes (default skin and Dean). Bold plain frames, same look as the falling pair.
+  if (!NPC && showGear && FACE_GLASSES) {   // 5.9.4: bought glasses sit on the eyes. Hidden when the skin sets showGear: false. Bold plain frames, same look as the falling pair.
     const gy = ey + 0.15, sep = ex, rx = (LK && LK.wild ? 6.4 : 5.6), ry = (LK && LK.wild ? 7.0 : 6.4);
     const gf = 0x1a1d1a, gold = 0xc4a36a;
     for (const side of [-1, 1]) {
@@ -480,7 +495,7 @@ export function drawKid(gg, body, opts) {
   }
   if (tired > 0.3) for (let i = 0; i < 2; i += 1) { const k = ((now / 900) + i / 2) % 1; gg.fillStyle(0x8fd3ff, 0.85 * (1 - k * 0.7)).fillCircle(X(cx - face * (HR_X - 1.5) - 2 * i), Y(cy - 6 + k * 16), (1.4 + 0.5 * (1 - k)) * u); }   // sweat
   // 5.7.28: light gray ear-hook earbuds: a small pod at the ear canal and a hook that loops over the top of the ear
-  if (CHARACTER.earbuds && !NPC && !(LK && LK.noGear)) {
+  if (CHARACTER.earbuds && !NPC && showGear && !(LK && LK.noGear)) {
     const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
     for (const side of [-1, 1]) {
       const ex = cx + side * (HR_X - 0.5), ey = cy + 3;   // the ear (an ellipse 3.6 x 4.2)

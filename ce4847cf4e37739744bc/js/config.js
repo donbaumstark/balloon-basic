@@ -505,6 +505,31 @@ export const GLASSES = {
 // 5.9.3: the AirPods upgrade in My Day Today. Catching a drop, already owning the 50-star earbuds, or ?pods=1
 // slows the WORLD (balloon fall/drift and the day clock) by worldMul; the guy's walk/run/hop stay at full speed.
 // Music is two WebAudio loops (no files): a fast stressful one until the upgrade is on, then a calm one.
+// 5.9.5: buyable gear, same pattern as the 5.9.4 glasses. Each item is data: a slot, a price
+// (0 = free, like the basic hat), how many drops, and an effect. Later gear (lighted hat, clothes, shoes)
+// plugs in here as another row. Catching a drop wears it in its slot; Path B grabs a pair it can afford, Path A ignores.
+export const GEAR = {
+  catchPx: 58,
+  fallSecs: 3.4,
+  seed: 5905,
+  items: [
+    {
+      id: 'beanie',           // the free basic hat: a plain beanie, keeps his head warm so he can go and Spark
+      slot: 'head',
+      drops: 1,
+      priceCents: 0,          // first / basic item is free; upgrades (lighted hat, etc.) will cost
+      firstFree: true,
+      prices: null,
+      stress: 1,
+      startMin: 10 * 60 + 10, // Work-only late morning, after the AirPods and first glasses windows
+      endMin: 11 * 60 + 20,
+      pathB: true,            // Path B grabs it if he can afford it (it is free)
+      pathA: false,           // Path A ignores it
+      sparkDrainMul: 0.75     // Spark evening only: energy/stamina drains this much of the usual My Day rate (0.75 = 25% slower). 1 = no change. Never applied outside Spark.
+    }
+  ]
+};
+
 export const AIRPODS = {
   worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower
   drop: true,           // a single catchable drop if the upgrade is not already owned
