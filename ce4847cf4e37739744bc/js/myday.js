@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, SPEED_MUL } from './config.js?v=20261201v5cjg';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL } from './config.js?v=20261201v5cjg';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjg';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjg';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjg';
@@ -9,6 +9,7 @@ import { getSettings } from './settings.js?v=20261201v5cjg';
 import { playChime, playSplat, playSquelch } from './sound.js?v=20261201v5cjg';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjg';
 import { setHat, setShoes, setBuds, setBeats, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjg';
+import { pathsRng, fakesAppend } from './paths.js?v=20261201v5cjg';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cjg';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cjg';   // 5.7.24 location rule + commitment
 
@@ -230,7 +231,8 @@ export function buildToday(data) {
       commitMins: Number.isFinite(Number(e.commitMins)) && Number(e.commitMins) > 0 ? Math.min(180, Math.max(1, Number(e.commitMins))) : null,
       overrides: ['flexible', 'movable', 'category', 'focus', 'exclusive', 'anchor', 'lockException', 'keepLoc', 'commitMins'].filter((k) => e[k] !== undefined), overrideNote: typeof e.overrideNote === 'string' ? e.overrideNote.slice(0, 200) : '',
       anchor: e.anchor === true, lockException: e.lockException === true,   // 5.7.22: the anchor balloon (autoplay keeps a time reserve for it); a balloon that still counts while he is locked at Lights
-      color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)) };
+      color: /^#[0-9a-f]{6}$/i.test(String(e.color)) ? e.color : '#7986cb', hours: all ? 12 : Math.min(MYDAY_HOURS_MAX, Math.max(6, Math.ceil((stop - start) / 60) + 3)),
+      mdPathX: Number.isFinite(Number(e.mdPathX)) ? Number(e.mdPathX) : undefined, mdDistract: e.mdDistract === true };   // 5.9.0: seeded drop x; look-alike distractions carry a hidden flag only the autoplay reads
   });
   rows.sort((a, b) => a.start - b.start || a.n - b.n);
   const items = rows.slice(0, data && Number.isFinite(data.max) ? data.max : TODAY_MAX).map((r, i) => ({ ...r, idx: i, state: 'waiting' }));
@@ -408,6 +410,7 @@ export function makeMyDayScene(GameScene) {
       if (b.mdLockRise) return false;   // 5.7.26: during Lights' 15-min lock the balloon is rising: touches do not count and cannot extend the lock
       const by0 = b.body ? b.body.center.y : 0;
       const hit = super.checkHit(time, s, b, body, who, hc);
+      if (hit && this.mdFakesOn() && who === 'guy' && b.mdToday) this.mdFakesOnCatch(b.mdToday);   // 5.9.0: same catch sound and bounce; a bad balloon also adds a small lingering drag
       if (hit && who === 'guy' && b.mdRise) {
         const bonus = !!(b.mdBonus && b.mdToday && b.mdToday.bonus);   // 5.7.30: a tap on Lights after its win: a Sara smile (no cost, no tap count, no new commitment)
         if (!bonus && b.mdToday && b.mdToday.cost) this.mdChargeCost(b.mdToday, { x: b.body.center.x, y: by0 });   // 5.7.25: catching Christmas Lights costs money
@@ -1014,7 +1017,9 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(LIGHT, 0.9).fillEllipse(x - 0.45 * r * wx, y + 0.38 * r * hy, 0.34 * r * wx, 0.2 * r * hy).fillEllipse(x - 0.28 * r * wx, y - 0.08 * r * hy, 0.28 * r * wx, 0.16 * r * hy).fillEllipse(x - 0.18 * r * wx, y - 0.5 * r * hy, 0.2 * r * wx, 0.12 * r * hy);   // little shines
     }
     drawBalloon(g, b) {
-      const sk = this.mdSkinDef(); if (sk && sk.balloon && b && b.body && this.mdSplatActive()) this[sk.balloon](g, b); else super.drawBalloon(g, b);
+      const sk = this.mdSkinDef();
+      if (this.mdFakesOn() && b && b.body && b.mdToday && b.mdToday.mdFake && this.mdFakesShown(b.mdToday)) this.mdDrawTurd(g, b);   // 5.9.0: reveal on — bad balloons become the Dean poop art so you can avoid them
+      else if (sk && sk.balloon && b && b.body && this.mdSplatActive()) this[sk.balloon](g, b); else super.drawBalloon(g, b);
       this.mdDrawCatchFx(g, b);
       const it = b.mdToday, t = this.today;
       if (!it || !t || !b.body || !dayTimersOn() || this.mdStoryOn()) return;   // (5.8.9: none in Dean mode) Today: a ring around the balloon shows the time left in its window
@@ -1207,6 +1212,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdStoryOn()) { this.mdDeanOn = true; this.mdStoryPre(time, delta); }
       super.update(time, delta);
       if (this.mdStoryOn()) this.mdStoryPost(time, delta);   // 5.8.9
+      if (this.mdFakesOn()) this.mdFakesPost(time, delta);
       else if (this.mdDeanOn) { this.mdDeanOn = false; this.mdDeanChromeOff(); }
       for (const b of this.balloons) {
         if (!b.body) continue;
@@ -1230,6 +1236,75 @@ export function makeMyDayScene(GameScene) {
       this.mdTodayStep(time, delta);
       this.mdFrame();
       if (this.mdStoryOn()) this.mdDeanClean();   // 5.8.9: last, so nothing drawn later in the frame shows a label
+    }
+
+
+    // ---- 5.9.0 FAKES (?fakes=1): the regular Today board, plus look-alike bad balloons, hand-playable. Dean's story is untouched. ----
+    mdFakesOn() {
+      if (this.mdStoryOn()) return false;   // Dean stays Dean
+      try { const v = (new URLSearchParams(location.search).get('fakes') || '').toLowerCase(); return v === '1' || v === 'true' || v === 'on'; } catch (e) { return false; }
+    }
+    mdFakesGet() { return this.mdFakes; }
+    mdFakesReveal() { const p = this.mdFakes; return p ? Math.max(0, Math.min(1, p.reveal)) : 0; }   // 0..1; the toggle uses 0 or 1, later power-ups can pass a fraction
+    mdFakesShown(it) {   // which bad balloons currently draw as poop (all of them when the toggle is on)
+      if (!it || !it.mdFake) return false;
+      const frac = this.mdFakesReveal(); if (frac <= 0) return false; if (frac >= 1) return true;
+      const r = pathsRng((FAKE_DAY.seed + 91 + (it.idx || 0)) >>> 0)(); return r < frac;
+    }
+    mdFakesMul() {   // lasting stacked drag plus any still-fading extras; good catches do not change this
+      const p = this.mdFakes; if (!p) return 1;
+      const now = this.time ? this.time.now : 0;
+      let fade = 0; p.decays = (p.decays || []).filter((d) => now < d.until);
+      for (const d of p.decays) fade += d.k * Math.max(0, (d.until - now) / Math.max(1, d.ms));
+      return Math.max(FAKE_DAY.floorMul, 1 - (p.drag || 0) - fade);
+    }
+    mdFakesOnCatch(it) {   // every balloon: same sound and bounce (already applied in checkHit). A bad balloon also stacks a small lingering drag.
+      const p = this.mdFakes; if (!p || !it || it.mdFakeCaught) return;
+      it.mdFakeCaught = true; p.caught += 1;
+      if (!it.mdFake) { p.caughtGood += 1; return; }
+      p.caughtFake += 1; p.drag = (p.drag || 0) + (FAKE_DAY.drag || 0);
+      const ms = (FAKE_DAY.decaySecs || 12) * 1000;
+      p.decays.push({ k: FAKE_DAY.decay || 0, until: (this.time ? this.time.now : 0) + ms, ms });
+    }
+    mdFakesInit() {
+      const t = this.today; if (!t || this.mdFakes) return;
+      let reveal = 0;
+      try { const v = (new URLSearchParams(location.search).get('reveal') || '').toLowerCase(); if (v === '1' || v === 'true' || v === 'on') reveal = 1; } catch (e) { reveal = 0; }
+      const rng = pathsRng(FAKE_DAY.seed);
+      fakesAppend(t.items, t.wake, t.end, rng);
+      this.mdFakes = { reveal, drag: 0, decays: [], caught: 0, caughtGood: 0, caughtFake: 0 };
+      this.mdFakesBtnMake();
+    }
+    mdFakesBtnMake() {   // a small unlabeled icon: on/off anytime. It is only added in ?fakes=1, so Normal stays pixel-identical.
+      if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtnG && this.mdFakesBtnG.destroy(); }
+      const x = WIDTH - 28, y = 58, r = 14;
+      const hit = this.add.circle(x, y, r + 4, 0x000000, 0.01).setDepth(12).setInteractive({ useHandCursor: true });
+      hit.mdKeep = true; hit.mdUi = true;
+      const g = this.add.graphics().setDepth(12.1); g.mdKeep = true;
+      hit.on('pointerdown', (p) => { if (p && p.event && p.event.stopPropagation) p.event.stopPropagation(); this.mdFakesToggle(); });
+      this.mdFakesBtn = hit; this.mdFakesBtnG = g; this.mdFakesBtnXY = { x, y, r };
+      this.mdFakesBtnDraw();
+    }
+    mdFakesToggle() { const p = this.mdFakes; if (!p) return; p.reveal = p.reveal >= 0.5 ? 0 : 1; this.mdFakesBtnDraw(); }
+    mdFakesBtnDraw() {
+      const p = this.mdFakes, b = this.mdFakesBtnXY, g = this.mdFakesBtnG; if (!p || !b || !g) return;
+      const on = this.mdFakesReveal() >= 0.5, { x, y, r } = b;
+      g.clear();
+      g.fillStyle(on ? 0x3a2a18 : 0x1a1d1a, 0.94).fillCircle(x, y, r);
+      g.lineStyle(2, on ? 0xc4a36a : 0x8a8f88, 1).strokeCircle(x, y, r);
+      // an unlabeled eye: open when reveal is on, shut when it is off
+      if (on) {
+        g.fillStyle(0xf2e6c8, 1).fillEllipse(x, y, 16, 10); g.lineStyle(1.6, 0x6a4120, 1).strokeEllipse(x, y, 16, 10);
+        g.fillStyle(0x6a4120, 1).fillCircle(x, y, 3.2); g.fillStyle(0xf2e6c8, 1).fillCircle(x - 1, y - 1.2, 1.1);
+      } else {
+        g.lineStyle(2.2, 0xb8bcb6, 1).beginPath(); g.arc(x, y + 1, 7, Math.PI * 1.15, Math.PI * -0.15, false); g.strokePath();
+        g.lineStyle(2, 0xb8bcb6, 1).lineBetween(x - 6, y + 1, x + 6, y + 1);
+      }
+    }
+    mdFakesPost(time, delta) {
+      const p = this.mdFakes; if (!p) return;
+      // keep the icon in front; decay is time-based in mdFakesMul so nothing else to step
+      if (this.mdFakesBtnG && this.mdFakesBtn) { this.mdFakesBtnG.setVisible(true); this.mdFakesBtn.setVisible(true); }
     }
 
     // ---- Today: the calendar day as a clock; each event is a balloon that drops at its start and must be kept up until its end ----
@@ -1271,6 +1346,7 @@ export function makeMyDayScene(GameScene) {
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
+      if (this.mdFakesOn()) { this.mdFakes = null; this.mdFakesInit(); }   // 5.9.0: mix look-alike fakes into this Today list (after the legend is built from the real events)
       this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
       for (const fn of listeners) fn(this);
     }
@@ -1401,6 +1477,7 @@ export function makeMyDayScene(GameScene) {
       if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
       this.mdLunchUiDestroy(); this.mdLunchArmed = false; this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
+      if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtn = null; } if (this.mdFakesBtnG) { this.mdFakesBtnG.destroy(); this.mdFakesBtnG = null; } this.mdFakes = null;   // 5.9.0
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -1437,13 +1514,14 @@ export function makeMyDayScene(GameScene) {
     mdSpeedMul() { return (this.today && this.today.speedMul) || getSpeedMul(); }
     mdWalkSpeedNow() { return this.mdWalkSpeed() * this.mdSpeedMul(); }
     requestSideHop(dir, info = {}) { if (this.mdStoryOn() && this.mdStoryGet().ai) return; return super.requestSideHop(dir, info); }   // 5.8.9: no player hops in Dean mode
-    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it
+    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1) * (this.mdFakesOn() ? this.mdFakesMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it
     mdCompatReach(it) {
       const T = hitFallSecs(it), d = this.mdWalkSpeed() * MD_PLACE.reachFrac * T;
       return Math.min(MD_PLACE.maxCompat, Math.max(MD_PLACE.minCompat, d));
     }
     mdTodayX(it) {
       const t = this.today, C = MD_PLACE.centerX, lo = MD_PLACE.wallLo, hi = MD_PLACE.wallHi;
+      if (this.mdFakesOn() && it && it.mdPathX != null) return it.mdPathX;   // 5.9.0: seeded drop x, already picked so he can reach it
       if (this.mdStoryReal() && this.mdStoryAct() >= 5) { const S = SKIN_DEAN.story; return Math.min(hi, S.couchX + S.clearDx + 4 + Math.random() * 40); }   // act 5: on the couch every one falls right past his reach
       if (this.mdStoryReal()) { const ups = (t.items || []).filter((o) => o !== it && o.state === 'up').map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x); let x = lo; for (let k = 0; k < 6; k++) { x = lo + Math.random() * (hi - lo); if (ups.every((u) => Math.abs(u - x) > 56)) break; } return x; }   // 5.8.9: Dean's balloons fall at random x (not lanes), a little apart from the ones already up
       if (it.short === 'Work') return C;   // (1) Work is always the center anchor
@@ -1655,7 +1733,7 @@ export function makeMyDayScene(GameScene) {
       this.mdTodayUi();
     }
     mdTodayUi() { this.applyUi(); for (const fn of listeners) fn(this); }
-    mdDaySpeed() {   // 5.8.12: only the Dean autoplay story uses story.realSecs; Normal and ?ai=off keep the tuned day speed (default 4 min/s)
+    mdDaySpeed() {   // 5.8.12: only the Dean autoplay story uses story.realSecs; Normal, ?fakes=1 and ?ai=off keep the tuned day speed (default 4 min/s)
       const t = this.today, S = SKIN_DEAN.story;
       if (this.mdStoryReal() && S.realSecs > 0 && t && t.end > t.wake) return (t.end - t.wake) / S.realSecs;
       return daySpeed();
@@ -2067,19 +2145,21 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(0x38c7e0, 0.95).fillTriangle(8, y - 5, 8, y + 5, 17, y);
       g.lineStyle(2, 0x38c7e0, 0.9).lineBetween(16, y, 60, y);
       t.items.forEach((it, i) => {
-        const tx = this.mdLegend[i], pre = it.state === 'won' ? '+ ' : it.state === 'lost' ? 'x ' : it.state === 'up' ? '> ' : '  ';
+        const tx = this.mdLegend[i]; if (!tx) return;   // 5.9.0: fakes are not listed (so the reveal is not spoiled, and the 15 real rows stay as they are)
+        const pre = it.state === 'won' ? '+ ' : it.state === 'lost' ? 'x ' : it.state === 'up' ? '> ' : '  ';
         const txt = `${pre}${it.allDay ? 'all day' : fmtShort(it.start)} ${it.title}`;
         if (tx.text !== txt) tx.setText(txt);
         tx.setAlpha(it.state === 'won' ? 0.5 : it.state === 'lost' ? 0.55 : it.state === 'up' ? 1 : 0.75);
       });
-      // the tray under the floor: one slot per event, filled in the balloon's color as each is won
-      const n = t.items.length, w = 21, x0 = (WIDTH - n * w) / 2 + w / 2, ty = FLOOR_Y + 40, tg = this.mdTray; tg.clear();
+      // the tray under the floor: one slot per event, filled in the balloon's color as each is won (real balloons only)
+      const reals = t.items.filter((it) => !it.mdFake), wonReals = (t.wonOrder || []).map((i) => t.items[i]).filter((it) => it && !it.mdFake);
+      const n = reals.length, w = 21, x0 = (WIDTH - n * w) / 2 + w / 2, ty = FLOOR_Y + 40, tg = this.mdTray; tg.clear();
       for (let i = 0; i < n; i++) {
-        const x = x0 + i * w, won = i < t.wonOrder.length;
-        if (won) { const it = t.items[t.wonOrder[i]]; tg.fillStyle(parseInt(it.color.slice(1), 16), 1).fillEllipse(x, ty, 14, 17); tg.fillStyle(0xffffff, 0.3).fillEllipse(x - 2, ty - 3, 4, 6); tg.lineStyle(1, 0x9a9890, 0.7).lineBetween(x, ty + 9, x - 1, ty + 14); }
+        const x = x0 + i * w, won = i < wonReals.length, it = wonReals[i];
+        if (won && it) { tg.fillStyle(parseInt(it.color.slice(1), 16), 1).fillEllipse(x, ty, 14, 17); tg.fillStyle(0xffffff, 0.3).fillEllipse(x - 2, ty - 3, 4, 6); tg.lineStyle(1, 0x9a9890, 0.7).lineBetween(x, ty + 9, x - 1, ty + 14); }
         else tg.lineStyle(1, 0x6f6d66, 0.5).strokeEllipse(x, ty, 14, 17);
       }
-      this.mdTrayText.setText(`WON ${t.wonOrder.length} / ${n}`);
+      this.mdTrayText.setText(`WON ${wonReals.length} / ${n}`);
     }
     mdFrame() {
       if (!this.mdLabels) return;

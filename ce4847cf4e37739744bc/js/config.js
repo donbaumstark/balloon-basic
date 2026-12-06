@@ -473,3 +473,17 @@ export const SKIN_DEAN = {
     finale: { at: 0.84, donDx: 215, offerSecs: 2.0, splatDx: 40, stormPx: 140, contactDx: 40, slideSecs: 0.95, popSecs: 0.7, robotSecs: 1.5, robotWalk: 18, atomSecs: 1.5, atomStagger: 0.55, stunSecs: 1.6, happyHold: 8, gifts: ['coin', 'bill', 'balloon', 'russian', 'bill', 'coin'] } },
   cup: { idleMs: 2000, cycleSecs: 5 },   // 5.8.8: after idleMs standing still he takes a slow sip from a White Russian; it is gone the moment he moves or taps
 };
+
+// 5.9.0 PATHS (?skin=paths): one board, one day, autoplayed. A neutral Dude-robe guy; falling good and junk pickups; money as a coin pile.
+// This slice takes the good path (grabs the good items, skips most junk). Dean's story is unchanged.
+export const FAKE_DAY = {
+  // 5.9.0: ?fakes=1 on the regular Today board. The calendar balloons stay the good ones; extra look-alike fakes are mixed in.
+  // A fake catch feels the same at the moment (sound, bounce); it also adds a small lingering speed drag that stacks. Good catches have no drag.
+  seed: 5901, fakes: 18,
+  drag: 0.022,          // lasting walk-speed drag per first catch of a bad balloon (subtle alone; ~0.40 if you keep all 18)
+  decay: 0.048,         // extra fading drag on that same catch
+  decaySecs: 12,
+  floorMul: 0.42
+};
+
+
