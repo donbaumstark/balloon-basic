@@ -645,8 +645,11 @@ export function makeMyDayScene(GameScene) {
     mdDeanDay() {   // the day Dean plays: balloons that fall at random x and random times, plain and unlabeled (not the calendar)
       const S = SKIN_DEAN.story, ev = [], cols = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#d81b60'];
       const hh = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-      const wake = 6 * 60, end = 22 * 60, span = end - wake - 50;
-      for (let i = 0; i < S.balloons; i++) { const a = wake + 8 + Math.floor((i + Math.random() * 0.85) / S.balloons * span), d = 14 + Math.floor(Math.random() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(Math.random() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
+      const wake = 6 * 60, end = 22 * 60, lo = wake + 8, hi = end - 50, n = S.balloons, span = hi - lo, slot = span / n;
+      const starts = [];
+      for (let i = 0; i < n; i++) starts.push(Math.round(lo + (i + 0.5) / n * span + (Math.random() * 2 - 1) * slot * 2));   // 5.8.13: one balloon in each slice of the day so every act has drops, then jitter by up to two slices so the gaps are irregular
+      starts.sort((a, b) => a - b);
+      for (let i = 0; i < n; i++) { const a = Math.max(lo, Math.min(hi, starts[i])), d = 14 + Math.floor(Math.random() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(Math.random() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
       return { date: '', label: 'Dean', events: ev, wakeMin: 6 * 60, endMin: 22 * 60, max: S.balloons };
     }
     mdStoryPre(time, delta) {   // before the base update: no keys; his autoplay steers with the same steer a finger uses (no teleports)
