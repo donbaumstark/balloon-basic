@@ -323,7 +323,7 @@ export function drawKid(gg, body, opts) {
     for (const sd of [-1, 1]) { gg.fillStyle(gf, 1).fillEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.lineStyle(OW * 0.6, 0x6a6d75, 1).strokeEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.fillStyle(0xffffff, 0.55).fillEllipse(X(cx + sd * 6.6 - 2.2), Y(gy - 1.1), W(3.4), Hh(1.3)); }
     gg.lineStyle(1.6 * u, gf, 1).lineBetween(X(cx - 1.2), Y(gy - 0.6), X(cx + 1.2), Y(gy - 0.6));   // the bridge
   }
-  if (!NPC && showGear && HAT === 'beanie') {   // 5.9.5: the free basic hat — a plain knit beanie, no light. Hidden when the skin sets showGear: false. Face, ears, arms and hit boxes stay untouched.
+  if (!NPC && showGear && (HAT === 'beanie' || HAT === 'lightHat')) {   // 5.9.5/5.9.6: the basic beanie, or the same beanie with a small headlamp (lightHat). Hidden when the skin sets showGear: false.
     const BX = HR_X + 1.3, topY = cy - HR_Y - 2.2, cuffB = (tt) => cy - 6 + tt * tt * 4.6, cuffT = (tt) => cuffB(tt) - 8.4;
     const edge = (fn) => { const pts = []; for (let i = 0; i <= 16; i += 1) { const tt = -1 + (2 * i) / 16; pts.push({ x: X(cx + tt * BX), y: Y(fn(tt)) }); } return pts; };
     const top = edge(cuffT), bot = edge(cuffB);
@@ -337,6 +337,15 @@ export function drawKid(gg, body, opts) {
     gg.lineStyle(0.9 * u, 0xc4c9d0, 0.9).strokePoints(top, false);
     gg.lineStyle(OW, C.outline, 1).strokePoints([...crown], false).strokePoints(bot, false);
     gg.lineStyle(OW * 0.8, C.outline, 1).lineBetween(X(cx - BX), Y(cuffT(-1)), X(cx - BX), Y(cuffB(-1))).lineBetween(X(cx + BX), Y(cuffT(1)), X(cx + BX), Y(cuffB(1)));
+    if (HAT === 'lightHat') {   // 5.9.6: a small single headlamp on the cuff (not the 4-LED star-unlock beanie). Soft cool glow.
+      const lx = cx, ly = cuffT(0) + 4.0, pulse = 0.92 + 0.08 * Math.sin((now || 0) / 380);
+      gg.fillStyle(0x7fd4ff, 0.10 * pulse).fillCircle(X(lx), Y(ly), 14 * u);
+      gg.fillStyle(0xc8f0ff, 0.18 * pulse).fillCircle(X(lx), Y(ly), 8 * u);
+      gg.fillStyle(0x2a2e34, 1).fillRoundedRect(X(lx - 5.2), Y(ly - 3.2), W(10.4), Hh(6.2), 1.6 * u);
+      gg.lineStyle(OW * 0.7, C.outline, 1).strokeRoundedRect(X(lx - 5.2), Y(ly - 3.2), W(10.4), Hh(6.2), 1.6 * u);
+      gg.fillStyle(0x9fe0ff, 1).fillRoundedRect(X(lx - 3.4), Y(ly - 1.6), W(6.8), Hh(3.2), 1 * u);
+      gg.fillStyle(0xffffff, 0.95 * pulse).fillEllipse(X(lx), Y(ly - 0.1), W(4.4), Hh(2.0));
+    }
   } else if (!NPC && showGear && !(LK && LK.noGear) && HAT === 'ledBeanie') {
     // 5.7.32 LED beanie (from his photo, drawn fresh, no label art): a charcoal knit beanie with a folded ribbed cuff to the brow and a small
     // rounded light panel on the front with four bright LEDs and a soft cool glow. It sits over the hair; the face, ears, arms and hit boxes are untouched.

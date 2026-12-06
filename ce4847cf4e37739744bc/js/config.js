@@ -499,14 +499,14 @@ export const GLASSES = {
   priceCents: 500,      // $5.00 for each pair after the first free one
   prices: null,         // optional per-step list in cents (wins over firstFree/priceCents when set)
   stress: 1,            // added to the stress/negative counter on a can't-afford catch
-  startCents: 1500      // pocket money on a ?fakes=1 day, so later pairs can be bought from game money in one day
+  startCents: 3000      // pocket money on a ?fakes=1 day, so later glasses and the lighted hat can be bought in one day
 };
 
 // 5.9.3: the AirPods upgrade in My Day Today. Catching a drop, already owning the 50-star earbuds, or ?pods=1
 // slows the WORLD (balloon fall/drift and the day clock) by worldMul; the guy's walk/run/hop stay at full speed.
 // Music is two WebAudio loops (no files): a fast stressful one until the upgrade is on, then a calm one.
 // 5.9.5: buyable gear, same pattern as the 5.9.4 glasses. Each item is data: a slot, a price
-// (0 = free, like the basic hat), how many drops, and an effect. Later gear (lighted hat, clothes, shoes)
+// (0 = free, like the basic hat), how many drops, and an effect. Later gear (clothes, shoes)
 // plugs in here as another row. Catching a drop wears it in its slot; Path B grabs a pair it can afford, Path A ignores.
 export const GEAR = {
   catchPx: 58,
@@ -526,6 +526,23 @@ export const GEAR = {
       pathB: true,            // Path B grabs it if he can afford it (it is free)
       pathA: false,           // Path A ignores it
       sparkDrainMul: 0.75     // Spark evening only: energy/stamina drains this much of the usual My Day rate (0.75 = 25% slower). 1 = no change. Never applied outside Spark.
+    },
+    {
+      id: 'lightHat',         // 5.9.6: the lighted-hat upgrade. A small headlamp on the beanie; he sees which balloons are fake.
+      slot: 'head',           // replaces the basic beanie in the head slot
+      requires: 'beanie',     // the basic hat must be owned first
+      drops: 1,
+      fakesOnly: true,        // one drop in ?fakes=1 only
+      priceCents: 1500,       // $15.00 from game money (first hat was free; this upgrade costs)
+      firstFree: false,
+      prices: null,
+      stress: 1,              // can't afford = stress hit, no purchase
+      startMin: 11 * 60 + 40, // Work-only, after the basic hat window and before lunch / later glasses
+      endMin: 12 * 60 + 15,
+      pathB: true,
+      pathA: false,
+      reveal: 1.0             // while worn, this share of the fakes show as poop (1 = all remaining). Stronger than the glasses' 1/3 steps.
+      // Spark stamina: inherited from the required beanie (the upgrade keeps that effect)
     }
   ]
 };

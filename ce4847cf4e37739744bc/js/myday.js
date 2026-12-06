@@ -1265,11 +1265,14 @@ export function makeMyDayScene(GameScene) {
     }
     mdFakesAuto() { return this.mdFakesOn() && !!(this.mdFakes && this.mdFakes.path); }
     mdFakesGet() { return this.mdFakes; }
-    mdFakesReveal() {   // 0..1. The eye toggle forces full on or off (off = the power-up fraction). Each caught glasses drop adds 1/3.
+    mdFakesReveal() {   // 0..1. The eye toggle forces full on or off (off = glasses + gear). Glasses add 1/3 per pair; a worn hat may raise it further (lightHat default 1).
       const p = this.mdFakes; if (!p) return 0;
       if ((p.reveal || 0) >= 0.5) return 1;
       const n = FAKE_DAY.boosts || 3;
-      return Math.max(0, Math.min(1, (p.boost || 0) / n));
+      let frac = Math.max(0, Math.min(1, (p.boost || 0) / n));
+      const it = this.mdGearItem && this.mdGearItem((this.mdGearWorn || {}).head);
+      if (it && it.reveal != null) frac = Math.max(frac, Math.max(0, Math.min(1, Number(it.reveal))));
+      return frac;
     }
     mdFakesShown(it) {   // a fixed seeded subset of the bad balloons, growing as the reveal fraction rises; the eye on shows every one
       if (!it || !it.mdFake) return false;
@@ -1569,11 +1572,13 @@ export function makeMyDayScene(GameScene) {
     // ---- 5.9.5 buyable gear (plain beanie first). Items are data in GEAR; catching wears the slot, Path B grabs if it can afford, Path A ignores.
     mdGearItem(id) { return ((GEAR && GEAR.items) || []).find((it) => it.id === id) || null; }
     mdGearAllowed() { return this.mdMode === 'today' && this.today && !this.today.board && !this.mdStoryOn(); }
-    mdGearSparkDrainMul() {   // 1 outside Spark or when the basic hat is not on; the dial is only the Spark-evening stamina effect
+    mdGearSparkDrainMul() {   // 1 outside Spark or when no hat from this chain is on; the upgrade keeps the beanie's Spark-evening stamina effect
       if (!(this.today && this.today.board === 'spark')) return 1;
-      if (!((this.mdGearWorn || {}).head === 'beanie' && getHat() === 'beanie')) return 1;
-      const it = this.mdGearItem('beanie');
-      const m = it && it.sparkDrainMul != null ? Number(it.sparkDrainMul) : 1;
+      const head = (this.mdGearWorn || {}).head;
+      if (!head || getHat() !== head) return 1;
+      const it = this.mdGearItem(head);
+      const src = (it && it.sparkDrainMul != null) ? it : this.mdGearItem(it && it.requires);
+      const m = src && src.sparkDrainMul != null ? Number(src.sparkDrainMul) : 1;
       return (m > 0 && m < 10) ? m : 1;
     }
     mdGearPrice(it, step) {
@@ -1582,8 +1587,17 @@ export function makeMyDayScene(GameScene) {
       if (it.firstFree !== false && step === 0) return 0;
       return Math.max(0, Math.round(it.priceCents != null ? it.priceCents : 0));
     }
+    mdGearHas(id) {
+      if (!id) return true;
+      if ((this.mdGearOwned || {})[id]) return true;
+      const head = (this.mdGearWorn || {}).head;
+      if (head === id) return true;
+      const w = this.mdGearItem(head);
+      return !!(w && w.requires === id);
+    }
     mdGearCanBuy(d) {
       const it = d && this.mdGearItem(d.id); if (!it) return false;
+      if (it.requires && !this.mdGearHas(it.requires)) return false;
       const owned = (this.mdGearOwned && this.mdGearOwned[it.id]) || 0;
       return (this.dayCents || 0) >= this.mdGearPrice(it, owned);
     }
@@ -1592,7 +1606,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdGearState() {
       const drops = (this.mdGearDrops || []).map((d) => ({ id: d.id, state: d.state, start: d.start, x: d.x, y: d.y }));
-      return { worn: { ...(this.mdGearWorn || {}) }, hat: getHat(), drops, sparkMul: this.mdGearSparkDrainMul(), allowed: this.mdGearAllowed() };
+      return { worn: { ...(this.mdGearWorn || {}) }, owned: { ...(this.mdGearOwned || {}) }, hat: getHat(), drops, sparkMul: this.mdGearSparkDrainMul(), allowed: this.mdGearAllowed(), reveal: this.mdFakesReveal ? this.mdFakesReveal() : 0 };
     }
     mdGearApply() {   // draw the worn gear hat unless a star-unlock hat is already chosen for the head slot
       const w = this.mdGearWorn || {};
@@ -1616,7 +1630,8 @@ export function makeMyDayScene(GameScene) {
       const rng = pathsRng((GEAR && GEAR.seed) || 5905);
       const drops = [];
       for (const it of (GEAR && GEAR.items) || []) {
-        if ((this.mdGearWorn || {})[it.slot]) continue;   // already wearing that slot (e.g. carried onto a restarted day)
+        if (it.fakesOnly && !this.mdFakesOn()) continue;   // e.g. the lighted hat only drops in ?fakes=1
+        if ((this.mdGearOwned || {})[it.id] || (this.mdGearWorn || {})[it.slot] === it.id) continue;   // already has this item (an upgrade may still drop over a basic hat in the same slot)
         const n = Math.max(0, Math.round(it.drops != null ? it.drops : 1));
         const a = it.startMin != null ? it.startMin : 10 * 60, b = it.endMin != null ? it.endMin : a + 60;
         for (let i = 0; i < n; i++) {
@@ -1639,6 +1654,7 @@ export function makeMyDayScene(GameScene) {
       const it = d && this.mdGearItem(d.id); if (!it || !d || d.state === 'got' || d.state === 'miss') return false;
       const path = this.mdFakes && this.mdFakes.path;
       if (this.mdFakesAuto() && path === 'a' && it.pathA === false) return false;
+      if (it.requires && !this.mdGearHas(it.requires)) return false;   // upgrade: leave the drop; he has to own the basic item first
       const owned = (this.mdGearOwned && this.mdGearOwned[it.id]) || 0;
       const price = this.mdGearPrice(it, owned);
       if (this.mdFakesAuto() && path === 'b' && (this.dayCents || 0) < price) return false;
@@ -1694,11 +1710,20 @@ export function makeMyDayScene(GameScene) {
       g.lineStyle(1.2, 0xc4c9d0, 0.9); g.lineBetween(x - 10, y + 2, x + 10, y + 2);
       g.fillStyle(0xd0d5db, 0.8); g.fillEllipse(x - 3, y - 6, 6, 3);
     }
+    mdDrawLightHat(g, x, y) {   // the basic beanie with a small headlamp — no label, not a balloon
+      this.mdDrawBeanie(g, x, y);
+      g.fillStyle(0x7fd4ff, 0.28); g.fillCircle(x, y - 1, 10);
+      g.fillStyle(0x2a2e34, 1); g.fillRoundedRect(x - 6, y - 4, 12, 7, 2);
+      g.lineStyle(1.6, 0x1a1d1a, 1); g.strokeRoundedRect(x - 6, y - 4, 12, 7, 2);
+      g.fillStyle(0x9fe0ff, 1); g.fillRoundedRect(x - 3.5, y - 2.2, 7, 3.4, 1);
+      g.fillStyle(0xffffff, 0.95); g.fillEllipse(x, y - 0.5, 4.2, 2);
+    }
     mdGearDraw() {
       if (!this.mdGearG) { this.mdGearG = this.add.graphics().setDepth(8.65); this.mdGearG.mdKeep = true; }
       const g = this.mdGearG; g.clear();
       for (const d of this.mdGearDrops || []) if (d.state === 'up' && d.y != null) {
-        if (d.id === 'beanie') this.mdDrawBeanie(g, d.x, d.y);
+        if (d.id === 'lightHat') this.mdDrawLightHat(g, d.x, d.y);
+        else if (d.id === 'beanie') this.mdDrawBeanie(g, d.x, d.y);
       }
     }
 
