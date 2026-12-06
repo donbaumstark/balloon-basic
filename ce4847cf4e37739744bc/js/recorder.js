@@ -9,7 +9,7 @@
 // Only the last MAX_SESSIONS sessions are kept. Ended sessions are also
 // saved best-effort to localStorage (balloon3.log.v1) so they survive a
 // reload; if storage is full, older sessions are left out of the saved copy.
-import { VERSION, STORAGE_LOG } from './config.js?v=20261201v5cji';
+import { VERSION, STORAGE_LOG } from './config.js?v=20261201v5cjj';
 
 const MAX_SESSIONS = 5;
 const MAX_FRAMES = 36000;      // ~10 min at 60 fps
