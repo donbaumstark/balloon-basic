@@ -761,7 +761,6 @@ export function makeMyDayScene(GameScene) {
         else { g.lineStyle(2, 0xd8362f, al); g.beginPath(); g.moveTo(x - 9, y - 1); g.lineTo(x - 6, y - 8); g.lineTo(x - 3, y + 2); g.lineTo(x, y - 8); g.strokePath(); g.lineStyle(2, 0x2a2a2a, al).beginPath(); g.arc(x + 5, y - 2, 3.4, 0, Math.PI * 1.7, false); g.strokePath(); g.lineBetween(x - 8, y + 4, x + 9, y + 5); g.lineStyle(1.8, 0xd8362f, al).lineBetween(x + 2, y - 8, x + 9, y - 8); }
       };
       if (o) {
-        n.fillStyle(0xffffff, 0.1).fillEllipse(o.x, FLOOR_Y - GUY.height / 2, 54, GUY.height + 10);   // a soft light behind him so the dark kid reads on the dark room
         const face = -o.side, hgt = GUY.height, body = { center: { x: o.x, y: FLOOR_Y - hgt / 2 }, y: FLOOR_Y - hgt, bottom: FLOOR_Y, height: hgt };
         const walking = o.state === 'in' || o.state === 'out', shrug = o.state === 'shrug', fm = o.fin && o.state === 'happy';
         const tilt = o.state === 'offer' ? 2.4 * face : fm ? (Math.floor(k * 0.7) % 2 === 0 ? 1.6 * Math.sin(k * 7) : 0) : 0;

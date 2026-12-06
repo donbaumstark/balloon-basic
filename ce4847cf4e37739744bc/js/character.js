@@ -47,7 +47,6 @@ export const SKIN_PALETTES = {
   },
 };
 export const SKIN_LOOKS = {
-  npc: { noGear: true },
   dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: true, wild: true, cup: true, noGear: true, story: true },   // noGear: no hats, clip lights or earbuds of any tier are DRAWN on Dean (their effects still work); only the Dude outfit shows
 };
 // 5.8.8: the Dean White Russian. myday.js calls setCup({ t }) (seconds since the cup came out) while he stands idle, and setCup(null) the moment he moves or taps. Draw only.
@@ -64,9 +63,9 @@ export const setSkin = (name) => { SKIN = name && SKIN_PALETTES[name] ? name : n
 export const getSkin = () => SKIN;
 const skinColors = (base) => { const pal = SKIN ? SKIN_PALETTES[SKIN] : null; return pal && Object.keys(pal).length ? { ...base, ...pal } : base; };
 export function drawKid(gg, body, opts) {
-  const NPC = !!opts.npc;   // 5.8.9: the normal-looking helper (Don) drawn beside Dean, with no gear
+  const NPC = !!opts.npc;   // 5.8.9: Don, the helper, is the normal character with no accessories (hats, earbuds, orange shoes). LK stays null so every shape fallback is the normal path — a truthy stub look was leaving headW/torsoHalf undefined and he drew as a dark oval.
   const C = NPC ? CHARACTER.colors : skinColors(CHARACTER.colors);
-  const LK = NPC ? SKIN_LOOKS.npc : SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
+  const LK = NPC ? null : SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
   const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5;
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
@@ -312,7 +311,7 @@ export function drawKid(gg, body, opts) {
     for (const sd of [-1, 1]) { gg.fillStyle(gf, 1).fillEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.lineStyle(OW * 0.6, 0x6a6d75, 1).strokeEllipse(X(cx + sd * 6.6), Y(gy), W(10.8), Hh(6.6)); gg.fillStyle(0xffffff, 0.55).fillEllipse(X(cx + sd * 6.6 - 2.2), Y(gy - 1.1), W(3.4), Hh(1.3)); }
     gg.lineStyle(1.6 * u, gf, 1).lineBetween(X(cx - 1.2), Y(gy - 0.6), X(cx + 1.2), Y(gy - 0.6));   // the bridge
   }
-  if (!(LK && LK.noGear) && HAT === 'ledBeanie') {
+  if (!NPC && !(LK && LK.noGear) && HAT === 'ledBeanie') {
     // 5.7.32 LED beanie (from his photo, drawn fresh, no label art): a charcoal knit beanie with a folded ribbed cuff to the brow and a small
     // rounded light panel on the front with four bright LEDs and a soft cool glow. It sits over the hair; the face, ears, arms and hit boxes are untouched.
     const BX = HR_X + 1.3, topY = cy - HR_Y - 2.2, cuffB = (t) => cy - 6 + t * t * 4.6, cuffT = (t) => cuffB(t) - 8.4;
@@ -344,7 +343,7 @@ export function drawKid(gg, body, opts) {
       gg.fillStyle(0xffffff, 1).fillCircle(X(lx + dx), Y(ly + dy), 1.35 * u);
     }
   }
-  if (!(LK && LK.noGear) && HAT === 'clipCap') {
+  if (!NPC && !(LK && LK.noGear) && HAT === 'clipCap') {
     // 5.7.34 clip-light cap (from his photo, drawn fresh, no label art): a black baseball cap, a curved brim, and a small black clip-on LED light on the brim edge
     // with a lime-white strip. It sits over the hair; the face, ears, arms and hit boxes are untouched.
     const BX = HR_X + 1.2, topY = cy - HR_Y - 2.4, rim = (t) => cy - 6.4 + t * t * 4.4;
@@ -452,7 +451,7 @@ export function drawKid(gg, body, opts) {
   if (mad > 0.85) for (const side of [-1, 1]) for (let i = 0; i < 3; i += 1) { const k = ((now / 700) + i / 3) % 1; gg.fillStyle(0xffffff, 0.7 * (1 - k)).fillCircle(X(cx + side * (HR_X + 1.5 + k * 3)), Y(cy - 1 - k * 15), (1.3 + k * 1.6) * u); }
   if (tired > 0.3) for (let i = 0; i < 2; i += 1) { const k = ((now / 900) + i / 2) % 1; gg.fillStyle(0x8fd3ff, 0.85 * (1 - k * 0.7)).fillCircle(X(cx - face * (HR_X - 1.5) - 2 * i), Y(cy - 6 + k * 16), (1.4 + 0.5 * (1 - k)) * u); }   // sweat
   // 5.7.28: light gray ear-hook earbuds: a small pod at the ear canal and a hook that loops over the top of the ear
-  if (CHARACTER.earbuds && !(LK && LK.noGear)) {
+  if (CHARACTER.earbuds && !NPC && !(LK && LK.noGear)) {
     const ec = C.earbuds || 0xc4c6c0, hc = C.earbudHook || ec;
     for (const side of [-1, 1]) {
       const ex = cx + side * (HR_X - 0.5), ey = cy + 3;   // the ear (an ellipse 3.6 x 4.2)
