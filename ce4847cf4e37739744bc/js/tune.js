@@ -1,6 +1,6 @@
 // 5.7.12: a small player-only tune panel, gated by SHOW_TUNE in config.js.
 // When the flag is false there is no gear, saved values are ignored, and the game uses TUNE_DEFAULTS.
-import { SHOW_TUNE, STORAGE_TUNE, TUNE_DEFAULTS, BALLOON_START, BOARD1_SPAWN_DX } from './config.js?v=20261201v5cin';
+import { SHOW_TUNE, STORAGE_TUNE, TUNE_DEFAULTS, BALLOON_START, BOARD1_SPAWN_DX } from './config.js?v=20261201v5cio';
 
 const GREEN_X = BALLOON_START.x + BOARD1_SPAWN_DX; // 910
 const FIELDS = [
