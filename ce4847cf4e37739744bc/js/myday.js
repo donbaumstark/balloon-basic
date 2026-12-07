@@ -1380,6 +1380,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdFakesPre(time, delta) {   // Path A chases every balloon, fakes included; Path B chases only the good ones and sidesteps fakes
       const p = this.mdFakes, t = this.today; if (!p || !p.path || !t) return;
+      if (this.mdScrollOn && this.mdScrollOn()) return;   // 5.10.0: the scroller steers Path A/B itself (this routine is room-width)
       if (this.keys) { this.mdKeysSaved = this.keys; this.keys = null; }
       if (this.presses && this.presses.clear) this.presses.clear();
       this.sprinting = false; this.sprintDir = 0;
@@ -1540,6 +1541,14 @@ export function makeMyDayScene(GameScene) {
       const gb = this.guy && this.guy.body;
       for (const d of p.drops) {
         if (d.state === 'got' || d.state === 'miss') continue;
+        if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollPickupMove) {
+          this.mdScrollPickupMove(d);
+          if (d.state === 'up' && gb && !(this.mdFakesAuto() && p.path === 'a') && !(this.mdFakesAuto() && p.path === 'b' && !this.mdGlassesCanBuy())) {
+            const gx = gb.center.x, gy = gb.center.y;
+            if (Math.abs(d.x - gx) < 58 && Math.abs((d.y || 0) - gy) < GUY.height / 2 + 18) this.mdBoostsCatch(d);
+          }
+          continue;
+        }
         if (d.state === 'wait') {
           if (t.clock < d.start) continue;
           if (t.clock > d.start + fall * (typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() : 4) + 2) { d.state = 'miss'; continue; }   // jumped past the window
@@ -1758,6 +1767,16 @@ export function makeMyDayScene(GameScene) {
       for (const d of drops) {
         if (d.state === 'got' || d.state === 'miss') continue;
         const it = this.mdGearItem(d.id);
+        if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollPickupMove) {
+          this.mdScrollPickupMove(d);
+          const skipA = this.mdFakesAuto() && path === 'a' && it && it.pathA === false;
+          const skipB = this.mdFakesAuto() && path === 'b' && !this.mdGearCanBuy(d);
+          if (d.state === 'up' && gb && !skipA && !skipB) {
+            const gx = gb.center.x, gy = gb.center.y;
+            if (Math.abs(d.x - gx) < reach && Math.abs((d.y || 0) - gy) < GUY.height / 2 + 18) this.mdGearCatch(d);
+          }
+          continue;
+        }
         if (d.state === 'wait') {
           if (t.clock < d.start) continue;
           if (t.clock > d.start + fall * (typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() : 4) + 2) { d.state = 'miss'; continue; }
@@ -1853,13 +1872,31 @@ export function makeMyDayScene(GameScene) {
         g.lineStyle(2, 0xb8bcb6, 1).lineBetween(x - 6, y + 1, x + 6, y + 1);
       }
     }
-    mdFakesChrome() {   // 5.9.1 autoplay demo: no labels or text, but the reveal icon stays
+    mdPathCaptionStr() {   // 5.10.0: make which path is running obvious (Don was confused by Path A catching poop)
+      const p = this.mdFakes && this.mdFakes.path;
+      const F = FAKE_DAY || {};
+      if (p === 'a') return F.captionA || "Doesn't know the rules";
+      if (p === 'b') return F.captionB || 'Knows the rules';
+      return '';
+    }
+    mdPathCaptionDraw() {
+      const str = this.mdPathCaptionStr();
+      if (!str) { if (this.mdPathCaption) { this.mdPathCaption.destroy(); this.mdPathCaption = null; } return; }
+      if (!this.mdPathCaption) {
+        this.mdPathCaption = this.add.text(WIDTH / 2, 10, str, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(13);
+        this.mdPathCaption.mdKeep = true;
+        this.mdPathCaption.mdPathCaption = true;
+        try { if (this.mdScrollOn && this.mdScrollOn() && this.mdPathCaption.setScrollFactor) this.mdPathCaption.setScrollFactor(0); } catch (e) { /* pin in the scroller */ }
+      } else if (this.mdPathCaption.text !== str) this.mdPathCaption.setText(str);
+      this.mdPathCaption.setVisible(true);
+    }
+    mdFakesChrome() {   // 5.9.1 autoplay demo: no labels or text, but the reveal icon stays. 5.10.0: the path caption stays too.
       if (!this.mdFakesAuto()) return;
-      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.uiGfx, this.roomGfx, this.mdFakesBtn, this.mdFakesBtnG, this.mdBoostsG, this.mdPodsG, this.mdGearG].filter(Boolean));
+      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.uiGfx, this.roomGfx, this.mdFakesBtn, this.mdFakesBtnG, this.mdBoostsG, this.mdPodsG, this.mdGearG, this.mdPathCaption].filter(Boolean));
       for (const o of this.children.list) {
-        if (keep.has(o) || o.mdKeep) continue;
+        if (keep.has(o) || o.mdKeep || o.mdPathCaption) continue;
         const ty = o.type;
-        if (ty === 'Text') { if (o.visible) o.setVisible(false); }
+        if (ty === 'Text') { if (o.visible && !o.mdPathCaption) o.setVisible(false); }
         else if (ty === 'Graphics') { if (o.visible && (o.depth >= 9 || o === this.mdScaleGfx || o === this.mdScaleGfx2 || o === this.mdMarker || o === this.mdTray)) o.setVisible(false); }
         else if (ty === 'Rectangle' || ty === 'Arc' || ty === 'Container') { if (o !== this.guy && o.visible && (ty === 'Container' || o.fillAlpha > 0)) o.setVisible(false); }
       }
@@ -1877,6 +1914,7 @@ export function makeMyDayScene(GameScene) {
       if (p.path) {
         this.mdFakesTally();
         this.mdFakesChrome();
+        this.mdPathCaptionDraw();
         if (t && t.over) {
           if (!t.summary) t.summary = { fakes: true };
           if (p.seq && p.path === 'a' && !p.handed) { p.handed = true; p.holdUntil = (time || 0) + 1800; }
@@ -1932,6 +1970,7 @@ export function makeMyDayScene(GameScene) {
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
       this.mdStartBegin();   // 5.9.9: starting balance from the preset, a carry save, or a query override (?carry=1 / ?money=)
+      if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollBegin) this.mdScrollBegin();   // 5.10.0: re-seat the track after a Today restart (Path A→B, etc.)
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -2175,6 +2214,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtn = null; } if (this.mdFakesBtnG) { this.mdFakesBtnG.destroy(); this.mdFakesBtnG = null; } this.mdBoostsClear(); this.mdFakes = null;   // 5.9.0 / 5.9.2
       this.mdPodsClear(); this.mdPodsDrop = null; setPodsMul(1); stopDayMusic(); try { setGlasses(false); } catch (e) { /* draw only */ } this.mdGearClear(restore);
       if (this.mdStartText) { this.mdStartText.destroy(); this.mdStartText = null; } this.mdStartBal = null;
+      if (this.mdPathCaption) { this.mdPathCaption.destroy(); this.mdPathCaption = null; }
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -2489,6 +2529,13 @@ export function makeMyDayScene(GameScene) {
       const t = this.today, d = this.mdPodsDrop; if (!t || !d || d.state === 'got' || d.state === 'miss') { if (this.mdPodsG) this.mdPodsG.clear(); return; }
       const dt = Math.max(0, Math.min(0.05, (delta || 16) / 1000)), fall = AIRPODS.fallSecs || 3.4;
       const y0 = 56, y1 = FLOOR_Y - 16, v = Math.max(40, (y1 - y0) / fall);
+      if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollPickupMove) {
+        this.mdScrollPickupMove(d);
+        const gb = this.guy && this.guy.body, r = AIRPODS.catchPx || 58;
+        if (d.state === 'up' && gb && Math.abs(d.x - gb.center.x) < r && Math.abs((d.y || 0) - gb.center.y) < GUY.height / 2 + 18) this.mdPodsCatch();
+        this.mdPodsDraw();
+        return;
+      }
       if (d.state === 'wait') {
         if (t.clock < d.start) return;
         if (t.clock > d.start + fall * (typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() / Math.max(0.2, getPodsMul()) : 4) + 2) { d.state = 'miss'; return; }
@@ -2920,6 +2967,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today; if (!t || !this.mdClockText) return;
       this.mdLunchUiTick();
       if (this.mdStartBal) this.mdStartLineDraw();
+      if (this.mdFakesAuto && this.mdFakesAuto()) this.mdPathCaptionDraw();
       const c = this.mdTodayCounts();
       this.mdClockText.setText(`${t.label.split(' ')[0]} ${fmtClock(t.clock)}${t.over ? ' \u00b7 over' : ''}`);
       if (!t.over && this.mdLockedTo) {

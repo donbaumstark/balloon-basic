@@ -487,7 +487,10 @@ export const FAKE_DAY = {
   realSecs: 80,         // 5.9.1: only the ?path= autoplay demo uses this (hand-play ?fakes=1 keeps the normal day speed)
   hitSecs: 3.0,         // real seconds (hitFixed): Path B can still cross; a stacked-drag Path A cannot
   boosts: 3,            // 5.9.4: limited glasses pairs per day (was endless-feeling in 5.9.2). Each bought pair is one reveal step
-  boostFall: 3.4        // real seconds, ceiling to floor
+  boostFall: 3.4,       // real seconds, ceiling to floor
+  // 5.10.0: a small caption so it is obvious which autoplay path is running (Don was confused by Path A catching poop)
+  captionA: "Doesn't know the rules",
+  captionB: 'Knows the rules'
 };
 
 // 5.9.4: glasses are buyable gear worn on his face. A limited number of pairs drop (FAKE_DAY.boosts).
@@ -697,5 +700,6 @@ export const SCROLL = {
   robotGold: true,        // Dean ending: the robot is gold (Optimus V3 gold, drawn in code)
   pileN: 5,               // leftover pile size if the day left none
   bob: 3.2,               // hover bob (px)
-  extraEvery: 3           // on a skin day with no TV/optional flags, every Nth balloon is an extra
+  extraEvery: 3,          // on a skin day with no TV/optional flags, every Nth balloon is an extra
+  pickLift: 64            // 5.10.0: AirPods / glasses / hat pickups sit this far above the floor (walk into them)
 };

@@ -2,6 +2,7 @@
 // auto-scrolls at clock speed. Standing still does not stop time. Forward-only: the left
 // screen edge is a wall that pushes him. Same My Day data, balloons, counters and art;
 // a separate mode, so the vertical Today board is unchanged.
+// 5.10.0: fakes and 5.9.3-5.9.6 gear sit on the track; Path A/B autoplay is tuned; a path caption names the rules.
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS } from './config.js?v=20261201v5cjq';
 import { getHat, getGlasses } from './character.js?v=20261201v5cjq';
 
@@ -107,6 +108,7 @@ export function attachScroll(proto) {
   };
   proto.mdScrollHigh = function (it) {
     if (!it) return false;
+    if (it.mdFake) return true;   // 5.10.0: look-alike fakes sit higher; Path B walks under them, Path A hops to tend
     if (it.optional || it.flexible || it.mdScrollHigh) return true;
     if (it.isTv) return true;
     if (it.focus === 'background' && it.pay !== 'work') return true;
@@ -153,10 +155,26 @@ export function attachScroll(proto) {
     this.mdScrollPinHud();
     this.mdScrollDraw();
   };
-  proto.mdScrollPlaceGear = function () {
-    if (!this.mdGearDrops) return;
-    for (const d of this.mdGearDrops) if (d.start != null) d.x = Math.round(this.mdScrollX(d.start));
-    if (this.mdPodsDrop && this.mdPodsDrop.start != null) this.mdPodsDrop.x = Math.round(this.mdScrollX(this.mdPodsDrop.start));
+  proto.mdScrollPlaceGear = function () {   // 5.10.0: park AirPods, glasses, beanie and the lighted hat on the track at their start times
+    const park = (d) => { if (!d || d.start == null) return; d.x = Math.round(this.mdScrollX(d.start)); d.scroll = true; };
+    for (const d of this.mdGearDrops || []) park(d);
+    park(this.mdPodsDrop);
+    const drops = this.mdFakes && this.mdFakes.drops;
+    if (drops) for (const d of drops) park(d);
+  };
+  proto.mdScrollPickY = function () { return FLOOR_Y - (C().pickLift || 64); };
+  proto.mdScrollPickupMove = function (d) {   // sit on the track until the left edge passes (no ceiling-to-floor fall)
+    if (!d || d.state === 'got' || d.state === 'miss') return d;
+    const t = this.today;
+    if (d.state === 'wait') {
+      if (!t || t.clock < d.start) return d;
+      d.state = 'up';
+    }
+    if (d.start != null) d.x = Math.round(this.mdScrollX(d.start));
+    d.y = this.mdScrollPickY();
+    const S = C(), cam = this.mdScrollCamX();
+    if (d.state === 'up' && cam + (S.leftWall || 16) > (d.x || 0) + 4) d.state = 'miss';
+    return d;
   };
   proto.mdScrollSeat = function (b, it) {
     if (!b || !b.body) return;
@@ -257,7 +275,8 @@ export function attachScroll(proto) {
     }
   };
   proto.mdScrollAuto = function (time, dt) {
-    if (!this.mdAutoOn || !this.today || this.today.over) return;
+    const path = this.mdFakes && this.mdFakes.path;
+    if (!(this.mdAutoOn || (this.mdFakesAuto && this.mdFakesAuto())) || !this.today || this.today.over) return;
     const E = this.mdScrollEnding;
     if (E && E.on && !E.cleared) {
       this.mdScrollSteerTo(E.pileX);
@@ -265,21 +284,33 @@ export function attachScroll(proto) {
     }
     const t = this.today, g = this.guy && this.guy.body && this.guy.body.center.x;
     if (g == null) return;
+    const cam = this.mdScrollCamX();
     let best = null, bestD = 1e9;
     for (const it of t.items || []) {
-      if (it.state !== 'up') continue;
+      if (it.state !== 'up' && it.state !== 'waiting') continue;
+      if (path === 'b' && it.mdFake) continue;   // Path B skips fakes; Path A tends them
       const b = this.mdTodayBalloon(it); if (!b || !b.body) continue;
       const x = b.body.center.x;
-      if (x < this.mdScrollCamX() - 20) continue;
-      const d = x - g;
+      if (x < cam - 20) continue;
+      const d = Math.abs(x - g) + (x < g - 10 ? 80 : 0);
       if (d < bestD) { bestD = d; best = b; }
     }
-    if (best) {
-      this.mdScrollSteerTo(best.body.center.x);
-      if (this.mdScrollHigh(best.mdToday) && Math.abs(best.body.center.x - g) < 90 && this.onGround && this.onGround()) {
-        this.requestSideHop(best.body.center.x >= g ? 1 : -1, { source: 'scroll-auto' });
+    let tx = best ? best.body.center.x : g + 160;
+    if (path === 'b' && this.mdPathPickup) {   // grab affordable glasses or gear if a required balloon can still wait
+      const bo = this.mdPathPickup();
+      if (bo && bo.x != null && Math.abs(bo.x - g) >= 20) {
+        const speed = (this.guySpeed && this.guySpeed({ runSpeed: 280 })) || 200;
+        const travel = Math.abs(bo.x - g) / Math.max(40, speed);
+        const back = best ? Math.abs(best.body.center.x - bo.x) / Math.max(40, speed) : 0;
+        const missX = best && best.mdToday ? this.mdScrollMissX(best.mdToday) : 0;
+        const left = best ? Math.max(0, (missX - (cam + 16)) / Math.max(1, (C().pxPerMin || 4) * ((typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() : 4) || 4))) : 9;
+        if (left > travel + back + 0.4) tx = bo.x;
       }
-    } else this.mdScrollSteerTo(g + 160);
+    }
+    this.mdScrollSteerTo(tx);
+    if (best && this.mdScrollHigh(best.mdToday) && Math.abs(best.body.center.x - g) < 90 && this.onGround && this.onGround()) {
+      this.requestSideHop(best.body.center.x >= g ? 1 : -1, { source: 'scroll-auto' });
+    }
   };
   proto.mdScrollSteerTo = function (x) {
     if (!this.steer) this.steer = {};
@@ -289,7 +320,7 @@ export function attachScroll(proto) {
 
   proto.mdScrollPinHud = function () {   // clock, money, legend and tray stay on the screen while the world scrolls
     const pin = (o, vis) => { if (!o) return; if (typeof o.setScrollFactor === 'function') o.setScrollFactor(0); if (vis === false && typeof o.setVisible === 'function') o.setVisible(false); };
-    pin(this.mdClockText); pin(this.mdSumText); pin(this.moneyText); pin(this.walletText); pin(this.mdStartText);
+    pin(this.mdClockText); pin(this.mdSumText); pin(this.moneyText); pin(this.walletText); pin(this.mdStartText); pin(this.mdPathCaption);
     pin(this.mdTray); pin(this.mdTrayText);
     if (this.mdLegend) for (const x of this.mdLegend) pin(x);
     pin(this.mdLunchChip); pin(this.mdLunchChipText);
@@ -377,7 +408,14 @@ export function attachScroll(proto) {
       glasses: (typeof getGlasses === 'function') ? getGlasses() : null,
       showGear: this.mdSkinDef && this.mdSkinDef() ? this.mdSkinDef().showGear : undefined,
       skin: this.mdSkinName || null, ending: { on: !!E.on, cleared: !!E.cleared, robotX: E.robotX, pileX: E.pileX, pile: (E.pile || []).length, hold: E.hold || 0 },
-      items, over: !!(t && t.over), counts: this.mdTodayCounts ? this.mdTodayCounts() : null
+      items, over: !!(t && t.over), counts: this.mdTodayCounts ? this.mdTodayCounts() : null,
+      fakes: !!(this.mdFakesOn && this.mdFakesOn()),
+      nFake: (t && t.items || []).filter((i) => i.mdFake).length,
+      path: this.mdFakes && this.mdFakes.path || null,
+      caption: this.mdPathCaption ? this.mdPathCaption.text : (this.mdPathCaptionStr ? this.mdPathCaptionStr() : ''),
+      gear: (this.mdGearDrops || []).map((d) => ({ id: d.id, state: d.state, start: d.start, x: d.x, y: d.y })),
+      pods: this.mdPodsDrop ? { state: this.mdPodsDrop.state, start: this.mdPodsDrop.start, x: this.mdPodsDrop.x, y: this.mdPodsDrop.y } : null,
+      boosts: (this.mdFakes && this.mdFakes.drops || []).map((d) => ({ i: d.i, state: d.state, start: d.start, x: d.x, y: d.y }))
     };
   };
 }
