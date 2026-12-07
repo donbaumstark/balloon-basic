@@ -289,7 +289,7 @@ export function attachScroll(proto) {
 
   proto.mdScrollPinHud = function () {   // clock, money, legend and tray stay on the screen while the world scrolls
     const pin = (o, vis) => { if (!o) return; if (typeof o.setScrollFactor === 'function') o.setScrollFactor(0); if (vis === false && typeof o.setVisible === 'function') o.setVisible(false); };
-    pin(this.mdClockText); pin(this.mdSumText); pin(this.moneyText); pin(this.walletText);
+    pin(this.mdClockText); pin(this.mdSumText); pin(this.moneyText); pin(this.walletText); pin(this.mdStartText);
     pin(this.mdTray); pin(this.mdTrayText);
     if (this.mdLegend) for (const x of this.mdLegend) pin(x);
     pin(this.mdLunchChip); pin(this.mdLunchChipText);

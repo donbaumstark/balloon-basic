@@ -635,6 +635,22 @@ export const WARDROBE = {
   slots: ['underwear', 'socks', 'shoes', 'pants', 'shirt', 'shorts', 'longSleeve', 'sweatshirt', 'jacket', 'neck']
 };
 
+// 5.9.9: day starting balance. Without ?carry=1 (and without a ?money / ?stress / ?energy override)
+// Today still starts at the old zeros, so normal play stays pixel-identical. With the flag, the day
+// opens from Don's default preset (or a carried end-of-day save, or a query override). Dean has his
+// own starting values. All numbers are dials. ?money is in dollars (25 = $25.00).
+export const START = {
+  flag: 'carry',
+  key: 'balloon3.carry.v1',
+  moneyCents: 2500,     // Don's default starting money ($25.00)
+  stress: 0,
+  energy: 100,          // 0..100, same scale as the energy bar
+  moneyParam: 'money',
+  stressParam: 'stress',
+  energyParam: 'energy',
+  dean: { moneyCents: 0, stress: 0, energy: 100 }   // Dean's own starting values (he does not bank pay)
+};
+
 export const AIRPODS = {
   worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower
   drop: true,           // a single catchable drop if the upgrade is not already owned

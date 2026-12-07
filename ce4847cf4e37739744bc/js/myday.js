@@ -1,14 +1,14 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE } from './config.js?v=20261201v5cjp';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START } from './config.js?v=20261201v5cjp';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjp';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjp';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjp';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjp';
 import { getSettings } from './settings.js?v=20261201v5cjp';
 import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5cjp';
-import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjp';
+import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars, loadCarry, saveCarry, CARRY_KEY } from './stars.js?v=20261201v5cjp';
 import { setHat, getHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat, setWardrobeOn, getWardrobeOn, setClothes, getClothes, clearClothes } from './character.js?v=20261201v5cjp';
 import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5cjp';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cjp';
@@ -1365,9 +1365,11 @@ export function makeMyDayScene(GameScene) {
       if (w.path) this.mdBoostsNudge(drops, t.items);
       const rankByIdx = fakeRanks(t.items, pathsRng((FAKE_DAY.seed + 91) >>> 0));
       this.mdFakes = { reveal, drag: 0, decays: [], caught: 0, caughtGood: 0, caughtFake: 0, wonGood: 0, missedGood: 0, skippedFake: 0, path: w.path, seq: !!w.seq, handed: false, startedB: false, boost: 0, stress: 0, drops, rankByIdx };
-      const bank = Math.max(0, Math.round((GLASSES && GLASSES.startCents) || 0));
-      if (bank) { this.dayCents = (this.dayCents || 0) + bank; this.moneyShown = this.dayCents; this.mdMoneyText && this.mdMoneyText(); }
-      this.stress = 0;
+      if (!(this.mdStartOn && this.mdStartOn())) {   // 5.9.9: a starting balance (carry or ?money=) is the day's start; don't stack the fakes pocket money on top
+        const bank = Math.max(0, Math.round((GLASSES && GLASSES.startCents) || 0));
+        if (bank) { this.dayCents = (this.dayCents || 0) + bank; this.moneyShown = this.dayCents; this.mdMoneyText && this.mdMoneyText(); }
+        this.stress = 0;
+      }
       try { setGlasses(false); } catch (e) { /* draw only */ }
       this.mdFakesBtnMake();
     }
@@ -1929,6 +1931,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
+      this.mdStartBegin();   // 5.9.9: starting balance from the preset, a carry save, or a query override (?carry=1 / ?money=)
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -1961,7 +1964,118 @@ export function makeMyDayScene(GameScene) {
       }
       this.mdMoneyText();
     }
-    moneyState() { return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, dockedCents: this.dockedCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '', stress: this.stress || 0, glasses: !!getGlasses() }; }
+    moneyState() { const st = this.mdStartState ? this.mdStartState() : null; return { dayCents: this.dayCents || 0, earnedCents: this.earnedCents || 0, spentCents: this.spentCents || 0, dockedCents: this.dockedCents || 0, helperCents: this.helperCents || 0, walletCents: this.wallet ? this.wallet.cents : 0, shownCents: Math.round(this.moneyShown || 0), text: this.moneyText ? this.moneyText.text : '', walletText: this.walletText ? this.walletText.text : '', stress: this.stress || 0, glasses: !!getGlasses(), start: st }; }
+    // ---- 5.9.9 starting balance (?carry=1, plus ?money= / ?stress= / ?energy= overrides). Off = the usual zeros, pixel-identical.
+    mdCarryOn() {
+      const flag = (START && START.flag) || 'carry';
+      try { const v = (new URLSearchParams(location.search).get(flag) || '').toLowerCase(); return v === '1' || v === 'true' || v === 'on'; } catch (e) { return false; }
+    }
+    mdStartParam(name) {
+      if (!name) return null;
+      try {
+        const q = new URLSearchParams(location.search);
+        if (!q.has(name)) return null;
+        const raw = String(q.get(name) || '').trim();
+        if (raw === '' || !/^-?\d+(\.\d+)?$/.test(raw)) return null;
+        return Number(raw);
+      } catch (e) { return null; }
+    }
+    mdStartOn() {   // the start line and the preset/override apply when carry is on or a query override is present
+      if (this.mdCarryOn()) return true;
+      const S = START || {};
+      return this.mdStartParam(S.moneyParam || 'money') != null || this.mdStartParam(S.stressParam || 'stress') != null || this.mdStartParam(S.energyParam || 'energy') != null;
+    }
+    mdStartPreset() {
+      const S = START || {}, dean = !!(this.mdSkinOn && this.mdSkinOn() && this.mdSkinName === 'dean');
+      const src = (dean && S.dean) ? S.dean : S;
+      return {
+        moneyCents: Math.round(Number(src.moneyCents != null ? src.moneyCents : 0) || 0),
+        stress: Math.max(0, Math.round(Number(src.stress != null ? src.stress : 0) || 0)),
+        energy: Math.max(0, Math.min(100, Math.round(Number(src.energy != null ? src.energy : 100) || 0))),
+        kind: dean ? 'dean' : 'don'
+      };
+    }
+    mdStartResolve() {   // query override wins, then a carried end-of-day save, then the preset
+      const S = START || {}, pre = this.mdStartPreset();
+      let source = 'preset', money = pre.moneyCents, stress = pre.stress, energy = pre.energy, carried = false;
+      if (this.mdCarryOn()) {
+        const last = (loadCarry() || {}).last;
+        if (last) { money = last.moneyCents; stress = last.stress; energy = last.energy; source = 'carry'; carried = true; }
+      }
+      const mo = this.mdStartParam(S.moneyParam || 'money');
+      const so = this.mdStartParam(S.stressParam || 'stress');
+      const eo = this.mdStartParam(S.energyParam || 'energy');
+      if (mo != null) { money = Math.round(mo * 100); source = 'query'; }   // ?money= is in dollars
+      if (so != null) { stress = Math.max(0, Math.round(so)); source = 'query'; }
+      if (eo != null) { energy = Math.max(0, Math.min(100, Math.round(eo))); source = 'query'; }
+      return { moneyCents: money, stress, energy, source, carried, preset: pre.kind };
+    }
+    mdStartLineStr() {
+      const s = this.mdStartBal; if (!s) return '';
+      const now = this.dayCents || 0;
+      if (this.today && this.today.over) {
+        const d = now - s.moneyCents;
+        const ch = d > 0 ? `up ${fmtMoney(d)}` : d < 0 ? `down ${fmtMoney(-d)}` : 'even';
+        return `Started ${fmtMoney(s.moneyCents)}  \u00b7  now ${fmtMoney(now)}  \u00b7  ${ch}`;
+      }
+      let line = `Start ${fmtMoney(s.moneyCents)}`;
+      if ((s.energy != null && s.energy !== 100) || (s.stress || 0) > 0) {
+        if (s.energy != null && s.energy !== 100) line += `  \u00b7  energy ${Math.round(s.energy)}`;
+        if ((s.stress || 0) > 0) line += `  \u00b7  stress ${Math.round(s.stress)}`;
+      }
+      return line;
+    }
+    mdStartLineDraw() {
+      if (!this.mdStartOn() || !this.mdStartBal) {
+        if (this.mdStartText) { this.mdStartText.destroy(); this.mdStartText = null; }
+        return;
+      }
+      const str = this.mdStartLineStr();
+      if (!this.mdStartText) {
+        this.mdStartText = this.add.text(WIDTH / 2, 80, str, { fontFamily: 'system-ui, sans-serif', fontSize: '11px', color: '#c9d1c9' }).setOrigin(0.5, 0).setDepth(9);
+        try { if (this.mdScrollOn && this.mdScrollOn() && this.mdStartText.setScrollFactor) this.mdStartText.setScrollFactor(0); } catch (e) { /* pin if the scroller is on */ }
+      } else if (this.mdStartText.text !== str) this.mdStartText.setText(str);
+    }
+    mdStartBegin() {   // calendar Today only (Spark keeps its own start). Off = leave the zeros alone.
+      this.mdStartBal = null;
+      if (this.mdStartText) { this.mdStartText.destroy(); this.mdStartText = null; }
+      if (!(this.mdStartOn && this.mdStartOn())) return;
+      if (this.today && this.today.board) return;   // Spark / other boards stay as they are
+      const r = this.mdStartResolve();
+      this.mdStartBal = r;
+      this.dayCents = r.moneyCents;
+      this.moneyShown = r.moneyCents;
+      this.stress = r.stress;
+      if (this.energy != null) this.energy = r.energy;
+      this.mdMoneyText && this.mdMoneyText();
+      this.mdStartLineDraw();
+    }
+    mdStartState() {
+      const s = this.mdStartBal;
+      const line = this.mdStartText ? this.mdStartText.text : (s ? this.mdStartLineStr() : '');
+      const now = this.dayCents || 0;
+      return {
+        on: !!(this.mdStartOn && this.mdStartOn()),
+        carry: !!(this.mdCarryOn && this.mdCarryOn()),
+        board: this.today && this.today.board || null,
+        source: s ? s.source : null,
+        preset: s ? s.preset : null,
+        carried: !!(s && s.carried),
+        moneyCents: s ? s.moneyCents : 0,
+        stress: s ? s.stress : 0,
+        energy: s ? s.energy : null,
+        nowCents: now,
+        delta: s ? now - s.moneyCents : 0,
+        line,
+        energyNow: this.energy,
+        stressNow: this.stress || 0
+      };
+    }
+    mdStartSave(noSave) {   // end of a calendar day: write the ending balances for the next day's start
+      if (!(this.mdCarryOn && this.mdCarryOn())) return { saved: false, skipped: true };
+      if (this.today && this.today.board) return { saved: false, skipped: true };
+      return saveCarry({ moneyCents: this.dayCents || 0, stress: this.stress || 0, energy: this.energy != null ? this.energy : 100 }, { write: !noSave, nowIso: new Date().toISOString(), date: (this.today && this.today.date) || '' });
+    }
     mdAssignHelper(idx, helperId) {   // data only (no UI yet): that balloon's money goes to this helper instead of the player
       const it = this.today && this.today.items[idx]; if (!it) return false;
       it.helper = helperId ? String(helperId).slice(0, 24) : null; return true;
@@ -2060,6 +2174,7 @@ export function makeMyDayScene(GameScene) {
       this.mdLunchUiDestroy(); this.mdLunchArmed = false; this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
       if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtn = null; } if (this.mdFakesBtnG) { this.mdFakesBtnG.destroy(); this.mdFakesBtnG = null; } this.mdBoostsClear(); this.mdFakes = null;   // 5.9.0 / 5.9.2
       this.mdPodsClear(); this.mdPodsDrop = null; setPodsMul(1); stopDayMusic(); try { setGlasses(false); } catch (e) { /* draw only */ } this.mdGearClear(restore);
+      if (this.mdStartText) { this.mdStartText.destroy(); this.mdStartText = null; } this.mdStartBal = null;
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -2762,6 +2877,12 @@ export function makeMyDayScene(GameScene) {
         objs.push(sb, this.add.text(84, 146, this.mdSkinOn() && MD_SKINS[this.mdSkinName].fsd ? 'Evening: Spark (FSD)' : 'Evening: Spark', { fontFamily: 'system-ui, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#b6f2c0' }).setOrigin(0.5).setDepth(22)); }
       const spent = (this.dockedCents ? `  \u00b7  Docked ${fmtMoney(this.dockedCents)}` : '') + (this.spentCents ? `  \u00b7  Spent ${fmtMoney(this.spentCents)}  \u00b7  Net ${fmtMoney(this.dayCents)}` : '');
       objs.push(tx(238, `Earned ${fmtMoney(this.earnedCents)}${spent}`, '13px', '#7ee08a', true));   // 5.7.20: the day's pay
+      const carrySave = this.mdStartSave ? this.mdStartSave(noSave) : { saved: false };
+      if (this.mdStartBal) {   // 5.9.9: start-of-day balance and the change (up or down)
+        this.mdStartLineDraw();
+        const change = this.mdStartLineStr();
+        if (change) objs.push(tx(548, change, '12px', '#f2c94c', true));
+      }
       if (prog.valid) {   // 5.7.31: best for this date (a replay can only raise it) and the Total stars over every date played
         const bt = tx(260, `Best today: ${prog.best} star${prog.best === 1 ? '' : 's'}`, '12px', '#f2c94c', true); objs.push(bt);
         if (prog.newBest) objs.push(this.add.text(bt.x + bt.width / 2 + 8, 260, 'New best!', { fontFamily: 'system-ui, sans-serif', fontSize: '10px', color: '#7ee08a', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(21));
@@ -2791,13 +2912,14 @@ export function makeMyDayScene(GameScene) {
       const pingTxt = t.earbuds ? `Pings: ${t.earbuds.pings}/${t.earbuds.cap || EARBUDS.pingsPerDay}` : '';   // 5.8.3: only on a day the white earbuds were in
       if (smilesTxt || catTxt || pingTxt) objs.push(tx(577, [smilesTxt, catTxt, pingTxt].filter(Boolean).join('  \u00b7  '), '11px', smilesTxt ? '#ff9fbd' : catTxt ? '#ffb866' : '#9ad7ff', true));
       objs.push(tx(594, 'Open + Balloon, then Load my calendar day, to play again', '10px', '#7d8590'));
-      t.summary = { progress: prog, smiles: this.saraSmiles || 0, stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, objs };
+      t.summary = { progress: prog, smiles: this.saraSmiles || 0, stars: st.stars, starNotes: st.notes, won: c.won, total: c.total, cents: this.dayCents, earnedCents: this.earnedCents, spentCents: this.spentCents, start: this.mdStartState ? this.mdStartState() : null, carrySaved: !!(carrySave && carrySave.saved), objs };
       Rec.event(this.time.now, 'myday-summary', { won: c.won, total: c.total, cents: this.dayCents });
       this.mdTodayUi();
     }
     mdTodayDraw() {
       const t = this.today; if (!t || !this.mdClockText) return;
       this.mdLunchUiTick();
+      if (this.mdStartBal) this.mdStartLineDraw();
       const c = this.mdTodayCounts();
       this.mdClockText.setText(`${t.label.split(' ')[0]} ${fmtClock(t.clock)}${t.over ? ' \u00b7 over' : ''}`);
       if (!t.over && this.mdLockedTo) {

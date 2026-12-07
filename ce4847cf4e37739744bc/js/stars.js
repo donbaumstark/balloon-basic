@@ -1,7 +1,7 @@
 // 5.7.31 saved progress for stars. On this device only (localStorage, namespaced key). Per calendar date played we keep the BEST stars and the BEST Sara smiles;
 // a replay can only raise them. Total stars = the sum of the best per date. STARS.unlocks (config.js) gates things on that total (5.7.32: the LED beanie).
 // Autoplay and test runs never write (myday.js decides with mdSaveOff). Every storage call is in try/catch so private mode / blocked storage never crashes the game.
-import { STARS, SPARK } from './config.js?v=20261201v5cjp';
+import { STARS, SPARK, START } from './config.js?v=20261201v5cjp';
 
 export const STARS_KEY = 'balloon3.stars.v1';
 export const HAT_KEY = 'balloon3.hat.v1';   // 5.7.32/5.7.34: which hat is worn (see loadHatChoice)
@@ -137,4 +137,41 @@ export function hatNow(reached, choice) {
 export function hatNext(reached, cur) {
   const ids = [...hatsReached(reached).map((h) => h.id), HAT_NONE], i = ids.indexOf(cur);
   return ids[(i + 1) % ids.length];
+}
+
+// 5.9.9: end-of-day balances carried into the next day's start. Same safe pattern as the stars save:
+// a namespaced localStorage key, try/catch, autoplay and test runs never write (myday.js passes write:false via mdSaveOff).
+export const CARRY_KEY = (START && START.key) || 'balloon3.carry.v1';
+const carryInt = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(n) || 0)));
+export function loadCarry(ls = store()) {
+  const out = { v: 1, last: null };
+  try {
+    const r = JSON.parse((ls && ls.getItem(CARRY_KEY)) || 'null');
+    if (r && typeof r === 'object' && r.last && typeof r.last === 'object') {
+      const e = r.last;
+      out.last = {
+        moneyCents: carryInt(e.moneyCents, -99999999, 99999999),
+        stress: carryInt(e.stress, 0, 99),
+        energy: carryInt(e.energy, 0, 100),
+        date: DATE_RE.test(String(e.date || '')) ? String(e.date) : '',
+        at: typeof e.at === 'string' ? e.at.slice(0, 30) : ''
+      };
+    }
+  } catch (e) { /* unreadable or blocked: no carry */ }
+  return out;
+}
+export function saveCarry(bal, { write = true, ls = store(), nowIso = '', date = '' } = {}) {
+  const row = {
+    moneyCents: carryInt(bal && bal.moneyCents, -99999999, 99999999),
+    stress: carryInt(bal && bal.stress, 0, 99),
+    energy: carryInt(bal && bal.energy, 0, 100),
+    date: DATE_RE.test(String(date || (bal && bal.date) || '')) ? String(date || bal.date) : '',
+    at: String(nowIso || '').slice(0, 30)
+  };
+  const r = { saved: false, last: row };
+  if (!write) return r;
+  try {
+    if (ls) { ls.setItem(CARRY_KEY, JSON.stringify({ v: 1, last: row })); r.saved = true; }
+  } catch (e) { r.saved = false; /* private mode: play on, nothing saved */ }
+  return r;
 }
