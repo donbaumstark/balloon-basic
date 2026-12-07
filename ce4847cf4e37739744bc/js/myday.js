@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START, WHO } from './config.js?v=20261201v5cju';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5cju';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cju';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cju';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cju';
@@ -1607,7 +1607,8 @@ export function makeMyDayScene(GameScene) {
         if (v === '0' || v === 'false' || v === 'off') return false;
         if (v === '1' || v === 'true' || v === 'on') return true;
       } catch (e) { /* no query */ }
-      return !!(WARDROBE && WARDROBE.fakesDefault && this.mdFakesOn && this.mdFakesOn());
+      return !!(WARDROBE && WARDROBE.fakesDefault && this.mdFakesOn && this.mdFakesOn())
+          || !!(WARDROBE && WARDROBE.compareDefault && this.mdCompareOn && this.mdCompareOn());
     }
     mdDressMul() {   // 1 except during the short dress delay after a clothing pickup
       if (!this.mdDressOn()) return 1;
@@ -1648,6 +1649,108 @@ export function makeMyDayScene(GameScene) {
         this.mdGearOwned[it.id] = (this.mdGearOwned[it.id] || 0) + 1;
       }
       this.mdClothesApply();
+      if (this.mdMorningTick) this.mdMorningTick(true);
+    }
+    mdMorningOn() {   // 5.10.4: wardrobe-on only (Dean stays out). Today without ?dress/?fakes stays pixel-identical.
+      return !!(this.mdDressOn && this.mdDressOn() && MORNING);
+    }
+    mdMorningDrive() { return !!(this.mdMorningOn && this.mdMorningOn() && MORNING && MORNING.driveDrops === false); }
+    mdMorningDef() {
+      const M = MORNING || {};
+      const who = (this.mdWhoId && this.mdWhoId()) || (WHO && WHO.defaultId) || 'don';
+      return (who === 'normal' ? M.normal : M.don) || M.don || {};
+    }
+    mdMorningPickJob() {   // Spark vs ref from this calendar day, before Path B clears pay. t.spark is the unlock, not the job.
+      const t = this.today, items = (t && t.items) || [];
+      const payOf = (i) => i && (i.pay || i.mdPay);
+      const hasRef = items.some((i) => payOf(i) === 'ref');
+      const hasSpark = items.some((i) => payOf(i) === 'spark') || !!(t && t.board === 'spark');
+      const job = hasRef ? 'ref' : (hasSpark ? 'spark' : 'casual');
+      if (t) t.mdMorningJob = job;
+      return job;
+    }
+    mdMorningJob() { return (this.today && this.today.mdMorningJob) || (this.mdMorningPickJob && this.mdMorningPickJob()) || 'casual'; }
+    mdMorningStage() {
+      if (!(this.mdMorningOn && this.mdMorningOn())) return null;
+      const d = this.mdMorningDef(), t = this.today, who = (this.mdWhoId && this.mdWhoId()) || 'don';
+      if (who === 'normal' && d.dressStep) {
+        const items = (t && t.items) || [];
+        const by = (id) => items.find((i) => i.mdWhoId === id);
+        const started = (it) => !!(it && t && t.clock >= it.start - 0.05);
+        if (started(by(d.workStep))) return 'work';
+        if (started(by(d.showerStep)) || started(by(d.undressStep))) return 'afterShower';
+        if (started(by(d.dressStep))) return 'dressed';
+        return 'sleep';
+      }
+      const sh = d.showerMin != null ? d.showerMin : 9 * 60 + 30;
+      const dry = d.dryMins != null ? d.dryMins : 8;
+      const clock = t ? t.clock : 0;
+      if (clock < sh) return 'sleep';
+      if (clock < sh + dry) return 'afterShower';
+      return 'job';
+    }
+    mdMorningOutfit(stage) {
+      const d = this.mdMorningDef();
+      if (stage === 'sleep') return d.sleep || { underwear: 'briefs' };
+      if (stage === 'afterShower') return d.afterShower || { underwear: 'briefs' };
+      if (stage === 'dressed') return d.dressed || d.work || d.sleep;
+      if (stage === 'work') return d.work || d.dressed;
+      if (stage === 'job') {
+        const job = this.mdMorningJob();
+        const base = (job === 'ref' ? d.ref : job === 'spark' ? d.spark : (d.casual || d.spark)) || {};
+        const out = { ...base };
+        const when = d.beanieWhen || [];
+        if (d.cold && when.indexOf(job) >= 0 && d.beanieId) out.head = d.beanieId;
+        return out;
+      }
+      return null;
+    }
+    mdMorningWear(outfit, forceDelay) {
+      if (!outfit) return;
+      if (!this.mdGearWorn) this.mdGearWorn = {};
+      if (!this.mdGearOwned) this.mdGearOwned = {};
+      const slots = (WARDROBE && WARDROBE.slots) || ['underwear', 'socks', 'shoes', 'pants', 'shirt', 'shorts', 'longSleeve', 'sweatshirt', 'jacket', 'neck'];
+      const keepHead = this.mdGearWorn.head, keepNeck = this.mdGearWorn.neck;
+      for (const s of slots) delete this.mdGearWorn[s];
+      if (outfit.head) this.mdGearWorn.head = (keepHead === 'lightHat' && outfit.head === 'beanie') ? 'lightHat' : outfit.head;
+      else if (keepHead && keepHead !== 'beanie') this.mdGearWorn.head = keepHead;   // a bought/star hat stays; the Spark beanie is only on when the outfit says so
+      if (outfit.neck) this.mdGearWorn.neck = outfit.neck;
+      else if (keepNeck) this.mdGearWorn.neck = keepNeck;
+      for (const [s, id] of Object.entries(outfit)) {
+        if (!id || s === 'head') continue;
+        this.mdGearWorn[s] = id;
+        this.mdGearOwned[id] = (this.mdGearOwned[id] || 0) + 1;
+      }
+      if (this.mdGearWorn.head) this.mdGearOwned[this.mdGearWorn.head] = (this.mdGearOwned[this.mdGearWorn.head] || 0) + 1;
+      this.mdClothesApply && this.mdClothesApply();
+      this.mdGearApply && this.mdGearApply();
+      const auto = !!(this.mdFakesAuto && this.mdFakesAuto()) || !!(this.mdWhoAuto && this.mdWhoAuto());
+      const secs = auto ? (MORNING && MORNING.autoDressSecs) || 0 : (forceDelay ? ((MORNING && MORNING.handDressSecs) || (WARDROBE && WARDROBE.dressSecs) || 0) : 0);
+      if (secs > 0 && this.time) this.mdDressUntil = this.time.now + secs * 1000;
+      else if (auto) this.mdDressUntil = 0;
+    }
+    mdMorningTick(fromStart) {
+      if (!(this.mdMorningOn && this.mdMorningOn())) { this.mdMorningStageId = null; return; }
+      const stage = this.mdMorningStage();
+      if (!stage) return;
+      if (!fromStart && stage === this.mdMorningStageId) return;
+      const outfit = this.mdMorningOutfit(stage);
+      if (!outfit) return;
+      const delay = !fromStart && (stage === 'job' || stage === 'work' || stage === 'dressed');
+      this.mdMorningWear(outfit, delay);
+      this.mdMorningStageId = stage;
+    }
+    mdMorningState() {
+      const d = this.mdMorningDef(), clothes = {};
+      try { Object.assign(clothes, (typeof getClothes === 'function' ? getClothes() : {})); } catch (e) { /* draw */ }
+      return {
+        on: !!(this.mdMorningOn && this.mdMorningOn()), drive: !!(this.mdMorningDrive && this.mdMorningDrive()),
+        stage: this.mdMorningStageId || (this.mdMorningStage && this.mdMorningStage()),
+        job: this.mdMorningJob && this.mdMorningJob(),
+        who: this.mdWhoId && this.mdWhoId(),
+        worn: { ...(this.mdGearWorn || {}) }, clothes,
+        showerMin: d && d.showerMin, dryMins: d && d.dryMins, cold: !!(d && d.cold)
+      };
     }
     mdDressRetarget() {   // 5.10.1: hand-play Today skips to the first balloon (5a To Do). Clothes drop after wake and before that, so Path B can dress first; shift any of those drops that the skip would have missed so they still fall now, near the first morning item.
       if (!(this.mdDressOn && this.mdDressOn())) return;
@@ -1711,7 +1814,12 @@ export function makeMyDayScene(GameScene) {
     mdGearApply() {   // draw the worn gear hat unless a star-unlock hat is already chosen for the head slot
       const w = this.mdGearWorn || {};
       const star = this.mdHatWorn && this.mdHatWorn !== HAT_NONE;
-      if (!star && w.head) { try { setHat(w.head); } catch (e) { /* draw only */ } }
+      if (!star) {
+        try {
+          if (w.head) setHat(w.head);
+          else if (getHat() === 'beanie') setHat(null);   // 5.10.4: the Spark beanie comes off when the morning outfit no longer calls for it
+        } catch (e) { /* draw only */ }
+      }
       this.mdClothesApply && this.mdClothesApply();
     }
     mdGearClear(restore) {
@@ -1734,6 +1842,7 @@ export function makeMyDayScene(GameScene) {
       for (const it of (GEAR && GEAR.items) || []) {
         if (it.startWorn) continue;   // already on at the start of the day (briefs)
         if (it.dressOnly && !(this.mdDressOn && this.mdDressOn())) continue;   // clothes stay off unless the wardrobe flag is on
+        if (it.clothes && it.dressOnly && this.mdMorningDrive && this.mdMorningDrive()) continue;   // 5.10.4: Don/Normal morning states put clothes on; no early dress-drop chase
         if (it.fakesOnly && !this.mdFakesOn()) continue;   // e.g. the lighted hat only drops in ?fakes=1
         if ((this.mdGearOwned || {})[it.id] || (this.mdGearWorn || {})[it.slot] === it.id) continue;   // already has this item (an upgrade may still drop over a basic hat in the same slot)
         const n = Math.max(0, Math.round(it.drops != null ? it.drops : 1));
@@ -2234,6 +2343,7 @@ export function makeMyDayScene(GameScene) {
       this.syncAlias(); this.applyUi(); this.mdTodayUi();
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
+      if (this.mdMorningPickJob) this.mdMorningPickJob();   // 5.10.4: snapshot Spark vs ref from the calendar before Path B clears pay
       if (this.mdFakesOn()) { this.mdFakes = null; this.mdFakesInit(); }   // 5.9.0: mix look-alike fakes into this Today list (after the legend is built from the real events)
       if (this.mdWhoBegin) this.mdWhoBegin();   // 5.10.2: after fakes, so look-alikes are not copied from the routine
       if (this.mdWhoSimplify) this.mdWhoSimplify();   // 5.10.3: Path B keep-up physics on a compare run only
@@ -2840,7 +2950,7 @@ export function makeMyDayScene(GameScene) {
     mdAutoStart(which) { this.mdAutoOn = true; if (which !== undefined) this.mdAutoWhich = which; return this.mdTodayLoad(this.mdAutoWhich, 'auto'); }
     mdAutoStop() { this.mdAutoOn = false; if (this.mdPilot) this.mdPilot.setDrive(false); for (const fn of listeners) fn(this); }
     mdLastReport() { try { return JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (e) { return null; } }
-    mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); } }
+    mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); if (this.mdMorningTick) this.mdMorningTick(); } }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
       if (this.mdLockedTo) {   // 5.7.24: the commitment lifts when its time is up (Lights: COMMIT.lightsMins) or the balloon leaves play (a ref ends)
@@ -2852,6 +2962,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdAutoOn) t.autoUsed = true;   // 5.7.31: a day the autopilot played (even partly) is never saved
       if (!t.over) {
         t.clock += dt * this.mdDaySpeed();   // day minutes per real second (Normal: 4 = the 16 awake hours take 4 minutes; Dean story: SKIN_DEAN.story.realSecs)
+        if (this.mdMorningTick) this.mdMorningTick();
         if (this.mdStoryReal()) {
           const o = this.mdStory && this.mdStory.off, hold = (SKIN_DEAN.story.finale && SKIN_DEAN.story.finale.happyHold) || 8;
           if (o && o.fin && ((o.state === 'happy' && o.t < hold) || this.mdStory.replay) && t.clock >= t.end) t.clock = t.end - 0.01;

@@ -622,7 +622,11 @@ export const GEAR = {
     { id: 'longSleeve', slot: 'longSleeve', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
     { id: 'sweatshirt', slot: 'sweatshirt', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
     { id: 'jacket', slot: 'jacket', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
-    { id: 'goldChain', slot: 'neck', clothes: true, cosmetic: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: false, pathA: false, weightMul: 0.82 }  // cosmetic only; weight slows run speed. Drop off by default.
+    { id: 'goldChain', slot: 'neck', clothes: true, cosmetic: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: false, pathA: false, weightMul: 0.82 },  // cosmetic only; weight slows run speed. Drop off by default.
+    // 5.10.4: Don's morning / job clothes (drawn in code, no photos). Worn by morning-state presets, not as early drops.
+    { id: 'sleepTee', slot: 'shirt', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false, color: 0x6a7078 },
+    { id: 'refShirt', slot: 'shirt', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false, color: 0x1a1c20, trim: 0xf2f0ea },
+    { id: 'refShorts', slot: 'shorts', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false, color: 0x1a1c20, stripe: 0xf2f0ea }
   ]
 };
 
@@ -634,10 +638,43 @@ export const GEAR = {
 export const WARDROBE = {
   flag: 'dress',
   fakesDefault: true,    // 5.10.1: on in ?fakes=1; clothes sit after wake, retargeted if Today skips to 5a
+  compareDefault: true,  // 5.10.4: on in ?compare=1 so the two-run card shows Don's morning and the Normal guy's serial dress
   startBare: true,       // default guy starts in underwear only
   dressSecs: 0.55,       // brief slow after each piece is put on (getting dressed takes time)
   dressMul: 0.5,         // walk/run speed multiplier while dressing (1 = no change)
   slots: ['underwear', 'socks', 'shoes', 'pants', 'shirt', 'shorts', 'longSleeve', 'sweatshirt', 'jacket', 'neck']
+};
+
+// 5.10.4: Don's real morning clothing states, tied to wardrobe slots. On only when the wardrobe is on
+// (?dress=1, or by default in ?fakes=1), so Today without a flag stays pixel-identical. Don works in
+// the clothes he slept in until after the shower, then dresses for that day's job (Spark vs ref,
+// read from the calendar). Normal guy still dresses, undresses, and redresses in series. All dials.
+export const MORNING = {
+  driveDrops: false,      // morning states put clothes on; the early free dress drops stay off
+  autoDressSecs: 0,       // no dress delay during Path B / compare (keeps 15/15)
+  handDressSecs: 0.55,    // hand-play still feels a short delay when the job outfit goes on
+  don: {
+    showerMin: 9 * 60 + 30,  // on the clock, mid-morning during Work
+    dryMins: 8,
+    cold: true,              // beanie on for Spark when this is true
+    beanieId: 'beanie',
+    beanieWhen: ['spark'],
+    sleep: { underwear: 'briefs', shirt: 'sleepTee', shorts: 'shorts' },
+    afterShower: { underwear: 'briefs' },
+    spark: { underwear: 'briefs', socks: 'socks', shoes: 'cloudsurfer', shirt: 'tee', shorts: 'shorts' },
+    ref: { underwear: 'briefs', socks: 'socks', shoes: 'cloudsurfer', shirt: 'refShirt', shorts: 'refShorts', pants: 'pants' },
+    casual: { underwear: 'briefs', socks: 'socks', shoes: 'cloudsurfer', shirt: 'tee', shorts: 'shorts' }
+  },
+  normal: {
+    sleep: { underwear: 'briefs' },
+    dressed: { underwear: 'briefs', socks: 'socks', shoes: 'cloudsurfer', shirt: 'tee', pants: 'pants' },
+    afterShower: { underwear: 'briefs' },
+    work: { underwear: 'briefs', socks: 'socks', shoes: 'cloudsurfer', shirt: 'tee', pants: 'pants' },
+    dressStep: 'dress',
+    undressStep: 'undress',
+    showerStep: 'shower',
+    workStep: 'dressWork'
+  }
 };
 
 // 5.9.9: day starting balance. Without ?carry=1 (and without a ?money / ?stress / ?energy override)

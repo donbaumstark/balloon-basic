@@ -2,7 +2,7 @@
 // 5.7.21: the default look is CHARACTER_PRESETS.don (buzz cut, blue eyes, sage tee, black shorts, maroon sneakers, earbuds). Draw only.
 // Draw only: it is painted over the guy's invisible physics box (GUY: 28 x 84), so hit boxes, arm reach, walk speed and fatigue are unchanged.
 // All colors and style flags come from CHARACTER in config.js.
-import { GUY, CHARACTER } from './config.js?v=20261201v5cju';
+import { GUY, CHARACTER, GEAR } from './config.js?v=20261201v5cju';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -83,8 +83,10 @@ export function drawKid(gg, body, opts) {
   const hasSock = !useWardrobe || !!CLOTHES.socks;
   const hasShoe = !useWardrobe || !!CLOTHES.shoes;
   const hasPants = !useWardrobe || !!CLOTHES.pants;
+  const hasShorts = useWardrobe && !!CLOTHES.shorts && !hasPants;   // 5.10.4: shorts show when pants are off (ref shorts stay under the pants)
   const hasShirt = !useWardrobe || !!CLOTHES.shirt;
   const hasBriefs = !useWardrobe || !!CLOTHES.underwear;
+  const gearLook = (id) => ((GEAR && GEAR.items) || []).find((it) => it.id === id) || {};
   const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5, wave = (!seated && ST && ST.wave && ST.wave.dur > 0) ? ST.wave : null, waveK = wave ? clamp(wave.t / wave.dur, 0, 1) : 0, waveFlick = wave ? Math.abs(Math.sin(waveK * Math.PI * (wave.flicks || 2))) : 0;
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
@@ -190,11 +192,20 @@ export function drawKid(gg, body, opts) {
   // --- upper body (rides the bob)
   const bx = lean * 0.55, by = bob + 7 * sitK + 2.4 * tired * (1 - sitK) - (slipK > 0 ? Math.max(0, 1 - slipK * 3) * 6 : 0);   // seated: he drops onto the cushion
   // black athletic shorts, bright green side stripe — or, in the wardrobe, pants once picked up; otherwise tighty-whities
-  if (useWardrobe && !hasPants && hasBriefs) {   // tasteful cartoon tighty-whities: a white brief, waistband, a simple center seam. No detail past that.
+  if (useWardrobe && !hasPants && !hasShorts && hasBriefs) {   // tasteful cartoon tighty-whities: a white brief, waistband, a simple center seam. No detail past that.
     rrect(-8.8 + bx, 51.6 + by, 17.6, 9.2, 3.2, 0xf4f1ea);
     gg.fillStyle(0xe4e0d6, 1).fillRect(X(-8.8 + bx), Y(51.6 + by), W(17.6), Hh(2.2));
     gg.lineStyle(OW * 0.7, 0xd0ccc2, 1).lineBetween(X(bx), Y(54.2 + by), X(bx), Y(59.8 + by));
     gg.lineStyle(OW * 0.8, C.outline, 0.9).strokeRoundedRect(X(-8.8 + bx), Y(51.6 + by), W(17.6), Hh(9.2), 3.2 * u);
+  }
+  if (hasShorts) {   // 5.10.4: sleep shorts, or ref shorts when the pants are off
+    const look = gearLook(CLOTHES.shorts), col = look.color || C.shorts, stripe = look.stripe != null ? look.stripe : C.shortsStripe;
+    rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, col);
+    if (stripe != null) {
+      gg.fillStyle(stripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
+      gg.fillStyle(stripe, 1).fillRect(X(7.2 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
+    }
+    gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(64 + by));
   }
   if (LK) {   // Dean: baggy khaki shorts, wide and long, with a pocket seam each side, and a belly under the tee
     const sh = LK.shortsHalf; rrect(-sh + bx, 51 + by, sh * 2, seated ? LK.shortsH - 7 : LK.shortsH, 4.5, C.shorts);
@@ -218,8 +229,15 @@ export function drawKid(gg, body, opts) {
     const th = LK.torsoHalf; rrect(-th + bx, 33 + by, th * 2, 25, 6, C.shirt);
     gg.fillStyle(0xd9d5c8, 0.55).fillEllipse(X(bx - 3), Y(51 + by), W(9), Hh(4)).fillEllipse(X(bx + 5), Y(41 + by), W(6), Hh(3));   // faded patches
     if (LK.vneck) { const v = [{ x: X(bx - 5.4), y: Y(33 + by) }, { x: X(bx + 5.4), y: Y(33 + by) }, { x: X(bx), y: Y(43.5 + by) }]; gg.fillStyle(C.skin, 1).fillPoints(v, true); gg.lineStyle(OW * 0.8, C.outline, 1).strokePoints([v[0], v[2], v[1]], false, false); }
-  } else if (hasShirt) rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, C.shirt);
-  if (hasShirt && CHARACTER.shirtPrint && C.shirtPrint != null) {
+  } else if (hasShirt) {
+    const sid = useWardrobe ? CLOTHES.shirt : null, look = sid ? gearLook(sid) : {};
+    const col = (sid && sid !== 'tee' && look.color != null) ? look.color : C.shirt;
+    rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, col);
+    if (sid === 'refShirt' && look.trim != null) {   // a simple white chest pip, no logo, no photo
+      gg.fillStyle(look.trim, 1).fillRect(X(bx - 6.2), Y(35.2 + by), W(12.4), Hh(2.2));
+    }
+  }
+  if (hasShirt && CHARACTER.shirtPrint && C.shirtPrint != null && (!useWardrobe || CLOTHES.shirt === 'tee')) {
     gg.fillStyle(C.shirtPrint, 0.42).fillEllipse(X(bx + face * 0.4), Y(43.6 + by), W(6.4), Hh(7.6));
     gg.lineStyle(1.15 * u, C.shirtPrint, 0.4).lineBetween(X(bx + face * 0.4), Y(47.2 + by), X(bx + face * 0.4 - 1.1), Y(50.4 + by));
   }
