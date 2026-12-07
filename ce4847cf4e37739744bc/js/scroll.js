@@ -110,6 +110,7 @@ export function attachScroll(proto) {
   proto.mdScrollHigh = function (it) {
     if (!it) return false;
     if (it.mdFake) return true;   // 5.10.0: look-alike fakes sit higher; Path B walks under them, Path A hops to tend
+    if (this.mdCompareOn && this.mdCompareOn() && !it.mdWhoRoutine && !it.mdWhoCommute) return false;   // 5.10.6: compare required balloons stay on the tend path (simplify marks them flexible)
     if (it.optional || it.flexible || it.mdScrollHigh) return true;
     if (it.isTv) return true;
     if (it.focus === 'background' && it.pay !== 'work') return true;
@@ -209,6 +210,7 @@ export function attachScroll(proto) {
     this.mdScrollBounds();   // camera follows the clock (AirPods already scale mdDaySpeed, so the scroll slows with them)
     this.mdScrollPush();
     if (this.mdScrollSparkStep) this.mdScrollSparkStep(dt);
+    if (this.mdScrollTryCatch) this.mdScrollTryCatch();   // 5.10.6: collect before the left edge can mark a miss
     for (const it of t.items || []) {
       if (it.mdSparkReplaced) continue;
       if (it.state === 'waiting') this.mdTodayDrop(it);
@@ -279,8 +281,9 @@ export function attachScroll(proto) {
     }
   };
   proto.mdScrollAuto = function (time, dt) {
-    const path = this.mdFakes && this.mdFakes.path;
-    if (!(this.mdAutoOn || (this.mdFakesAuto && this.mdFakesAuto())) || !this.today || this.today.over) return;
+    const whoAuto = !!(this.mdWhoAuto && this.mdWhoAuto());
+    const path = (this.mdFakes && this.mdFakes.path) || (whoAuto ? 'b' : null);   // 5.10.6: compare on the scroller steers like Path B (skip blocked / fakes)
+    if (!(this.mdAutoOn || (this.mdFakesAuto && this.mdFakesAuto()) || whoAuto) || !this.today || this.today.over) return;
     const E = this.mdScrollEnding;
     if (E && E.on && !E.cleared) {
       this.mdScrollSteerTo(E.pileX);
@@ -331,7 +334,30 @@ export function attachScroll(proto) {
   proto.mdScrollSteerTo = function (x) {
     if (!this.steer) this.steer = {};
     const g = this.guy.body.center.x, rem = x - g;
-    this.steer.id = 99; this.steer.sx = Math.abs(rem) > 14 ? g + Math.sign(rem) * 160 : x;
+    const world = Math.abs(rem) > 14 ? g + Math.sign(rem) * 160 : x;
+    const cam = (this.cameras && this.cameras.main && this.cameras.main.scrollX) || 0;
+    this.steer.id = 99; this.steer.sx = world - cam;   // 5.10.6: steer.sx is screen px; steerTargetX adds camera scroll
+  };
+
+  proto.mdScrollTryCatch = function () {   // 5.10.6: walk into a track balloon to win it (the vertical board still uses keep-up until the window ends)
+    const t = this.today, S = C(), gb = this.guy && this.guy.body;
+    if (!t || !gb || (this.mdStoryOn && this.mdStoryOn())) return;
+    const wall = this.mdScrollCamX() + (S.leftWall || 16);
+    const ahead = (S.runAheadPx != null) ? S.runAheadPx : 24;
+    if (gb.center.x < wall + ahead) return;   // pinned to the wall must not auto-collect
+    const reach = (S.catchPx != null) ? S.catchPx : 58;
+    const path = (this.mdFakes && this.mdFakes.path) || ((this.mdWhoAuto && this.mdWhoAuto()) ? 'b' : null);
+    for (const it of t.items || []) {
+      if (it.mdSparkReplaced) continue;
+      if (it.state !== 'up' && it.state !== 'waiting') continue;
+      if (path === 'b' && it.mdFake) continue;
+      if (this.mdWhoBlocked && this.mdWhoBlocked(it)) continue;
+      if (it.state === 'waiting' && it.start != null && t.clock < it.start - (S.leadMins || 0)) continue;
+      const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
+      if (!b || !b.body) continue;
+      if (this.mdScrollHigh(it) && this.onGround && this.onGround()) continue;   // extras need a hop
+      if (Math.abs(b.body.center.x - gb.center.x) <= reach && typeof this.mdTodayEnd === 'function') this.mdTodayEnd(it);
+    }
   };
 
   proto.mdScrollPinHud = function () {   // clock, money, legend and tray stay on the screen while the world scrolls

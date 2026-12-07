@@ -1218,7 +1218,7 @@ export function makeMyDayScene(GameScene) {
       this.mdCatStep(time);   // 5.7.36: the cat leaps for a flexible balloon about to land, before the floor check below
       if (this.mdStoryOn()) { this.mdDeanOn = true; this.mdStoryPre(time, delta); }
       if (this.mdFakesAuto()) this.mdFakesPre(time, delta);
-      else if (this.mdWhoAuto && this.mdWhoAuto()) this.mdWhoSteer(time, delta);   // 5.10.2: ?compare=1 steers like Path B (no fakes path required)
+      else if (this.mdWhoAuto && this.mdWhoAuto() && !(this.mdScrollOn && this.mdScrollOn())) this.mdWhoSteer(time, delta);   // 5.10.2: ?compare=1 steers like Path B; 5.10.6: on the scroller, mdScrollAuto drives both compare runs
       super.update(time, delta);
       if (this.mdStoryOn()) this.mdStoryPost(time, delta);   // 5.8.9
       else if (this.mdDeanOn) { this.mdDeanOn = false; this.mdDeanChromeOff(); }
@@ -2646,7 +2646,7 @@ export function makeMyDayScene(GameScene) {
     mdSpeedMul() { return (this.today && this.today.speedMul) || getSpeedMul(); }
     mdWalkSpeedNow() { return this.mdWalkSpeed() * this.mdSpeedMul(); }
     requestSideHop(dir, info = {}) {
-      if (this.mdFakesAuto() || (this.mdWhoAuto && this.mdWhoAuto())) { if (info && (info.source === 'fakes' || info.source === 'who')) return super.requestSideHop(dir, info); return; }
+      if (this.mdFakesAuto() || (this.mdWhoAuto && this.mdWhoAuto())) { if (info && (info.source === 'fakes' || info.source === 'who' || info.source === 'scroll-auto')) return super.requestSideHop(dir, info); return; }   // 5.10.6: scroller autoplay may hop for high extras
       if (this.mdStoryOn() && this.mdStoryGet().ai) return; return super.requestSideHop(dir, info);
     }   // 5.8.9: no player hops in Dean mode; 5.9.1: no player hops during the fakes autoplay demo
     guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1) * (this.mdFakesOn() ? this.mdFakesMul() : 1) * (this.mdDressMul ? this.mdDressMul() : 1) * (this.mdClothesWeightMul ? this.mdClothesWeightMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it. Dress delay and chain weight are dials.

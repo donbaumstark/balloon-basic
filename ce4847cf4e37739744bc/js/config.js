@@ -806,5 +806,7 @@ export const SCROLL = {
   pileN: 5,               // leftover pile size if the day left none
   bob: 3.2,               // hover bob (px)
   extraEvery: 3,          // on a skin day with no TV/optional flags, every Nth balloon is an extra
-  pickLift: 64            // 5.10.0: AirPods / glasses / hat pickups sit this far above the floor (walk into them)
+  pickLift: 64,           // 5.10.0: AirPods / glasses / hat pickups sit this far above the floor (walk into them)
+  catchPx: 58,            // 5.10.6: walk-into reach for a calendar balloon on the track (same idea as gear / Spark)
+  runAheadPx: 24          // 5.10.6: he must be this far ahead of the left wall to collect (being pushed must not auto-win)
 };
