@@ -1,6 +1,6 @@
 // 5.7.12: a small player-only tune panel, gated by SHOW_TUNE in config.js.
 // When the flag is false there is no gear, saved values are ignored, and the game uses TUNE_DEFAULTS.
-import { SHOW_TUNE, STORAGE_TUNE, TUNE_DEFAULTS, BALLOON_START, BOARD1_SPAWN_DX } from './config.js?v=20261201v5ckb';
+import { SHOW_TUNE, STORAGE_TUNE, TUNE_DEFAULTS, PAY, BALLOON_START, BOARD1_SPAWN_DX } from './config.js?v=20261201v5ckb';
 
 const GREEN_X = BALLOON_START.x + BOARD1_SPAWN_DX; // 910
 const FIELDS = [
@@ -15,6 +15,7 @@ const FIELDS = [
   { key: 'dayLift', label: 'Bounce height (Low 1 - Ceiling 10)', min: 1, max: 10, step: 1, myDayOnly: true },
   { key: 'dayTimers', label: 'Show timers (1 on, 0 off)', min: 0, max: 1, step: 1, myDayOnly: true },
   { key: 'daySpeed', label: 'Day speed (day min per s)', min: 1, max: 20, step: 1, myDayOnly: true }, // 5.7.14: shown only on the My Day board
+  ...(PAY.rateSetting && PAY.rateSetting.on !== false ? [{ ...PAY.rateSetting, key: 'payRate', payRate: true }] : []),   // 5.10.11: Work pay rate ($/h), a number box (cents) with the same tune-row style
 ];
 const onMyDayPage = () => { try { if ((new URLSearchParams(location.search).get('board') || '').toLowerCase() === 'myday') return true; const p = location.pathname || ''; return /\/myday\/index\.html$/i.test(p) || /\/myday\/?$/i.test(p); } catch (e) { return false; } };
 
@@ -117,6 +118,21 @@ function renderTune() {
     const name = document.createElement('span'); name.className = 'tune-name'; name.textContent = f.label;
     const val = document.createElement('span'); val.className = 'tune-value'; val.textContent = fmt(t[f.key], f.step);
     const input = document.createElement('input');
+    if (f.payRate) {   // 5.10.11: number box in dollars and cents, saved in the tune store like the sliders
+      input.type = 'number'; input.inputMode = 'decimal'; input.min = f.min; input.max = f.max; input.step = f.step;
+      input.value = Number(t[f.key]).toFixed(2); input.id = `tune-${f.key}`;
+      input.style.cssText = 'grid-column:2;width:96px;min-height:32px;font-size:14px;text-align:right;background:#2a2e2a;color:#eceae4;border:1px solid #3a3e3a;border-radius:6px;padding:2px 6px;box-sizing:border-box';
+      val.textContent = '';
+      input.addEventListener('change', () => {
+        let n = Number(input.value);
+        if (input.value === '' || !Number.isFinite(n)) n = PAY.workHourly;
+        n = Math.round(Math.min(f.max == null ? Infinity : f.max, Math.max(f.min == null ? 0 : f.min, n)) * 100) / 100;
+        setTune(f.key, n); input.value = Number(getTune()[f.key]).toFixed(2);
+      });
+      row.append(name, input);
+      body.appendChild(row);
+      continue;
+    }
     input.type = 'range'; input.min = f.min; input.max = f.max; input.step = f.step;
     input.value = t[f.key]; input.id = `tune-${f.key}`;
     input.addEventListener('input', () => {

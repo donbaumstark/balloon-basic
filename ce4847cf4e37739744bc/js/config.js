@@ -282,6 +282,8 @@ export const PAY = {
   },
   // Work: game pay per hour of the Work balloon (a 9 h Work balloon pays 9 x 26 = $234.00). Banked in the wallet when it is won.
   workHourly: 26,
+  // 5.10.11: player-facing 'Work pay rate ($/h)' row in the player gear menu (the Tune panel). Default = workHourly. Saved in the tune store with the other gear sliders. Bounds in $/h, step 0.5 (cents via the number box).
+  rateSetting: { on: true, key: 'payRate', label: 'Work pay rate ($/h)', myDayOnly: true, min: 0, max: 200, step: 0.5 },
   meetingMissFrac: 1,   // 5.7.26: a meeting (orange, not Lunch/PTO) that lands on the floor docks its length at workHourly x this ($13 for Team Ties' 30 min); the dock comes off Work's pay
   workMissHours: 0.5,   // a Work balloon that lands on the floor docks this much of an hour ($13 = 26 x 0.5) and keeps going (it rebounds); the docks come off Work's pay when it is won
   work: { label: 'Work' },
@@ -372,6 +374,7 @@ export const TUNE_DEFAULTS = {
   dayFall: 3,       // 5.7.15 My Day only: Fall speed, 1 (easy) to 10 (hard); 3 keeps 3-4 balloons up
   dayLift: 10,      // 5.7.16 My Day only: bounce height, 1 (low) to 10 (the ceiling: every touch goes all the way up)
   dayTimers: 1,     // 5.7.16 My Day only: show the two timers (time left in the event, time to the floor): 1 on, 0 off
+  payRate: PAY.workHourly,   // 5.10.11: Work pay rate ($/h), player gear (Tune panel) setting, default 26
   daySpeed: 4,      // 5.7.14 My Day > Today only: day minutes per real second (4 = the 16 awake hours take 4 min)
 };
 export const BALLOON_STOP_Y = { green: 440, blue: 400, red: 360, purple: 340, yellow: 320 };

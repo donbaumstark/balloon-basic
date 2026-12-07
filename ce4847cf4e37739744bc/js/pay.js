@@ -1,11 +1,20 @@
 // 5.7.20 money for My Day. Whole cents everywhere (no float drift). A persistent wallet in localStorage (the player's spendable total, for later
 // upgrades: watch, car, glasses; there is no store yet), a per-day ledger, and a data-only helper hook (the helper gets the money, not the player).
 import { PAY, SPARK } from './config.js?v=20261201v5ckb';
+import { getTune } from './tune.js?v=20261201v5ckb';
 
 export const WALLET_KEY = 'balloon3.wallet.v1';
 export const cents = (dollars) => Math.round(Number(dollars) * 100);
-export const workDockCents = () => cents(PAY.workHourly * PAY.workMissHours);   // 5.7.26: one miss of the Work balloon
-export const meetingDockCents = (it) => cents(PAY.workHourly * (((it.end - it.start) || 0) / 60) * PAY.meetingMissFrac);   // 5.7.26: a meeting landing docks its length at the Work rate
+// 5.10.11: the Work pay rate ($/h) is a player setting (gear menu). It falls back to PAY.workHourly (26) when unset or not a number.
+export function workHourly() {
+  const R = PAY.rateSetting || {}, v = Number(getTune() && getTune().payRate);
+  if (R.on === false || !Number.isFinite(v) || v < 0) return PAY.workHourly;
+  const lo = Number.isFinite(R.min) ? R.min : 0, hi = Number.isFinite(R.max) ? R.max : Infinity;
+  return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100;
+}
+
+export const workDockCents = () => cents(workHourly() * PAY.workMissHours);   // 5.7.26: one miss of the Work balloon
+export const meetingDockCents = (it) => cents(workHourly() * (((it.end - it.start) || 0) / 60) * PAY.meetingMissFrac);   // 5.7.26: a meeting landing docks its length at the Work rate
 export const fmtMoney = (c) => { const n = Math.round(Number(c) || 0), neg = n < 0, a = Math.abs(n); return `${neg ? '-' : ''}$${Math.floor(a / 100).toLocaleString('en-US')}.${String(a % 100).padStart(2, '0')}`; };
 
 export function loadWallet() {
@@ -32,7 +41,7 @@ export function payFor(it) {
   if (it.pay === 'spark' && it.orderCents != null) return { kind: 'spark', label: 'Spark order', cents: Math.max(0, Math.round(it.orderCents)), toWallet: true };   // 5.8.0: one Spark evening order
   if (it.pay === 'spark') return { kind: 'spark', label: PAY.spark.label, cents: cents(PAY.spark.total), toWallet: true };
   if (it.pay === 'work') {   // 5.7.26: each time Work landed it docked a half hour; the docks come off the pay (never below $0)
-    const base = cents(PAY.workHourly * ((it.end - it.start) / 60)), lunch = Math.min(base, cents(PAY.workHourly * Math.max(0, it.lunchUnpaid || 0) / 60));   // 5.7.26: lunch is unpaid
+    const base = cents(workHourly() * ((it.end - it.start) / 60)), lunch = Math.min(base, cents(workHourly() * Math.max(0, it.lunchUnpaid || 0) / 60));   // 5.7.26: lunch is unpaid
     const gross = base - lunch, meetingDocked = Math.max(0, it.meetingDocked || 0), docked = Math.min(gross, Math.max(0, it.docks || 0) * workDockCents() + meetingDocked);
     return { kind: 'work', label: PAY.work.label, cents: gross - docked, gross, docked, meetingDocked, lunch, toWallet: true };
   }
