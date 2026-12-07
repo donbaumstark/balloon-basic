@@ -2,7 +2,7 @@
 // 5.7.21: the default look is CHARACTER_PRESETS.don (buzz cut, blue eyes, sage tee, black shorts, maroon sneakers, earbuds). Draw only.
 // Draw only: it is painted over the guy's invisible physics box (GUY: 28 x 84), so hit boxes, arm reach, walk speed and fatigue are unchanged.
 // All colors and style flags come from CHARACTER in config.js.
-import { GUY, CHARACTER } from './config.js?v=20261201v5cjt';
+import { GUY, CHARACTER } from './config.js?v=20261201v5cju';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
