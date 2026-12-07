@@ -1390,6 +1390,10 @@ export function makeMyDayScene(GameScene) {
     mdFakesPre(time, delta) {   // Path A chases every balloon, fakes included; Path B chases only the good ones and sidesteps fakes
       const p = this.mdFakes, t = this.today; if (!p || !p.path || !t) return;
       if (this.mdScrollOn && this.mdScrollOn()) return;   // 5.10.0: the scroller steers Path A/B itself (this routine is room-width)
+      this.mdGoodSteer(time, delta, p);
+    }
+    mdGoodSteer(time, delta, p) {   // 5.10.3: shared Path B (and Path A) aiming; compare uses this so Don can keep the required balloons
+      if (!p || !this.today) return;
       if (this.keys) { this.mdKeysSaved = this.keys; this.keys = null; }
       if (this.presses && this.presses.clear) this.presses.clear();
       this.sprinting = false; this.sprintDir = 0;
@@ -1476,7 +1480,8 @@ export function makeMyDayScene(GameScene) {
       const nearFake = p.path === 'b' && ups.some((b) => b.mdToday.mdFake && Math.abs(b.body.center.x - g) < 70 && b.body.center.y > FLOOR_Y - 240);
       const wallPair = p.path === 'b' && want.length === 2 && (Math.max(...want.map((b) => b.body.center.x)) - Math.min(...want.map((b) => b.body.center.x)) > 200);
       const holdHop = wallPair || want.length <= 1 || !!this.mdPathPickup();
-      if (!holdHop && !nearFake && best && best.body.center.y < FLOOR_Y - 150 && Math.abs(best.body.center.x - g) < 48 && this.onGround && this.onGround()) this.requestSideHop(this.lastFacing || 1, { source: 'fakes' });
+      const hopSrc = (this.mdWhoAuto && this.mdWhoAuto()) ? 'who' : 'fakes';
+      if (!holdHop && !nearFake && best && best.body.center.y < FLOOR_Y - 150 && Math.abs(best.body.center.x - g) < 48 && this.onGround && this.onGround()) this.requestSideHop(this.lastFacing || 1, { source: hopSrc });
     }
 
     mdBoostsNudge(drops, items) {   // autoplay: keep each drop a short step from the good he is already tending, so Path B can grab it without dropping the balloon
@@ -2024,7 +2029,7 @@ export function makeMyDayScene(GameScene) {
       return false;
     }
     mdWhoBegin() {   // start (or restart) a day under the current preset
-      this.mdWhoFreeMins = 0; this.mdWhoHomeApplied = false;
+      this.mdWhoFreeMins = 0; this.mdWhoHomeApplied = false; this.mdWhoAim = { path: 'b' };
       if (!this.mdWhoRulesOn()) return;
       const t = this.today, d = this.mdWhoDef(); if (!t) return;
       const rows = Array.isArray(d.routine) ? d.routine : [];
@@ -2048,6 +2053,26 @@ export function makeMyDayScene(GameScene) {
       if (!made.length) return;
       const base = t.items.length;
       made.forEach((it, i) => { it.idx = base + i; it.n = it.idx; it.state = 'waiting'; t.items.push(it); });
+    }
+    mdWhoSimplify() {   // 5.10.3: compare autoplay uses Path B's plain keep-up (fixed hit windows, no exclusive lock or Lights rise) so Don can keep the required balloons. Pay is kept so the Normal guy's work rule still sees Work. Misses still come from the who locks, not from a faster fall.
+      if (!(this.mdCompareOn && this.mdCompareOn()) || !this.today) return;
+      const W = WHO || {}, F = FAKE_DAY || {};
+      const T = (W.hitSecs != null ? W.hitSecs : F.hitSecs) || 3;
+      const lateT = (W.hitSecsLate != null ? W.hitSecsLate : T + 0.3);
+      const lo = WALL + 36, hi = WIDTH - WALL - 36;
+      const goods = this.mdWhoCalendarItems ? this.mdWhoCalendarItems() : ((this.today.items || []).filter((i) => !i.mdFake && !i.mdWhoRoutine && !i.mdWhoCommute));
+      const late = goods.slice(-2);
+      if (late[0]) late[0].mdPathX = lo;
+      if (late[1]) late[1].mdPathX = hi;
+      for (const it of (this.today.items || [])) {
+        if (it.mdWhoCommute) continue;
+        it.exclusive = false; it.rivals = []; it.together = []; it.commitMins = null; it.lockMins = null; it.slowFall = false;
+        it.cost = null; it.lunch = null; it.taps = null; it.tapsFinish = false; it.tapsRule = null;
+        it.pausesWork = false; it.meeting = false; it.legs = null; it.lockException = false; it.flexible = true; it.movable = true;
+        it.isTv = false; it.tv = false; it.oneHit = false; it.hitFixed = true; it.hitSecs = T; it.focus = 'partial'; it.anchor = false;
+      }
+      if (late[0]) late[0].hitSecs = lateT;
+      if (late[1]) late[1].hitSecs = lateT;
     }
     mdWhoMakeItem(spec) {
       const start = spec.start, end = spec.end;
@@ -2141,30 +2166,11 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(0x141714, 0.88).fillRoundedRect(x, y, w, h, 10);
       g.lineStyle(2, 0xeceae4, 0.7).strokeRoundedRect(x, y, w, h, 10);
     }
-    mdWhoSteer(time, delta) {   // compare autoplay: tend required, skip fakes, skip blocked (same idea as Path B)
+    mdWhoSteer(time, delta) {   // 5.10.3: same Path B keep-up (wall pairs, leave-now, hops) so Don can go 15/15; blocked balloons stay skipped
       const t = this.today; if (!t || t.over) return;
-      if (this.keys) { this.mdKeysSaved = this.keys; this.keys = null; }
-      if (this.presses && this.presses.clear) this.presses.clear();
-      this.sprinting = false; this.sprintDir = 0;
-      if (this.energy != null && this.energy < 100 && !this.mdWhoHomeApplied) this.energy = 100;
-      const gb = this.guy && this.guy.body; if (!gb) return;
-      const g = gb.center.x, speed = this.guySpeed(getSettings());
-      const ups = this.balloons.filter((b) => b.body && b.mdToday && !b.popped && b.body.center.y < FLOOR_Y - 6 && b.body.center.y > 8);
-      const want = ups.filter((b) => !b.mdToday.mdFake && !(this.mdWhoBlocked && this.mdWhoBlocked(b.mdToday)));
-      let best = null, bd = Infinity;
-      for (const b of want) {
-        const left = this.mdGroundSecs ? this.mdGroundSecs(b) : 9;
-        const slack = left - Math.abs(b.body.center.x - g) / Math.max(40, speed) - 0.5;
-        if (Number.isFinite(slack) && slack < bd) { bd = slack; best = b; }
-      }
-      if (!best && want.length) best = want.slice().sort((a, b) => b.body.center.y - a.body.center.y)[0];
-      const tx = best ? best.body.center.x : g;
-      this.steer = this.steer || {};
-      this.steer.id = 99;
-      this.steer.sx = Math.abs(tx - g) > 8 ? g + Math.sign(tx - g) * 170 : tx;
-      if (best && best.body.center.y < FLOOR_Y - 150 && Math.abs(best.body.center.x - g) < 48 && this.onGround && this.onGround()) {
-        this.requestSideHop(this.lastFacing || 1, { source: 'who' });
-      }
+      const bag = this.mdWhoAim || (this.mdWhoAim = { path: 'b' });
+      bag.path = 'b';
+      this.mdGoodSteer(time, delta, bag);
     }
     mdWhoState() {
       const d = this.mdWhoDef(), t = this.today, routine = ((t && t.items) || []).filter((i) => i.mdWhoRoutine);
@@ -2230,6 +2236,7 @@ export function makeMyDayScene(GameScene) {
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
       if (this.mdFakesOn()) { this.mdFakes = null; this.mdFakesInit(); }   // 5.9.0: mix look-alike fakes into this Today list (after the legend is built from the real events)
       if (this.mdWhoBegin) this.mdWhoBegin();   // 5.10.2: after fakes, so look-alikes are not copied from the routine
+      if (this.mdWhoSimplify) this.mdWhoSimplify();   // 5.10.3: Path B keep-up physics on a compare run only
       this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
@@ -2486,8 +2493,11 @@ export function makeMyDayScene(GameScene) {
       this.mdScaleGfx.setVisible(true);
       if (restore) { this.makeBalloons(); this.applyUi(); for (const fn of listeners) fn(this); }
     }
+    mdTodayScoreItems() {   // 5.10.3: the same required balloons as Don (no routine, no commute, no fakes)
+      return ((this.today && this.today.items) || []).filter((i) => !i.mdFake && !i.mdWhoRoutine && !i.mdWhoCommute);
+    }
     mdTodayCounts() {
-      const it = this.today ? this.today.items : [];
+      const it = this.mdTodayScoreItems ? this.mdTodayScoreItems() : (this.today ? this.today.items : []);
       const n = (st) => it.filter((x) => x.state === st).length;
       return { won: n('won'), lost: n('lost'), gone: n('gone'), up: n('up'), waiting: n('waiting'), total: it.length };
     }
@@ -3257,7 +3267,9 @@ export function makeMyDayScene(GameScene) {
         tx.setAlpha(it.state === 'won' ? 0.5 : it.state === 'lost' ? 0.55 : it.state === 'up' ? 1 : 0.75);
       });
       // the tray under the floor: one slot per event, filled in the balloon's color as each is won (real balloons only)
-      const reals = t.items.filter((it) => !it.mdFake), wonReals = (t.wonOrder || []).map((i) => t.items[i]).filter((it) => it && !it.mdFake);
+      const score = (it) => it && !it.mdFake && !it.mdWhoRoutine && !it.mdWhoCommute;
+      const reals = (this.mdTodayScoreItems ? this.mdTodayScoreItems() : t.items.filter(score));
+      const wonReals = (t.wonOrder || []).map((i) => t.items[i]).filter(score);
       const n = reals.length, w = 21, x0 = (WIDTH - n * w) / 2 + w / 2, ty = FLOOR_Y + 40, tg = this.mdTray; tg.clear();
       for (let i = 0; i < n; i++) {
         const x = x0 + i * w, won = i < wonReals.length, it = wonReals[i];

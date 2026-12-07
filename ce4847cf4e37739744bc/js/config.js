@@ -667,7 +667,9 @@ export const WHO = {
   captionDon: 'Don',
   captionNormal: 'Normal guy',
   holdSecs: 1.8,            // pause after the first compare run before switching
-  compareRealSecs: 50,      // 5.10.2: compare autoplay compresses the day into this many real seconds (same idea as the fakes path demo)
+  compareRealSecs: 80,      // 5.10.3: same length as Path B (FAKE_DAY.realSecs), so Don can keep the required balloons
+  hitSecs: 3.0,             // 5.10.3: compare uses Path B's fixed real-second keep-up (hitFixed), not scaled by day speed
+  hitSecsLate: 3.3,         // a little extra on the last wall pair, same as Path B
   don: {
     id: 'don',
     serialMorning: false,
