@@ -1,4 +1,4 @@
-import { TAPS, TVS, STARS, SPEED_MUL } from './config.js?v=20261201v5ckb';
+import { TAPS, TVS, STARS, SPEED_MUL } from './config.js?v=20261201v5ckc';
 // 5.7.24: location decides placed vs flexible (Don, t705u, "Location."). Color still sets category and default focus.
 // IMPORTANT: no calendar connector returns colorId (Google Calendar, Google Calendar-xai and Zapier were all checked on Dec 4, 2026), so the
 // colorId on each today.json event comes from Don's color key (GAM-54, applied by hand, field gcolor), not a live read. If a live colorId ever

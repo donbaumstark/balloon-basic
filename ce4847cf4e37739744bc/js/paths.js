@@ -1,5 +1,5 @@
 // 5.9.0 FAKE balloons for ?fakes=1: seeded drop x and look-alike extras mixed into the regular Today list.
-import { WIDTH, WALL, FAKE_DAY } from './config.js?v=20261201v5ckb';
+import { WIDTH, WALL, FAKE_DAY } from './config.js?v=20261201v5ckc';
 
 export function pathsRng(seed) {
   let s = (seed >>> 0) || 1;
