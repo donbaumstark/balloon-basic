@@ -656,6 +656,50 @@ export const START = {
   dean: { moneyCents: 0, stress: 0, energy: 100 }   // Dean's own starting values (he does not bank pay)
 };
 
+// 5.10.2: a "normal guy" life preset vs Don's, opt-in (?who=normal). Don stays the default, so
+// Today without the flag is unchanged (remote work, life stacked inside work hours). All numbers
+// are dials. ?compare=1 autoplays the normal guy, then Don, on the same day, and shows a short
+// end card (balloons kept + free time). Dean is left alone unless we later flag him in.
+export const WHO = {
+  flag: 'who',
+  compareFlag: 'compare',
+  defaultId: 'don',
+  captionDon: 'Don',
+  captionNormal: 'Normal guy',
+  holdSecs: 1.8,            // pause after the first compare run before switching
+  compareRealSecs: 50,      // 5.10.2: compare autoplay compresses the day into this many real seconds (same idea as the fakes path demo)
+  don: {
+    id: 'don',
+    serialMorning: false,
+    commuteMins: 0,
+    workExclusive: false,
+    lunchStartMin: null,
+    lunchMins: 0,
+    homeEnergy: null          // null = do not change energy after work
+  },
+  normal: {
+    id: 'normal',
+    serialMorning: true,      // morning routine items must be done one after another before leaving
+    commuteMins: 30,          // dead time after pack-up: he cannot tend anything
+    workExclusive: true,      // no other balloons while at work
+    lunchStartMin: 12 * 60 + 30,  // 12:30, lined up with the calendar lunch
+    lunchMins: 30,            // short window when exclusive work lifts
+    homeEnergy: 25,           // energy after work ends (0..100)
+    routineStartMin: 6 * 60,  // 6:00, after 5a To Do, overlapping Shopping / Photo
+    routine: [
+      { id: 'dress', short: 'Dress', mins: 15, color: '#7d9a6a' },
+      { id: 'breakfast', short: 'Breakfast', mins: 20, color: '#d4a017' },
+      { id: 'undress', short: 'Undress', mins: 8, color: '#8a8f88' },
+      { id: 'shower', short: 'Shower', mins: 15, color: '#4a90c8' },
+      { id: 'dressWork', short: 'Dress for work', mins: 15, color: '#3d5a80' },
+      { id: 'packUp', short: 'Pack up', mins: 10, color: '#8b5a2b' }
+    ],
+    commuteShort: 'Commute',
+    commuteColor: '#4a4d4a'
+  }
+};
+
+
 export const AIRPODS = {
   worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower
   drop: true,           // a single catchable drop if the upgrade is not already owned

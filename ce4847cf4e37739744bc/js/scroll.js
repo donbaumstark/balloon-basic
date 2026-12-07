@@ -289,6 +289,7 @@ export function attachScroll(proto) {
     for (const it of t.items || []) {
       if (it.state !== 'up' && it.state !== 'waiting') continue;
       if (path === 'b' && it.mdFake) continue;   // Path B skips fakes; Path A tends them
+      if (this.mdWhoBlocked && this.mdWhoBlocked(it)) continue;   // 5.10.2: commute / exclusive work / serial morning
       const b = this.mdTodayBalloon(it); if (!b || !b.body) continue;
       const x = b.body.center.x;
       if (x < cam - 20) continue;

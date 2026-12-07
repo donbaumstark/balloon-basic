@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START } from './config.js?v=20261201v5cjs';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START, WHO } from './config.js?v=20261201v5cjs';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjs';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjs';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjs';
@@ -411,6 +411,7 @@ export function makeMyDayScene(GameScene) {
     board1GravityMul(s) { return super.board1GravityMul(s) * dayFallMul(); }   // the Fall speed slider scales gravity and terminal speed together
     checkHit(time, s, b, body, who, hc = null) {
       if (who === 'guy' && this.mdStoryLocked()) return false;   // 5.8.9: once he has given up he hits nothing
+      if (who === 'guy' && b.mdToday && this.mdWhoBlocked && this.mdWhoBlocked(b.mdToday)) return false;   // 5.10.2: commute / exclusive work / serial morning
       if (this.mdLockedTo && b.mdToday !== this.mdLockedTo) return false;   // 5.7.24: while committed (a ref game, or Lights for COMMIT.lightsMins) no other balloon counts, flexible included
       if (b.mdToday && b.mdToday.isTv && this.mdTvBlocked(b.mdToday)) return false;   // 5.7.26: one TV: while another show is up (TVS), this one cannot be counted
       if (b.mdLockRise) return false;   // 5.7.26: during Lights' 15-min lock the balloon is rising: touches do not count and cannot extend the lock
@@ -1217,6 +1218,7 @@ export function makeMyDayScene(GameScene) {
       this.mdCatStep(time);   // 5.7.36: the cat leaps for a flexible balloon about to land, before the floor check below
       if (this.mdStoryOn()) { this.mdDeanOn = true; this.mdStoryPre(time, delta); }
       if (this.mdFakesAuto()) this.mdFakesPre(time, delta);
+      else if (this.mdWhoAuto && this.mdWhoAuto()) this.mdWhoSteer(time, delta);   // 5.10.2: ?compare=1 steers like Path B (no fakes path required)
       super.update(time, delta);
       if (this.mdStoryOn()) this.mdStoryPost(time, delta);   // 5.8.9
       else if (this.mdDeanOn) { this.mdDeanOn = false; this.mdDeanChromeOff(); }
@@ -1239,6 +1241,13 @@ export function makeMyDayScene(GameScene) {
         if (b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);
       }
 
+      if (this.mdCompare && this.mdCompare.needStart) {   // 5.10.2: start Don's run outside mdTodayStep so the clock and items stay consistent
+        const d = this.mdLastTodayData;
+        if (d) {
+          this.mdCompare.needStart = false;
+          this.mdTodayStart(d); if (this.today) this.mdTodaySet(this.today.wake);
+        }
+      }
       this.mdTodayStep(time, delta);
       if (this.mdFakesOn()) this.mdBoostsStep(time, delta);   // 5.9.2: after the clock moves, so a drop starts on time
       if (this.mdMode === 'today' && this.today) this.mdPodsStep(time, delta);   // 5.9.3: AirPods drop, after the clock moves
@@ -1384,11 +1393,11 @@ export function makeMyDayScene(GameScene) {
       if (this.keys) { this.mdKeysSaved = this.keys; this.keys = null; }
       if (this.presses && this.presses.clear) this.presses.clear();
       this.sprinting = false; this.sprintDir = 0;
-      if (this.energy != null && this.energy < 100) this.energy = 100;   // drag is the only speed gap in the autoplay demo
+      if (this.energy != null && this.energy < 100 && !this.mdWhoHomeApplied) this.energy = 100;   // drag is the only speed gap in the autoplay demo; 5.10.2: leave the post-work slump alone
       const gb = this.guy && this.guy.body; if (!gb) return;
       const g = gb.center.x, speed = this.guySpeed(getSettings());
       const ups = this.balloons.filter((b) => b.body && b.mdToday && !b.popped && b.body.center.y < FLOOR_Y - 6 && b.body.center.y > 8);
-      const want = ups.filter((b) => !(p.path === 'b' && b.mdToday.mdFake));
+      const want = ups.filter((b) => !(p.path === 'b' && b.mdToday.mdFake) && !(this.mdWhoBlocked && this.mdWhoBlocked(b.mdToday)));
       let best = null, bd = Infinity;
       for (const b of want) {
         const left = this.mdGroundSecs ? this.mdGroundSecs(b) : 9;
@@ -1891,7 +1900,14 @@ export function makeMyDayScene(GameScene) {
         g.lineStyle(2, 0xb8bcb6, 1).lineBetween(x - 6, y + 1, x + 6, y + 1);
       }
     }
-    mdPathCaptionStr() {   // 5.10.0: make which path is running obvious (Don was confused by Path A catching poop)
+    mdPathCaptionStr() {   // 5.10.0 path A/B; 5.10.2 also names the who preset (Normal guy / Don)
+      if (this.mdCompareOn && this.mdCompareOn()) {
+        const ph = this.mdCompare && this.mdCompare.phase, W = WHO || {};
+        if (ph === 'card') return '';
+        if (ph === 'don') return W.captionDon || 'Don';
+        return W.captionNormal || 'Normal guy';
+      }
+      if (this.mdWhoRulesOn && this.mdWhoRulesOn()) return (WHO && WHO.captionNormal) || 'Normal guy';
       const p = this.mdFakes && this.mdFakes.path;
       const F = FAKE_DAY || {};
       if (p === 'a') return F.captionA || "Doesn't know the rules";
@@ -1901,21 +1917,23 @@ export function makeMyDayScene(GameScene) {
     mdPathCaptionDraw() {
       const str = this.mdPathCaptionStr();
       if (!str) { if (this.mdPathCaption) { this.mdPathCaption.destroy(); this.mdPathCaption = null; } return; }
+      const capY = ((this.mdCompareOn && this.mdCompareOn()) || (this.mdWhoRulesOn && this.mdWhoRulesOn())) ? 72 : 10;   // 5.10.2: under the clock / wallet, not on top of the time
       if (!this.mdPathCaption) {
-        this.mdPathCaption = this.add.text(WIDTH / 2, 10, str, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(13);
+        this.mdPathCaption = this.add.text(WIDTH / 2, capY, str, { fontFamily: 'system-ui, sans-serif', fontSize: '13px', fontStyle: 'bold', color: '#eceae4', stroke: '#0f1210', strokeThickness: 4 }).setOrigin(0.5, 0).setDepth(13);
         this.mdPathCaption.mdKeep = true;
         this.mdPathCaption.mdPathCaption = true;
         try { if (this.mdScrollOn && this.mdScrollOn() && this.mdPathCaption.setScrollFactor) this.mdPathCaption.setScrollFactor(0); } catch (e) { /* pin in the scroller */ }
       } else if (this.mdPathCaption.text !== str) this.mdPathCaption.setText(str);
+      if (this.mdPathCaption.y !== capY) this.mdPathCaption.setY(capY);
       this.mdPathCaption.setVisible(true);
     }
     mdFakesChrome() {   // 5.9.1 autoplay demo: no labels or text, but the reveal icon stays. 5.10.0: the path caption stays too.
       if (!this.mdFakesAuto()) return;
-      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.uiGfx, this.roomGfx, this.mdFakesBtn, this.mdFakesBtnG, this.mdBoostsG, this.mdPodsG, this.mdGearG, this.mdPathCaption].filter(Boolean));
+      const keep = new Set([this.balloonGfx, this.guyGfx, this.worldGfx, this.wallGfx, this.doorGfx, this.gemGfx, this.obsGfx, this.uiGfx, this.roomGfx, this.mdFakesBtn, this.mdFakesBtnG, this.mdBoostsG, this.mdPodsG, this.mdGearG, this.mdPathCaption, this.mdWhoCardG, this.mdWhoCardText].filter(Boolean));
       for (const o of this.children.list) {
         if (keep.has(o) || o.mdKeep || o.mdPathCaption) continue;
         const ty = o.type;
-        if (ty === 'Text') { if (o.visible && !o.mdPathCaption) o.setVisible(false); }
+        if (ty === 'Text') { if (o.visible && !o.mdPathCaption && !o.mdWhoCard) o.setVisible(false); }
         else if (ty === 'Graphics') { if (o.visible && (o.depth >= 9 || o === this.mdScaleGfx || o === this.mdScaleGfx2 || o === this.mdMarker || o === this.mdTray)) o.setVisible(false); }
         else if (ty === 'Rectangle' || ty === 'Arc' || ty === 'Container') { if (o !== this.guy && o.visible && (ty === 'Container' || o.fillAlpha > 0)) o.setVisible(false); }
       }
@@ -1945,15 +1963,240 @@ export function makeMyDayScene(GameScene) {
     }
 
     // ---- Today: the calendar day as a clock; each event is a balloon that drops at its start and must be kept up until its end ----
-    mdTodayLoad(which, how) {
+    // ---- 5.10.2: a "normal guy" life preset vs Don (?who=normal; Don is the default). Routine, commute, exclusive work and post-work energy are all dials. ----
+    mdWhoQuery(name) {
+      try { return (new URLSearchParams(location.search).get(name) || '').toLowerCase(); } catch (e) { return ''; }
+    }
+    mdCompareOn() {
+      if (this.mdStoryOn && this.mdStoryOn()) return false;   // Dean is left alone (a later flag can opt him in)
+      const v = this.mdWhoQuery((WHO && WHO.compareFlag) || 'compare');
+      return v === '1' || v === 'true' || v === 'on';
+    }
+    mdWhoId() {
+      if (this.mdStoryOn && this.mdStoryOn()) return (WHO && WHO.defaultId) || 'don';
+      if (this.mdWhoForce === 'normal' || this.mdWhoForce === 'don') return this.mdWhoForce;
+      const v = this.mdWhoQuery((WHO && WHO.flag) || 'who');
+      if (v === 'normal' || v === 'guy' || v === 'person') return 'normal';
+      if (v === 'don' || v === 'default') return 'don';
+      return (WHO && WHO.defaultId) || 'don';
+    }
+    mdWhoDef() {
+      const id = this.mdWhoId(), W = WHO || {};
+      return (id === 'normal' ? W.normal : W.don) || W.don || {};
+    }
+    mdWhoRulesOn() { return this.mdWhoId() === 'normal' && !(this.mdStoryOn && this.mdStoryOn()); }
+    mdWhoAuto() { return !!(this.mdCompareOn() && this.mdCompare && this.mdCompare.phase && this.mdCompare.phase !== 'card'); }
+    mdWhoWorkItem() { return ((this.today && this.today.items) || []).find((i) => i.pay === 'work' && !i.mdWhoRoutine && !i.mdWhoCommute) || null; }
+    mdWhoInLunch() {
+      const d = this.mdWhoDef(), t = this.today; if (!d || d.lunchStartMin == null || !t) return false;
+      const a = d.lunchStartMin, b = a + Math.max(0, d.lunchMins || 0);
+      return t.clock >= a && t.clock < b;
+    }
+    mdWhoInCommute() {
+      const it = ((this.today && this.today.items) || []).find((i) => i.mdWhoCommute);
+      const t = this.today; return !!(it && t && t.clock >= it.start && t.clock < it.end);
+    }
+    mdWhoInWorkExclusive() {
+      const d = this.mdWhoDef(); if (!d || !d.workExclusive) return false;
+      if (this.mdWhoInLunch()) return false;
+      const w = this.mdWhoWorkItem(), t = this.today;
+      return !!(w && t && t.clock >= w.start && t.clock < w.end);
+    }
+    mdWhoCurrentRoutine() {
+      const items = ((this.today && this.today.items) || []).filter((i) => i.mdWhoRoutine).sort((a, b) => (a.mdWhoStep || 0) - (b.mdWhoStep || 0));
+      return items.find((i) => i.state === 'waiting' || i.state === 'up') || null;
+    }
+    mdWhoLocked() {   // true when the normal guy cannot tend other life balloons
+      if (!this.mdWhoRulesOn()) return false;
+      if (this.mdWhoInCommute()) return true;
+      if (this.mdWhoInWorkExclusive()) return true;
+      const d = this.mdWhoDef(), cur = this.mdWhoCurrentRoutine(), t = this.today;
+      if (d.serialMorning && cur && t && t.clock >= cur.start - 0.05) return true;
+      return false;
+    }
+    mdWhoBlocked(it) {
+      if (!it || !this.mdWhoRulesOn()) return false;
+      if (it.mdWhoCommute) return true;   // the commute balloon itself is dead time
+      if (this.mdWhoInCommute()) return true;
+      if (this.mdWhoInWorkExclusive() && it.pay !== 'work') return true;
+      const d = this.mdWhoDef(), cur = this.mdWhoCurrentRoutine(), t = this.today;
+      if (d.serialMorning && cur && t && t.clock >= cur.start - 0.05 && it !== cur) return true;
+      return false;
+    }
+    mdWhoBegin() {   // start (or restart) a day under the current preset
+      this.mdWhoFreeMins = 0; this.mdWhoHomeApplied = false;
+      if (!this.mdWhoRulesOn()) return;
+      const t = this.today, d = this.mdWhoDef(); if (!t) return;
+      const rows = Array.isArray(d.routine) ? d.routine : [];
+      let t0 = d.routineStartMin != null ? d.routineStartMin : 6 * 60;
+      const made = [];
+      rows.forEach((row, i) => {
+        const mins = Math.max(1, Number(row.mins) || 10);
+        const it = this.mdWhoMakeItem({
+          id: row.id, short: row.short || row.id, title: row.short || row.id, color: row.color || '#7d9a6a',
+          start: t0, end: t0 + mins, mdWhoRoutine: true, mdWhoStep: i, oneHit: true
+        });
+        t0 += mins; made.push(it);
+      });
+      const cMins = Math.max(0, Number(d.commuteMins) || 0);
+      if (cMins > 0) {
+        made.push(this.mdWhoMakeItem({
+          id: 'commute', short: d.commuteShort || 'Commute', title: d.commuteShort || 'Commute',
+          color: d.commuteColor || '#4a4d4a', start: t0, end: t0 + cMins, mdWhoCommute: true, oneHit: false
+        }));
+      }
+      if (!made.length) return;
+      const base = t.items.length;
+      made.forEach((it, i) => { it.idx = base + i; it.n = it.idx; it.state = 'waiting'; t.items.push(it); });
+    }
+    mdWhoMakeItem(spec) {
+      const start = spec.start, end = spec.end;
+      return {
+        title: spec.title, short: spec.short, start, end, allDay: false, color: spec.color || '#7d9a6a',
+        pay: null, category: 'task', oneHit: spec.oneHit !== false, flexible: true, movable: true,
+        meeting: false, pausesWork: false, legs: null, lockException: false, optional: false,
+        mdWhoRoutine: !!spec.mdWhoRoutine, mdWhoCommute: !!spec.mdWhoCommute, mdWhoStep: spec.mdWhoStep,
+        mdWhoId: spec.id, focus: 'partial', hitSecs: 3, taps: 1, tapsFinish: false, tapCount: 0,
+        hours: 12, state: 'waiting', isTv: false
+      };
+    }
+    mdWhoStep(time, dt) {
+      const t = this.today; if (!t) return;
+      if (!t.over && (this.mdWhoRulesOn() || this.mdCompareOn())) {
+        if (!this.mdWhoLocked()) this.mdWhoFreeMins = (this.mdWhoFreeMins || 0) + (dt || 0) * (this.mdDaySpeed() || 4);
+        this.mdWhoHomeEnergy();
+      }
+    }
+    mdWhoHomeEnergy() {
+      if (!this.mdWhoRulesOn() || this.mdWhoHomeApplied) return;
+      const d = this.mdWhoDef(); if (d.homeEnergy == null) return;
+      const w = this.mdWhoWorkItem(), t = this.today;
+      if (!(w && t && t.clock >= w.end)) return;
+      this.energy = Math.max(0, Math.min(100, Number(d.homeEnergy)));
+      this.mdWhoHomeApplied = true;
+    }
+    mdWhoCalendarItems() {
+      return ((this.today && this.today.items) || []).filter((i) => !i.mdWhoRoutine && !i.mdWhoCommute && !i.mdFake);
+    }
+    mdWhoSnapshot() {
+      const goods = this.mdWhoCalendarItems();
+      const won = goods.filter((i) => i.state === 'won').length;
+      return {
+        id: this.mdWhoId(), caption: this.mdWhoId() === 'normal' ? ((WHO && WHO.captionNormal) || 'Normal guy') : ((WHO && WHO.captionDon) || 'Don'),
+        won, total: goods.length, freeMins: Math.max(0, Math.round(this.mdWhoFreeMins || 0))
+      };
+    }
+    mdWhoCompareTick(time) {
+      const t = this.today, c = this.mdCompare; if (!t || !c || c.phase === 'card') { if (c && c.phase === 'card') this.mdWhoCardDraw(); return; }
+      if (!t.over) return;
+      if (!t.summary) t.summary = { compare: true, objs: [] };   // no score panel between the two runs, or over the end card
+      const hold = Math.max(0.4, (WHO && WHO.holdSecs) || 1.8) * 1000;
+      if (c.snappedPhase !== c.phase) {
+        c.results = c.results || [];
+        c.results.push(this.mdWhoSnapshot());
+        c.snappedPhase = c.phase;
+        c.holdUntil = (time || 0) + hold;
+        return;
+      }
+      if ((time || 0) < (c.holdUntil || 0)) return;
+      if (c.phase === 'normal') {
+        c.phase = 'don'; c.holdUntil = 0; this.mdWhoForce = 'don';
+        c.needStart = true;   // restart on the next frame, not inside mdTodayStep
+        return;
+      }
+      if (c.phase === 'don') { c.phase = 'card'; this.mdWhoCardDraw(); }
+    }
+    mdWhoFmtFree(mins) {
+      const m = Math.max(0, Math.round(mins || 0)), h = Math.floor(m / 60), r = m % 60;
+      if (h <= 0) return `${r}m`;
+      return r ? `${h}h ${r}m` : `${h}h`;
+    }
+    mdWhoCardClear() {
+      if (this.mdWhoCardG) { this.mdWhoCardG.destroy(); this.mdWhoCardG = null; }
+      if (this.mdWhoCardText) { this.mdWhoCardText.destroy(); this.mdWhoCardText = null; }
+    }
+    mdWhoCardDraw() {
+      const c = this.mdCompare, rows = (c && c.results) || [];
+      if (!this.mdWhoCardG) {
+        this.mdWhoCardG = this.add.graphics().setDepth(16);
+        this.mdWhoCardG.mdKeep = true; this.mdWhoCardG.mdWhoCard = true;
+        try { if (this.mdWhoCardG.setScrollFactor) this.mdWhoCardG.setScrollFactor(0); } catch (e) { /* pin */ }
+      }
+      if (!this.mdWhoCardText) {
+        this.mdWhoCardText = this.add.text(WIDTH / 2, HEIGHT * 0.28, '', {
+          fontFamily: 'system-ui, sans-serif', fontSize: '16px', fontStyle: 'bold', color: '#eceae4',
+          stroke: '#0f1210', strokeThickness: 4, align: 'center'
+        }).setOrigin(0.5, 0).setDepth(16.1);
+        this.mdWhoCardText.mdKeep = true; this.mdWhoCardText.mdWhoCard = true;
+        try { if (this.mdWhoCardText.setScrollFactor) this.mdWhoCardText.setScrollFactor(0); } catch (e2) { /* pin */ }
+      }
+      const a = rows[0], b = rows[1] || rows[0];
+      const line = (r) => r ? `${r.caption}\n${r.won} of ${r.total}\nfree ${this.mdWhoFmtFree(r.freeMins)}` : '';
+      const body = [line(a), line(b)].filter(Boolean).join('\n\n');
+      this.mdWhoCardText.setText(body);
+      this.mdWhoCardText.setVisible(true);
+      const g = this.mdWhoCardG; g.clear();
+      const w = 260, h = Math.max(160, 44 + this.mdWhoCardText.height + 16);
+      const x = (WIDTH - w) / 2, y = HEIGHT * 0.24;
+      g.fillStyle(0x141714, 0.88).fillRoundedRect(x, y, w, h, 10);
+      g.lineStyle(2, 0xeceae4, 0.7).strokeRoundedRect(x, y, w, h, 10);
+    }
+    mdWhoSteer(time, delta) {   // compare autoplay: tend required, skip fakes, skip blocked (same idea as Path B)
+      const t = this.today; if (!t || t.over) return;
+      if (this.keys) { this.mdKeysSaved = this.keys; this.keys = null; }
+      if (this.presses && this.presses.clear) this.presses.clear();
+      this.sprinting = false; this.sprintDir = 0;
+      if (this.energy != null && this.energy < 100 && !this.mdWhoHomeApplied) this.energy = 100;
+      const gb = this.guy && this.guy.body; if (!gb) return;
+      const g = gb.center.x, speed = this.guySpeed(getSettings());
+      const ups = this.balloons.filter((b) => b.body && b.mdToday && !b.popped && b.body.center.y < FLOOR_Y - 6 && b.body.center.y > 8);
+      const want = ups.filter((b) => !b.mdToday.mdFake && !(this.mdWhoBlocked && this.mdWhoBlocked(b.mdToday)));
+      let best = null, bd = Infinity;
+      for (const b of want) {
+        const left = this.mdGroundSecs ? this.mdGroundSecs(b) : 9;
+        const slack = left - Math.abs(b.body.center.x - g) / Math.max(40, speed) - 0.5;
+        if (Number.isFinite(slack) && slack < bd) { bd = slack; best = b; }
+      }
+      if (!best && want.length) best = want.slice().sort((a, b) => b.body.center.y - a.body.center.y)[0];
+      const tx = best ? best.body.center.x : g;
+      this.steer = this.steer || {};
+      this.steer.id = 99;
+      this.steer.sx = Math.abs(tx - g) > 8 ? g + Math.sign(tx - g) * 170 : tx;
+      if (best && best.body.center.y < FLOOR_Y - 150 && Math.abs(best.body.center.x - g) < 48 && this.onGround && this.onGround()) {
+        this.requestSideHop(this.lastFacing || 1, { source: 'who' });
+      }
+    }
+    mdWhoState() {
+      const d = this.mdWhoDef(), t = this.today, routine = ((t && t.items) || []).filter((i) => i.mdWhoRoutine);
+      const commute = ((t && t.items) || []).find((i) => i.mdWhoCommute);
+      const cur = this.mdWhoCurrentRoutine();
+      return {
+        id: this.mdWhoId(), rules: this.mdWhoRulesOn(), compare: this.mdCompareOn(), phase: this.mdCompare && this.mdCompare.phase, auto: this.mdWhoAuto(),
+        caption: this.mdPathCaptionStr ? this.mdPathCaptionStr() : '',
+        serial: !!d.serialMorning, exclusive: !!d.workExclusive, lunch: this.mdWhoInLunch(), commute: this.mdWhoInCommute(),
+        workEx: this.mdWhoInWorkExclusive(), locked: this.mdWhoLocked(), homeApplied: !!this.mdWhoHomeApplied, energy: this.energy,
+        freeMins: Math.round(this.mdWhoFreeMins || 0), homeEnergy: d.homeEnergy, commuteMins: d.commuteMins,
+        routine: routine.map((i) => ({ id: i.mdWhoId, short: i.short, start: i.start, end: i.end, state: i.state, step: i.mdWhoStep })),
+        commuteItem: commute ? { start: commute.start, end: commute.end, state: commute.state } : null,
+        current: cur && cur.mdWhoId, results: (this.mdCompare && this.mdCompare.results) || [], card: !!(this.mdCompare && this.mdCompare.phase === 'card')
+      };
+    }
+
+        mdTodayLoad(which, how) {
       if (this.mdStoryOn() && this.mdStoryGet().ai) {   // 5.8.9: Dean plays his own day of random balloons (no calendar, no network)
         this.mdTodayMsg = ''; this.mdTodayStart(this.mdDeanDay()); this.mdTodaySet(this.today.wake);   // 5.8.12: always start at wake so Act 1 plays (the calendar auto-start that skipped to the first balloon is left alone in Normal)
         return Promise.resolve();
       }
       this.mdTodayMsg = 'Loading\u2026';
       return fetchToday(which).then((d) => {
-        this.mdTodayMsg = ''; this.mdLastTodayData = d; this.mdTodayStart(d);
-        if (this.mdFakesAuto()) this.mdTodaySet(this.today.wake);   // 5.9.1: the path demo plays the whole seeded day from wake
+        this.mdTodayMsg = ''; this.mdLastTodayData = d;
+        if (this.mdCompareOn && this.mdCompareOn() && !this.mdCompare) {
+          this.mdCompare = { phase: 'normal', results: [], holdUntil: 0 };
+          this.mdWhoForce = 'normal';
+        }
+        this.mdTodayStart(d);
+        if (this.mdCompareOn && this.mdCompareOn()) this.mdTodaySet(this.today.wake);   // 5.10.2: the compare demo plays both presets from wake
+        else if (this.mdFakesAuto()) this.mdTodaySet(this.today.wake);   // 5.9.1: the path demo plays the whole seeded day from wake
         else if (how === 'auto') {   // skip the empty pre-dawn wait so a balloon is already falling when he opens the page; the Load button still starts at wake
           const first = (this.today.items || []).find((i) => !i.allDay);
           if (first) this.mdTodaySet(first.start + 0.2);
@@ -1986,6 +2229,7 @@ export function makeMyDayScene(GameScene) {
       Rec.event(this.time.now, 'myday-today', { events: day.items.length, wake: day.wake, end: day.end });
       this.mdPilot = new AutoPilot(this, { drive: !!this.mdAutoOn });   // the run log always records; it only steers in autoplay
       if (this.mdFakesOn()) { this.mdFakes = null; this.mdFakesInit(); }   // 5.9.0: mix look-alike fakes into this Today list (after the legend is built from the real events)
+      if (this.mdWhoBegin) this.mdWhoBegin();   // 5.10.2: after fakes, so look-alikes are not copied from the routine
       this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
@@ -2228,13 +2472,14 @@ export function makeMyDayScene(GameScene) {
       this.balloons = []; this.mdLockedTo = null;
       if (this.mdPilot) { this.mdPilot.destroy(); this.mdPilot = null; }
       const t = this.today;
-      if (t) { for (const l of t.leavers) l.g.destroy(); if (t.summary) for (const o of t.summary.objs) o.destroy(); }
+      if (t) { for (const l of (t.leavers || [])) if (l && l.g) l.g.destroy(); if (t.summary) for (const o of (t.summary.objs || [])) if (o && o.destroy) o.destroy(); }
       if (this.mdTetherG) { this.mdTetherG.destroy(); this.mdTetherG = null; }
       this.mdLunchUiDestroy(); this.mdLunchArmed = false; this.mdHatChipDestroy(); this.mdStarChipDestroy(); this.mdUnlocksClose(); this.mdFromTomorrow = null; this.mdTvIconDestroy(); this.mdCatDestroy(); this.mdPingDestroy();
       if (this.mdFakesBtn) { this.mdFakesBtn.destroy(); this.mdFakesBtn = null; } if (this.mdFakesBtnG) { this.mdFakesBtnG.destroy(); this.mdFakesBtnG = null; } this.mdBoostsClear(); this.mdFakes = null;   // 5.9.0 / 5.9.2
       this.mdPodsClear(); this.mdPodsDrop = null; setPodsMul(1); stopDayMusic(); try { setGlasses(false); } catch (e) { /* draw only */ } this.mdGearClear(restore);
       if (this.mdStartText) { this.mdStartText.destroy(); this.mdStartText = null; } this.mdStartBal = null;
       if (this.mdPathCaption) { this.mdPathCaption.destroy(); this.mdPathCaption = null; }
+      this.mdWhoCardClear && this.mdWhoCardClear();
       for (const o of [this.mdClockText, this.mdSumText, this.mdMarker, this.mdTray, this.mdTrayText, this.mdScaleGfx2, ...(this.mdLegend || [])]) if (o) o.destroy();
       this.mdClockText = this.mdSumText = this.mdMarker = this.mdTray = this.mdTrayText = this.mdScaleGfx2 = null; this.mdLegend = null; this.today = null; this.mdMode = 'free';
       if (this.mdAwakeText) this.mdAwakeText.setVisible(true);
@@ -2271,7 +2516,7 @@ export function makeMyDayScene(GameScene) {
     mdSpeedMul() { return (this.today && this.today.speedMul) || getSpeedMul(); }
     mdWalkSpeedNow() { return this.mdWalkSpeed() * this.mdSpeedMul(); }
     requestSideHop(dir, info = {}) {
-      if (this.mdFakesAuto()) { if (info && info.source === 'fakes') return super.requestSideHop(dir, info); return; }
+      if (this.mdFakesAuto() || (this.mdWhoAuto && this.mdWhoAuto())) { if (info && (info.source === 'fakes' || info.source === 'who')) return super.requestSideHop(dir, info); return; }
       if (this.mdStoryOn() && this.mdStoryGet().ai) return; return super.requestSideHop(dir, info);
     }   // 5.8.9: no player hops in Dean mode; 5.9.1: no player hops during the fakes autoplay demo
     guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1) * (this.mdFakesOn() ? this.mdFakesMul() : 1) * (this.mdDressMul ? this.mdDressMul() : 1) * (this.mdClothesWeightMul ? this.mdClothesWeightMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it. Dress delay and chain weight are dials.
@@ -2497,6 +2742,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today, S = SKIN_DEAN.story;
       let base = daySpeed();
       if (this.mdStoryReal() && S.realSecs > 0 && t && t.end > t.wake) base = (t.end - t.wake) / S.realSecs;
+      else if (this.mdWhoAuto && this.mdWhoAuto() && WHO && WHO.compareRealSecs > 0 && t && t.end > t.wake) base = (t.end - t.wake) / WHO.compareRealSecs;
       else if (this.mdFakesAuto() && FAKE_DAY.realSecs > 0 && t && t.end > t.wake) base = (t.end - t.wake) / FAKE_DAY.realSecs;
       return base * getPodsMul();
     }
@@ -2602,6 +2848,7 @@ export function makeMyDayScene(GameScene) {
         }
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
+      if (this.mdWhoStep) this.mdWhoStep(time, dt);
       if (this.mdSkinOn()) { t.skinUsed = true; this.mdTaint = true; this.mdSkinHook('step', time, dt); } else if (this.mdSplatG) this.mdSplatReset();   // 5.8.7
       this.mdPingSync();
       for (const it of t.items) {
@@ -2631,6 +2878,7 @@ export function makeMyDayScene(GameScene) {
         if (l.age >= 1.5) { l.g.destroy(); t.leavers.splice(t.leavers.indexOf(l), 1); }
       }
       this.mdDrawTether();
+      if (this.mdWhoCompareTick && this.mdCompareOn && this.mdCompareOn()) this.mdWhoCompareTick(time);   // 5.10.2: after items resolve, so the end-card counts match the last wins
       if (t.over && !t.summary) this.mdTodayShowSummary();
       this.mdTodayDraw();
     }
@@ -2926,6 +3174,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdTodayShowSummary() {   // the day is over: "You won X of N" with every balloon, won ones in color
       if (this.mdFakesAuto()) { if (this.today && !this.today.summary) this.today.summary = { fakes: true }; return; }   // 5.9.1: the autoplay demo has no score panel
+      if (this.mdCompareOn && this.mdCompareOn()) { if (this.today && !this.today.summary) this.today.summary = { compare: true }; return; }   // 5.10.2: the compare end card is the score
       if (this.today && this.today.board === 'spark') return this.mdSparkSummary();
       if (this.mdAutoOn && this.today && this.today.spark) { let on = false; try { on = new URLSearchParams(location.search).get('autospark') === '1'; } catch (e) { on = false; } if (on) this.time.delayedCall(4000, () => { if (this.mdAutoOn && this.today && this.today.over && !this.today.board) this.mdSparkStart(); }); }   // 5.8.2: ?auto=1&autospark=1 plays the evening after the day (read only: autoplay never saves)
       const t = this.today, c = this.mdTodayCounts(), objs = [];
@@ -2987,7 +3236,7 @@ export function makeMyDayScene(GameScene) {
       const t = this.today; if (!t || !this.mdClockText) return;
       this.mdLunchUiTick();
       if (this.mdStartBal) this.mdStartLineDraw();
-      if (this.mdFakesAuto && this.mdFakesAuto()) this.mdPathCaptionDraw();
+      if (this.mdPathCaptionDraw) this.mdPathCaptionDraw();   // 5.10.2: also clears the caption when the compare end card takes over
       const c = this.mdTodayCounts();
       this.mdClockText.setText(`${t.label.split(' ')[0]} ${fmtClock(t.clock)}${t.over ? ' \u00b7 over' : ''}`);
       if (!t.over && this.mdLockedTo) {
