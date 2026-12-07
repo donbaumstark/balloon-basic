@@ -877,6 +877,55 @@ export const STORE = {
 
 
 
+// 5.10.9: load anybody's calendar from a local .ics file (?cal=file). Parsed
+// only in the browser. Nothing is uploaded. Nothing is stored past this
+// session unless they tap Save (localStorage on this device only). Events
+// go through the existing Today mapping (required vs optional, time windows,
+// fakes if on). A made-up sample file is included for a "Try a sample"
+// button. Dean is left alone. All numbers are dials.
+export const CAL = {
+  flag: 'cal',              // ?cal=file (also 1 / on / true)
+  compareOff: true,         // compare runs stay on the baked two-arm card
+  key: 'balloon3.cal.v1',
+  sampleUrl: 'sample-day.ics',
+  sampleName: 'sample-day.ics',
+  autoPlaySample: true,     // Try a sample plays the default day right away
+  nestLunch: true,          // a Lunch event folds into Work, same idea as the baked day
+  titleLen: 28,
+  shortLen: 10,
+  defaultMins: 60,          // if an event has a start but no end
+  horizonDays: 180,         // cap for repeating events with no end
+  maxInstances: 400,
+  maxBytes: 2 * 1024 * 1024,
+  defaultColor: '#4285F4',
+  colors: { work: '#4285F4', spark: '#039BE5', ref: '#039BE5' },
+  payHints: [               // title text → pay key (generic words only)
+    { pay: 'work', re: '(^|\\b)work(\\b|$)' },
+    { pay: 'spark', re: '(^|\\b)spark(\\b|$)' },
+    { pay: 'ref', re: '(^|\\b)(ref(eree)?|officiat)' }
+  ],
+  title: 'Load a calendar',
+  loadLabel: 'Load a calendar',
+  sampleLabel: 'Try a sample',
+  savedLabel: 'Use saved calendar',
+  clearLabel: 'Clear saved',
+  playLabel: 'Play this day',
+  saveLabel: 'Save on this device',
+  privacy: 'Nothing is uploaded. It stays on this device.',
+  badFileMsg: "That file doesn't look like a calendar. Try a .ics file.",
+  emptyMsg: 'That file is empty.',
+  noEventsMsg: 'That calendar has no events we can read.',
+  tooBigMsg: 'That file is too big to open here.',
+  sampleFailMsg: 'Could not load the sample calendar.',
+  saveFailMsg: 'Could not save on this device.',
+  untitled: 'Event',
+  fontSize: 18,
+  titleSize: 24,
+  btnMinH: 56
+};
+
+
+
 export const AIRPODS = {
   worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower
   drop: true,           // a single catchable drop if the upgrade is not already owned

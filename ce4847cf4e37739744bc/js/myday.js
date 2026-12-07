@@ -5,6 +5,7 @@ import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjz';
 import { attachLaw } from './law.js?v=20261201v5cjz';
 import { attachStore } from './store.js?v=20261201v5cjz';
+import { attachCal } from './cal.js?v=20261201v5cjz';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjz';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjz';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjz';
@@ -1190,7 +1191,8 @@ export function makeMyDayScene(GameScene) {
         const q = new URLSearchParams(location.search), tq = (q.get('today') || '').toLowerCase();
         this.mdAutoOn = q.get('auto') === '1' && tq !== 'off' && tq !== '0';   // 5.7.22: ?auto=1 plays the whole day by the rules (see js/autoplay.js)
         this.mdAutoWhich = tq === 'spark' ? 'spark' : undefined;
-        if (tq === 'off' || tq === '0') { /* free board */ }
+        if (this.mdCalBoot && this.mdCalBoot()) { /* 5.10.9: ?cal=file shows the loader instead of auto-loading the baked day */ }
+        else if (tq === 'off' || tq === '0') { /* free board */ }
         else if (this.mdAutoOn) this.mdTodayLoad(this.mdAutoWhich, 'auto');
         else if (tq === 'spark') this.mdTodayLoad('spark');
         else if (tq) this.mdTodayLoad();
@@ -3455,6 +3457,7 @@ export function makeMyDayScene(GameScene) {
   attachScroll(Scene.prototype);
   attachLaw(Scene.prototype);
   attachStore(Scene.prototype);
+  attachCal(Scene.prototype);
   return Scene;
 }
 
