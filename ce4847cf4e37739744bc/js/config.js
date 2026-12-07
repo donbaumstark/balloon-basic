@@ -789,6 +789,94 @@ export const LAW = {
 };
 
 
+// 5.10.8: a simple gear store (?store=1; on by default in ?fakes=1 if Path B
+// still keeps 15/15). One catalog, built from the existing gear / wardrobe
+// definitions plus glasses and AirPods: each item has a slot, a price, an
+// effect, and an optional requires prereq, so adding an item later is one
+// data entry. Opens between day phases. First / basic items stay free;
+// upgrades cost. Path B buys only what it can afford (no clock hold).
+// Dean has no store. All numbers are dials.
+export const STORE = {
+  flag: 'store',
+  fakesDefault: true,     // on in ?fakes=1 unless ?store=0
+  compareOff: true,       // compare runs stay on the existing two-arm card
+  holdClock: true,        // hand play: the day clock pauses while the store is open
+  freezeWorld: true,      // hand play: balloons and the guy freeze until Done
+  pathBBuy: true,         // Path B auto-buys affordable, prereq-met items
+  pathBClothes: false,    // morning already dressed him; don't overwrite the job outfit
+  pathABuy: false,        // Path A does not shop
+  graceMins: 2,           // a jump that lands more than this past a stop misses the shop (tests and skip-ahead)
+  showNeedPrice: true,    // can't-afford button shows "Need $15" instead of a generic line
+  skipStartWorn: true,    // briefs and other start-worn basics are already on, not for sale
+  skip: ['sleepTee', 'refShirt', 'refShorts'],   // morning / job presets, not shop items
+  title: 'Store',
+  doneLabel: 'Done',
+  buyLabel: 'Buy',
+  ownedLabel: 'Owned',
+  needLabel: 'Need',
+  noMoneyLabel: 'Not enough',
+  freeLabel: 'Free',
+  moneyLabel: 'You have',
+  rowH: 72,               // big tap targets for a kid on a phone
+  btnMinH: 56,
+  btnMinW: 110,
+  fontSize: 18,
+  titleSize: 24,
+  seed: 5108,
+  stops: [
+    { id: 'morning', short: 'Morning stop', atMin: 9 * 60 + 45, label: 'Store' },
+    { id: 'spark', short: 'Before Spark', atMin: 17 * 60 + 50, when: 'spark', label: 'Store' }
+  ],
+  // kid-facing names and one-line effects (catalog is still built from GEAR + extras)
+  labels: {
+    beanie: 'Beanie',
+    lightHat: 'Lighted hat',
+    socks: 'Socks',
+    cloudsurfer: 'Cloudsurfer shoes',
+    pants: 'Pants',
+    tee: 'T-shirt',
+    shorts: 'Shorts',
+    longSleeve: 'Long sleeve',
+    sweatshirt: 'Sweatshirt',
+    jacket: 'Jacket',
+    goldChain: 'Gold chain',
+    glasses: 'Glasses',
+    glassesPlus: 'Better glasses',
+    airpods: 'AirPods'
+  },
+  blurbs: {
+    beanie: 'Keeps his head warm for Spark',
+    lightHat: 'Shows which balloons are fake',
+    socks: 'Basic socks',
+    cloudsurfer: 'Running shoes for work and Spark',
+    pants: 'Everyday pants',
+    tee: 'An everyday T-shirt',
+    shorts: 'Basic shorts',
+    longSleeve: 'A long-sleeve shirt',
+    sweatshirt: 'A sweatshirt',
+    jacket: 'A jacket',
+    goldChain: 'Looks fancy, slows him a little',
+    glasses: 'Helps him see fake balloons',
+    glassesPlus: 'Sees even more fakes',
+    airpods: 'Slows the world down, calmer music'
+  },
+  // upgrades that are free in the gear table but cost in the store (luxury / upgrade)
+  prices: {
+    goldChain: 2500       // $25.00; basic clothes stay free
+  },
+  firstFree: {
+    goldChain: false
+  },
+  // rows that are not already in GEAR.items (glasses and AirPods live in their own dials)
+  extras: [
+    { id: 'glasses', short: 'Glasses', slot: 'face', priceCents: 0, firstFree: true, source: 'glasses', effect: 'reveal', pathB: true, pathA: false, blurb: 'Helps him see fake balloons' },
+    { id: 'glassesPlus', short: 'Better glasses', slot: 'face', firstFree: false, requires: 'glasses', source: 'glasses', effect: 'reveal', pathB: true, pathA: false, blurb: 'Sees even more fakes' },
+    { id: 'airpods', short: 'AirPods', slot: 'ears', priceCents: 2000, firstFree: false, source: 'airpods', effect: 'worldMul', pathB: true, pathA: false, blurb: 'Slows the world down, calmer music' }
+  ]
+};
+
+
+
 export const AIRPODS = {
   worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower
   drop: true,           // a single catchable drop if the upgrade is not already owned

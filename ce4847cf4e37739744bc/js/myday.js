@@ -4,6 +4,7 @@
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5cjy';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjy';
 import { attachLaw } from './law.js?v=20261201v5cjy';
+import { attachStore } from './store.js?v=20261201v5cjy';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjy';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjy';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjy';
@@ -2369,6 +2370,7 @@ export function makeMyDayScene(GameScene) {
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
       this.mdStartBegin();   // 5.9.9: starting balance from the preset, a carry save, or a query override (?carry=1 / ?money=)
+      if (this.mdStoreRestore) this.mdStoreRestore();   // 5.10.8: owned store items come back with ?carry=1
       if (this.mdLawBegin) this.mdLawBegin();   // 5.10.7: before scroll begin so track items can be parked
       if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollBegin) this.mdScrollBegin();   // 5.10.0: re-seat the track after a Today restart (Path A→B, etc.)
       for (const fn of listeners) fn(this);
@@ -2437,9 +2439,15 @@ export function makeMyDayScene(GameScene) {
     mdStartResolve() {   // query override wins, then a carried end-of-day save, then the preset
       const S = START || {}, pre = this.mdStartPreset();
       let source = 'preset', money = pre.moneyCents, stress = pre.stress, energy = pre.energy, carried = false;
+      let owned = null, worn = null, glasses = false, pods = false, boost = 0;
       if (this.mdCarryOn()) {
         const last = (loadCarry() || {}).last;
-        if (last) { money = last.moneyCents; stress = last.stress; energy = last.energy; source = 'carry'; carried = true; }
+        if (last) {
+          money = last.moneyCents; stress = last.stress; energy = last.energy; source = 'carry'; carried = true;
+          if (last.owned) owned = last.owned;   // 5.10.8: store items travel with the carry save
+          if (last.worn) worn = last.worn;
+          glasses = !!last.glasses; pods = !!last.pods; boost = last.boost || 0;
+        }
       }
       const mo = this.mdStartParam(S.moneyParam || 'money');
       const so = this.mdStartParam(S.stressParam || 'stress');
@@ -2447,7 +2455,7 @@ export function makeMyDayScene(GameScene) {
       if (mo != null) { money = Math.round(mo * 100); source = 'query'; }   // ?money= is in dollars
       if (so != null) { stress = Math.max(0, Math.round(so)); source = 'query'; }
       if (eo != null) { energy = Math.max(0, Math.min(100, Math.round(eo))); source = 'query'; }
-      return { moneyCents: money, stress, energy, source, carried, preset: pre.kind };
+      return { moneyCents: money, stress, energy, source, carried, preset: pre.kind, owned, worn, glasses, pods, boost };
     }
     mdStartLineStr() {
       const s = this.mdStartBal; if (!s) return '';
@@ -2513,7 +2521,8 @@ export function makeMyDayScene(GameScene) {
     mdStartSave(noSave) {   // end of a calendar day: write the ending balances for the next day's start
       if (!(this.mdCarryOn && this.mdCarryOn())) return { saved: false, skipped: true };
       if (this.today && this.today.board) return { saved: false, skipped: true };
-      return saveCarry({ moneyCents: this.dayCents || 0, stress: this.stress || 0, energy: this.energy != null ? this.energy : 100 }, { write: !noSave, nowIso: new Date().toISOString(), date: (this.today && this.today.date) || '' });
+      const gear = (this.mdStoreCarryFields && this.mdStoreCarryFields()) || {};
+      return saveCarry({ moneyCents: this.dayCents || 0, stress: this.stress || 0, energy: this.energy != null ? this.energy : 100, ...gear }, { write: !noSave, nowIso: new Date().toISOString(), date: (this.today && this.today.date) || '' });
     }
     mdAssignHelper(idx, helperId) {   // data only (no UI yet): that balloon's money goes to this helper instead of the player
       const it = this.today && this.today.items[idx]; if (!it) return false;
@@ -2969,7 +2978,7 @@ export function makeMyDayScene(GameScene) {
     mdAutoStart(which) { this.mdAutoOn = true; if (which !== undefined) this.mdAutoWhich = which; return this.mdTodayLoad(this.mdAutoWhich, 'auto'); }
     mdAutoStop() { this.mdAutoOn = false; if (this.mdPilot) this.mdPilot.setDrive(false); for (const fn of listeners) fn(this); }
     mdLastReport() { try { return JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (e) { return null; } }
-    mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); if (this.mdMorningTick) this.mdMorningTick(); if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollSparkTick) this.mdScrollSparkTick(); } }
+    mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); if (this.mdMorningTick) this.mdMorningTick(); if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollSparkTick) this.mdScrollSparkTick(); if (this.mdStoreTick) this.mdStoreTick(); } }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
       if (this.mdLockedTo) {   // 5.7.24: the commitment lifts when its time is up (Lights: COMMIT.lightsMins) or the balloon leaves play (a ref ends)
@@ -2980,8 +2989,9 @@ export function makeMyDayScene(GameScene) {
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (this.mdAutoOn) t.autoUsed = true;   // 5.7.31: a day the autopilot played (even partly) is never saved
       if (!t.over) {
-        t.clock += dt * this.mdDaySpeed();   // day minutes per real second (Normal: 4 = the 16 awake hours take 4 minutes; Dean story: SKIN_DEAN.story.realSecs)
+        if (!(this.mdStoreHolding && this.mdStoreHolding())) t.clock += dt * this.mdDaySpeed();   // day minutes per real second (Normal: 4 = the 16 awake hours take 4 minutes; Dean story: SKIN_DEAN.story.realSecs)
         if (this.mdMorningTick) this.mdMorningTick();
+        if (this.mdStoreTick) this.mdStoreTick();
         if (this.mdStoryReal()) {
           const o = this.mdStory && this.mdStory.off, hold = (SKIN_DEAN.story.finale && SKIN_DEAN.story.finale.happyHold) || 8;
           if (o && o.fin && ((o.state === 'happy' && o.t < hold) || this.mdStory.replay) && t.clock >= t.end) t.clock = t.end - 0.01;
@@ -3444,6 +3454,7 @@ export function makeMyDayScene(GameScene) {
   };
   attachScroll(Scene.prototype);
   attachLaw(Scene.prototype);
+  attachStore(Scene.prototype);
   return Scene;
 }
 

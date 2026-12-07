@@ -143,6 +143,25 @@ export function hatNext(reached, cur) {
 // a namespaced localStorage key, try/catch, autoplay and test runs never write (myday.js passes write:false via mdSaveOff).
 export const CARRY_KEY = (START && START.key) || 'balloon3.carry.v1';
 const carryInt = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(n) || 0)));
+const carryId = (s) => { const id = String(s || '').slice(0, 24); return /^[a-zA-Z][a-zA-Z0-9]*$/.test(id) ? id : ''; };
+const carryOwned = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const id = carryId(k); if (!id) continue;
+    out[id] = carryInt(v, 0, 99);
+  }
+  return out;
+};
+const carryWorn = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const slot = carryId(k), id = carryId(v); if (!slot || !id) continue;
+    out[slot] = id;
+  }
+  return out;
+};
 export function loadCarry(ls = store()) {
   const out = { v: 1, last: null };
   try {
@@ -156,6 +175,11 @@ export function loadCarry(ls = store()) {
         date: DATE_RE.test(String(e.date || '')) ? String(e.date) : '',
         at: typeof e.at === 'string' ? e.at.slice(0, 30) : ''
       };
+      const owned = carryOwned(e.owned); if (owned) out.last.owned = owned;   // 5.10.8: store items come back with ?carry=1
+      const worn = carryWorn(e.worn); if (worn) out.last.worn = worn;
+      if (e.glasses) out.last.glasses = true;
+      if (e.pods) out.last.pods = true;
+      if (e.boost != null) out.last.boost = carryInt(e.boost, 0, 9);
     }
   } catch (e) { /* unreadable or blocked: no carry */ }
   return out;
@@ -168,6 +192,11 @@ export function saveCarry(bal, { write = true, ls = store(), nowIso = '', date =
     date: DATE_RE.test(String(date || (bal && bal.date) || '')) ? String(date || bal.date) : '',
     at: String(nowIso || '').slice(0, 30)
   };
+  const owned = carryOwned(bal && bal.owned); if (owned) row.owned = owned;   // 5.10.8: persist owned store items
+  const worn = carryWorn(bal && bal.worn); if (worn) row.worn = worn;
+  if (bal && bal.glasses) row.glasses = true;
+  if (bal && bal.pods) row.pods = true;
+  if (bal && bal.boost != null) row.boost = carryInt(bal.boost, 0, 9);
   const r = { saved: false, last: row };
   if (!write) return r;
   try {
