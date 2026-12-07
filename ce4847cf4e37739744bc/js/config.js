@@ -758,6 +758,36 @@ export const WHO = {
   }
 };
 
+// 5.10.7: kid-friendly shortcuts (?law=1; on by default in ?fakes=1). Taking one saves
+// game time but may get you a ticket (money and/or stress). Staying legal is always safe.
+// Gear never changes the catch chance. Path A takes them; Path B skips them. No violence.
+export const LAW = {
+  flag: 'law',
+  fakesDefault: true,     // on in ?fakes=1 unless ?law=0
+  gearImmune: false,      // reserved: gear must never lower the catch chance (always treated as off)
+  captionMs: 2000,        // how long the caught line stays on screen
+  catchPx: 58,            // walk-into reach (same idea as gear)
+  fallSecs: 3.4,          // vertical drop, ceiling to floor
+  seed: 5107,             // deterministic catch rolls
+  items: [
+    {
+      id: 'rollingStop', short: 'Rolling stop', caption: 'Ticket: -$40',
+      saveMins: 5, catchChance: 0.55, fineCents: 4000, stress: 1,
+      startMin: 8 * 60 + 20, color: '#c45c4a', kind: 'stop'
+    },
+    {
+      id: 'skipLine', short: 'Skip the line', caption: 'Caught: -$25',
+      saveMins: 8, catchChance: 0.35, fineCents: 2500, stress: 1,
+      startMin: 12 * 60 + 10, color: '#d4a017', kind: 'line'
+    },
+    {
+      id: 'speeding', short: 'Speeding', caption: 'Ticket: -$40',
+      saveMins: 6, catchChance: 0.45, fineCents: 4000, stress: 2,
+      startMin: 18 * 60 + 20, color: '#4a90c8', kind: 'speed', when: 'spark'
+    }
+  ]
+};
+
 
 export const AIRPODS = {
   worldMul: 0.55,       // 1 = no change; lower = the world and timers run slower

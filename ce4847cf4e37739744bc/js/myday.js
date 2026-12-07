@@ -3,6 +3,7 @@
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
 import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5cjx';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjx';
+import { attachLaw } from './law.js?v=20261201v5cjx';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjx';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjx';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjx';
@@ -1252,6 +1253,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdFakesOn()) this.mdBoostsStep(time, delta);   // 5.9.2: after the clock moves, so a drop starts on time
       if (this.mdMode === 'today' && this.today) this.mdPodsStep(time, delta);   // 5.9.3: AirPods drop, after the clock moves
       if (this.mdMode === 'today' && this.today) this.mdGearStep(time, delta);   // 5.9.5: buyable gear drops (basic hat)
+      if (this.mdLawStep) this.mdLawStep(time, delta);   // 5.10.7: shortcuts (after the clock moves)
       if (this.mdFakesOn()) this.mdFakesPost(time, delta);   // after TodayStep so won/missed tallies include balloons that just ended
       this.mdFrame();
       if (this.mdStoryOn()) this.mdDeanClean();   // 5.8.9: last, so nothing drawn later in the frame shows a label
@@ -2128,6 +2130,12 @@ export function makeMyDayScene(GameScene) {
     }
     mdWhoCurrentRoutine() {
       const items = ((this.today && this.today.items) || []).filter((i) => i.mdWhoRoutine).sort((a, b) => (a.mdWhoStep || 0) - (b.mdWhoStep || 0));
+      const t = this.today;
+      // 5.10.7: lock uses the scheduled window, not whether the balloon is still up, so vertical and scroller compare share the same free-time math
+      if (t) {
+        const now = items.find((i) => t.clock >= i.start - 0.05 && t.clock < i.end);
+        if (now) return now;
+      }
       return items.find((i) => i.state === 'waiting' || i.state === 'up') || null;
     }
     mdWhoLocked() {   // true when the normal guy cannot tend other life balloons
@@ -2361,6 +2369,7 @@ export function makeMyDayScene(GameScene) {
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
       this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
       this.mdStartBegin();   // 5.9.9: starting balance from the preset, a carry save, or a query override (?carry=1 / ?money=)
+      if (this.mdLawBegin) this.mdLawBegin();   // 5.10.7: before scroll begin so track items can be parked
       if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollBegin) this.mdScrollBegin();   // 5.10.0: re-seat the track after a Today restart (Path A→B, etc.)
       for (const fn of listeners) fn(this);
     }
@@ -3434,6 +3443,7 @@ export function makeMyDayScene(GameScene) {
     }
   };
   attachScroll(Scene.prototype);
+  attachLaw(Scene.prototype);
   return Scene;
 }
 
