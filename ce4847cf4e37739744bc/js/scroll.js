@@ -3,7 +3,7 @@
 // screen edge is a wall that pushes him. Same My Day data, balloons, counters and art;
 // a separate mode, so the vertical Today board is unchanged.
 // 5.10.0: fakes and 5.9.3-5.9.6 gear sit on the track; Path A/B autoplay is tuned; a path caption names the rules.
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS } from './config.js?v=20261201v5cjv';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS, SPARK } from './config.js?v=20261201v5cjv';
 import { getHat, getGlasses } from './character.js?v=20261201v5cjv';
 
 export const scrollFlagOn = () => {
@@ -51,6 +51,7 @@ export function attachScroll(proto) {
     return todayX.call(this, it);
   };
   proto.mdTodayDrop = function (it) {
+    if (it && it.mdSparkReplaced) return null;   // 5.10.5: the Spark block is a delivery run on the track, not one balloon
     const b = drop.call(this, it);
     if (b && this.mdScrollOn()) this.mdScrollSeat(b, it);
     return b;
@@ -148,6 +149,7 @@ export function attachScroll(proto) {
     const gx = (S.originX || 72) + 10, gy = FLOOR_Y - GUY.height / 2;
     if (this.guy && this.guy.body) this.guy.body.reset(gx, gy);
     if (t) {
+      if (this.mdScrollSparkBegin) this.mdScrollSparkBegin();
       for (const it of t.items || []) if (it.state === 'waiting') this.mdTodayDrop(it);
       this.mdScrollPlaceGear();
     }
@@ -206,7 +208,9 @@ export function attachScroll(proto) {
     const dt = Math.min(250, delta || 16.7) / 1000;
     this.mdScrollBounds();   // camera follows the clock (AirPods already scale mdDaySpeed, so the scroll slows with them)
     this.mdScrollPush();
+    if (this.mdScrollSparkStep) this.mdScrollSparkStep(dt);
     for (const it of t.items || []) {
+      if (it.mdSparkReplaced) continue;
       if (it.state === 'waiting') this.mdTodayDrop(it);
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
       if (b && (it.state === 'up' || it.state === 'waiting')) this.mdScrollHover(b, it, time);
@@ -296,6 +300,17 @@ export function attachScroll(proto) {
       const d = Math.abs(x - g) + (x < g - 10 ? 80 : 0);
       if (d < bestD) { bestD = d; best = b; }
     }
+    if (this.mdScrollSparkOn && this.mdScrollSparkOn()) {
+      const run = this.mdScrollSpark, cam0 = this.mdScrollCamX();
+      for (const d of (run && run.drops) || []) {
+        if (d.state !== 'up' && d.state !== 'wait') continue;
+        if (d.kind === 'drop' && run.carry == null) continue;
+        if (d.kind === 'drop' && run.carry != null && d.pair !== run.carry) continue;
+        if ((d.x || 0) < cam0 - 20) continue;
+        const dd = Math.abs((d.x || 0) - g) + ((d.x || 0) < g - 10 ? 80 : 0);
+        if (dd < bestD) { bestD = dd; best = { body: { center: { x: d.x } }, mdSparkStop: true }; }
+      }
+    }
     let tx = best ? best.body.center.x : g + 160;
     if (path === 'b' && this.mdPathPickup) {   // grab affordable glasses or gear if a required balloon can still wait
       const bo = this.mdPathPickup();
@@ -344,11 +359,14 @@ export function attachScroll(proto) {
     // time marks on the floor in world space
     if (t) {
       const wake = this.mdScrollWake(), end = this.mdScrollEndMin(), step = S.markMins || 60;
+      const win = this.mdScrollSpark && this.mdScrollSpark.win;
       for (let m = wake; m <= end + 0.1; m += step) {
         const x = this.mdScrollX(m);
-        g.lineStyle(2, 0xf2c94c, 0.28).lineBetween(x, FLOOR_Y - 18, x, FLOOR_Y + 10);
+        const sparkMark = !!(win && m >= win.start && m <= win.end);
+        g.lineStyle(2, sparkMark ? 0xe08a3c : 0xf2c94c, sparkMark ? 0.45 : 0.28).lineBetween(x, FLOOR_Y - 18, x, FLOOR_Y + 10);
       }
     }
+    if (this.mdScrollSparkDraw) this.mdScrollSparkDraw(g);
     const E = this.mdScrollEnding;
     if (E && E.on) this.mdScrollDrawEnd(g, E, this.time ? this.time.now : 0);
   };
@@ -416,7 +434,215 @@ export function attachScroll(proto) {
       caption: this.mdPathCaption ? this.mdPathCaption.text : (this.mdPathCaptionStr ? this.mdPathCaptionStr() : ''),
       gear: (this.mdGearDrops || []).map((d) => ({ id: d.id, state: d.state, start: d.start, x: d.x, y: d.y })),
       pods: this.mdPodsDrop ? { state: this.mdPodsDrop.state, start: this.mdPodsDrop.start, x: this.mdPodsDrop.x, y: this.mdPodsDrop.y } : null,
-      boosts: (this.mdFakes && this.mdFakes.drops || []).map((d) => ({ i: d.i, state: d.state, start: d.start, x: d.x, y: d.y }))
+      boosts: (this.mdFakes && this.mdFakes.drops || []).map((d) => ({ i: d.i, state: d.state, start: d.start, x: d.x, y: d.y })),
+      spark: this.mdScrollSparkState ? this.mdScrollSparkState() : null
+    };
+  };
+
+  // ---- 5.10.5: a calendar Spark block on the scroller is a forward-only delivery run ----
+  proto.mdScrollSparkCfg = function () { return (SPARK && SPARK.scroll) || {}; };
+  proto.mdScrollSparkAllowed = function () {
+    if (!this.mdScrollOn()) return false;
+    if (this.mdSkinName === 'dean') return false;
+    if (this.mdStoryOn && this.mdStoryOn()) return false;
+    const def = this.mdSkinDef && this.mdSkinDef();
+    if (def && def.story) return false;
+    const cfg = this.mdScrollSparkCfg();
+    return cfg.on !== false;
+  };
+  proto.mdScrollSparkWindow = function () {
+    const t = this.today; if (!t) return null;
+    if (t.board === 'spark') {
+      return { start: t.wake, end: t.end };
+    }
+    const sparks = (t.items || []).filter((i) => i.pay === 'spark' && !i.mdScrollSpark);
+    if (!sparks.length) return null;
+    return { start: Math.min(...sparks.map((i) => i.start)), end: Math.max(...sparks.map((i) => i.end)) };
+  };
+  proto.mdScrollSparkOn = function () { return !!(this.mdScrollSparkAllowed() && this.mdScrollSparkWindow()); };
+  proto.mdScrollSparkActive = function () {
+    const run = this.mdScrollSpark, t = this.today;
+    if (!(run && run.on && t && run.win)) return false;
+    return t.clock >= run.win.start - 0.05 && t.clock < run.win.end + 0.05;
+  };
+  proto.mdScrollSparkBegin = function () {
+    if (!this.mdScrollSparkOn()) { this.mdScrollSpark = null; return; }
+    const win = this.mdScrollSparkWindow();
+    for (const it of (this.today && this.today.items) || []) {
+      if (it.pay === 'spark' && !it.mdScrollSpark) it.mdSparkReplaced = true;
+    }
+    const drops = this.mdScrollSparkPlan(win);
+    this.mdScrollSpark = { on: true, win, drops, carry: null, worn: false, won: 0, missed: 0, paidCents: 0 };
+    this.mdScrollSparkTick();
+  };
+  proto.mdScrollSparkPlan = function (win) {
+    const cfg = this.mdScrollSparkCfg(), out = [];
+    if (!win) return out;
+    const payDef = Math.max(0, Math.round(cfg.payCents != null ? cfg.payCents : 800));
+    const add = (kind, start, pair, cents, label, color) => {
+      const x = Math.round(this.mdScrollX(start));
+      const y = FLOOR_Y - (cfg.pickLift != null ? cfg.pickLift : 64);
+      out.push({ i: out.length, kind, start, x, y, state: 'wait', pair, cents: cents || 0, label: label || (kind === 'pickup' ? (cfg.labelPickup || 'Pickup') : (cfg.labelDrop || 'Drop-off')), color: color != null ? color : (kind === 'pickup' ? (cfg.colorPickup || 0xe08a3c) : (cfg.colorDrop || 0x2fa84f)), mdScrollSpark: true });
+    };
+    const sparks = ((this.today && this.today.items) || []).filter((i) => i.pay === 'spark');
+    const useLegs = cfg.useTripLegs !== false && sparks.some((i) => i.legs && i.legs.length);
+    if (useLegs) {
+      for (const it of sparks) {
+        const legs = it.legs || [];
+        if (!legs.length) continue;
+        const pair = 'p' + (it.idx != null ? it.idx : out.length);
+        if (it.order && Array.isArray(it.legNames) && it.legNames.length) {
+          const names = it.legNames, cents = it.orderCents != null ? Math.max(0, Math.round(it.orderCents)) : payDef;
+          for (let k = 0; k < names.length; k++) {
+            const raw = legs[k];
+            const at = raw != null && raw.at != null ? raw.at : (raw != null ? raw : (it.start + (k + 1) * 8));
+            const n = String(names[k] || '');
+            const kind = /pick/i.test(n) ? 'pickup' : 'drop';
+            add(kind, (k === 0 && kind === 'pickup') ? it.start : at, pair, (kind === 'drop' && k === names.length - 1) ? cents : 0, n || undefined);
+          }
+        } else {
+          add('pickup', it.start, pair, 0);
+          for (const l of legs) {
+            const at = l && l.at != null ? l.at : l;
+            if (at == null) continue;
+            add('drop', at, pair, payDef);
+          }
+        }
+      }
+      return out;
+    }
+    const per = Math.max(0.25, Number(cfg.deliveriesPerHour) || 4);
+    const gap = 60 / per, dropD = Math.max(1, Number(cfg.pickupToDropMins) || 8);
+    let t0 = win.start, n = 0;
+    while (t0 + dropD <= win.end + 0.01 && n < 40) {
+      const pair = 'd' + n;
+      add('pickup', t0, pair, 0);
+      add('drop', t0 + dropD, pair, payDef);
+      t0 += gap; n += 1;
+    }
+    return out;
+  };
+  proto.mdScrollSparkTick = function () {
+    const run = this.mdScrollSpark, t = this.today; if (!(run && run.drops && t)) return run;
+    const cfg = this.mdScrollSparkCfg();
+    const cam = this.mdScrollCamX(), wall = (SCROLL && SCROLL.leftWall) || 16;
+    const reach = cfg.catchPx != null ? cfg.catchPx : 58;
+    const gb = this.guy && this.guy.body;
+    const gx = gb ? gb.center.x : null, gy = gb ? gb.center.y : null;
+    const active = this.mdScrollSparkActive();
+    if (active && !run.worn) this.mdScrollSparkWear(true);
+    if (!active && run.worn) this.mdScrollSparkWear(false);
+    for (const d of run.drops) {
+      if (d.start != null) d.x = Math.round(this.mdScrollX(d.start));
+      d.y = FLOOR_Y - (cfg.pickLift != null ? cfg.pickLift : 64);
+      if (d.state === 'got' || d.state === 'miss') continue;
+      if (d.state === 'wait' && t.clock >= d.start - 0.05) d.state = 'up';
+      if (d.state === 'up' && cam + wall > (d.x || 0) + 4) this.mdScrollSparkMiss(d);
+    }
+    const ahead = cfg.runAheadPx != null ? cfg.runAheadPx : 24;
+    const canPick = gx != null && gx > cam + wall + ahead;
+    if (canPick) {
+      for (const d of run.drops) {
+        if (d.state !== 'up') continue;
+        if (Math.abs((d.x || 0) - gx) < reach && Math.abs((d.y || 0) - gy) < GUY.height / 2 + 18) this.mdScrollSparkCatch(d);
+      }
+    }
+    return this.mdScrollSparkState();
+  };
+  proto.mdScrollSparkStep = function (dt) {
+    this.mdScrollSparkTick();
+    if (!(this.mdScrollSparkActive() && this.energy != null)) return;
+    const cfg = this.mdScrollSparkCfg();
+    const rate = Number(cfg.drainPerMin != null ? cfg.drainPerMin : 1.5);
+    if (!(rate > 0)) return;
+    const spd = (typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() : 4) || 4;
+    const mul = (this.mdGearSparkDrainMul && this.mdGearSparkDrainMul()) || 1;
+    this.energy = Math.max(0, Math.min(100, this.energy - rate * (dt || 0) * spd * mul));
+  };
+  proto.mdScrollSparkCatch = function (d) {
+    const run = this.mdScrollSpark; if (!(run && d && d.state === 'up')) return false;
+    if (d.kind === 'pickup') {
+      if (run.carry != null && run.carry !== d.pair) return false;
+      d.state = 'got';
+      run.carry = d.pair;
+      return true;
+    }
+    if (d.kind === 'drop') {
+      if (run.carry !== d.pair) return false;
+      d.state = 'got';
+      const more = run.drops.some((x) => x.pair === d.pair && x.kind === 'drop' && x.state !== 'got' && x.state !== 'miss');
+      if (!more) run.carry = null;
+      const cents = Math.max(0, Math.round(d.cents || 0));
+      if (cents > 0 && this.mdPayWin) {
+        const it = { title: d.label || 'Spark delivery', short: 'Spark', start: d.start, pay: 'spark', orderCents: cents };
+        const pos = { x: d.x || 0, y: d.y || (FLOOR_Y - 64) };
+        this.mdPayWin(it, pos);
+        run.paidCents += cents;
+      }
+      run.won += 1;
+      return true;
+    }
+    return false;
+  };
+  proto.mdScrollSparkMiss = function (d) {
+    const run = this.mdScrollSpark; if (!(run && d) || d.state === 'got' || d.state === 'miss') return;
+    d.state = 'miss';
+    run.missed += 1;
+    if (d.kind === 'pickup') {
+      if (run.carry === d.pair) run.carry = null;
+      for (const x of run.drops) {
+        if (x.pair === d.pair && x !== d && x.state !== 'got') { if (x.state !== 'miss') run.missed += 1; x.state = 'miss'; }
+      }
+    } else if (d.kind === 'drop') {
+      const more = run.drops.some((x) => x.pair === d.pair && x.kind === 'drop' && x.state !== 'got' && x.state !== 'miss');
+      if (!more && run.carry === d.pair) run.carry = null;
+    }
+  };
+  proto.mdScrollSparkWear = function (on) {
+    const run = this.mdScrollSpark; if (!run) return;
+    if (on) {
+      if (this.mdDressOn && this.mdDressOn() && this.mdMorningWear && this.mdMorningDef) {
+        const d = this.mdMorningDef(), outfit = { ...(d.spark || {}) };
+        if (d.cold && d.beanieId && (!d.beanieWhen || d.beanieWhen.indexOf('spark') >= 0)) outfit.head = d.beanieId;
+        this.mdMorningWear(outfit, false);
+      }
+      run.worn = true;
+    } else {
+      run.worn = false;
+      if (this.mdMorningTick) this.mdMorningTick(true);
+    }
+  };
+  proto.mdScrollSparkDraw = function (g) {
+    const run = this.mdScrollSpark; if (!(run && run.drops && g)) return;
+    for (const d of run.drops) {
+      if (d.state === 'got' || d.state === 'wait') continue;
+      const x = d.x || 0, y = d.y || (FLOOR_Y - 64);
+      const a = d.state === 'miss' ? 0.28 : 1, col = d.color || 0xe08a3c;
+      g.fillStyle(0x000000, 0.18 * a).fillEllipse(x, FLOOR_Y - 2, 22, 6);
+      if (d.kind === 'pickup') {
+        g.fillStyle(col, a).fillRoundedRect(x - 9, y - 10, 18, 16, 3);
+        g.lineStyle(1.4, 0x3a2a10, a).strokeRoundedRect(x - 9, y - 10, 18, 16, 3);
+        g.lineStyle(2, 0x3a2a10, a).lineBetween(x - 5, y - 10, x, y - 16).lineBetween(x + 5, y - 10, x, y - 16);
+      } else {
+        g.fillStyle(col, a).fillTriangle(x, y + 10, x - 9, y - 4, x + 9, y - 4);
+        g.fillStyle(col, a).fillCircle(x, y - 8, 8);
+        g.fillStyle(0xf2f0ea, a).fillCircle(x, y - 8, 3.2);
+      }
+    }
+    if (run.carry != null && this.guy && this.guy.body) {
+      const gx = this.guy.body.center.x + 12, gy = this.guy.body.center.y + 6;
+      g.fillStyle(0xe08a3c, 1).fillRoundedRect(gx - 6, gy - 7, 12, 11, 2);
+      g.lineStyle(1.2, 0x3a2a10, 1).strokeRoundedRect(gx - 6, gy - 7, 12, 11, 2);
+    }
+  };
+  proto.mdScrollSparkState = function () {
+    const run = this.mdScrollSpark;
+    if (!run) return { on: false, allowed: this.mdScrollSparkAllowed && this.mdScrollSparkAllowed(), active: false, drops: [], win: null, carry: null, won: 0, missed: 0, paidCents: 0, drainMul: (this.mdGearSparkDrainMul && this.mdGearSparkDrainMul()) || 1 };
+    return {
+      on: !!run.on, allowed: true, active: !!this.mdScrollSparkActive(), win: run.win, carry: run.carry,
+      won: run.won || 0, missed: run.missed || 0, paidCents: run.paidCents || 0,
+      drainMul: (this.mdGearSparkDrainMul && this.mdGearSparkDrainMul()) || 1,
+      drops: (run.drops || []).map((d) => ({ i: d.i, kind: d.kind, start: d.start, x: d.x, y: d.y, state: d.state, pair: d.pair, cents: d.cents, label: d.label }))
     };
   };
 }

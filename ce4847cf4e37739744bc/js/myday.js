@@ -1669,7 +1669,7 @@ export function makeMyDayScene(GameScene) {
       if (t) t.mdMorningJob = job;
       return job;
     }
-    mdMorningJob() { return (this.today && this.today.mdMorningJob) || (this.mdMorningPickJob && this.mdMorningPickJob()) || 'casual'; }
+    mdMorningJob() { const items = (this.today && this.today.items) || []; if (items.some((i) => i.pay === 'ref' || i.pay === 'spark')) return this.mdMorningPickJob(); return (this.today && this.today.mdMorningJob) || (this.mdMorningPickJob && this.mdMorningPickJob()) || 'casual'; }
     mdMorningStage() {
       if (!(this.mdMorningOn && this.mdMorningOn())) return null;
       const d = this.mdMorningDef(), t = this.today, who = (this.mdWhoId && this.mdWhoId()) || 'don';
@@ -1773,13 +1773,23 @@ export function makeMyDayScene(GameScene) {
     }
     mdGearItem(id) { return ((GEAR && GEAR.items) || []).find((it) => it.id === id) || null; }
     mdGearAllowed() { return this.mdMode === 'today' && this.today && !this.today.board && !this.mdStoryOn(); }
-    mdGearSparkDrainMul() {   // 1 outside Spark or when no hat from this chain is on; the upgrade keeps the beanie's Spark-evening stamina effect
-      if (!(this.today && this.today.board === 'spark')) return 1;
-      const head = (this.mdGearWorn || {}).head;
-      if (!head || getHat() !== head) return 1;
-      const it = this.mdGearItem(head);
-      const src = (it && it.sparkDrainMul != null) ? it : this.mdGearItem(it && it.requires);
-      const m = src && src.sparkDrainMul != null ? Number(src.sparkDrainMul) : 1;
+    mdSparkDrainOn() {   // 5.10.5: evening board, or the scroller's Spark stretch (never Dean)
+      if (this.mdSkinName === 'dean' || (this.mdStoryOn && this.mdStoryOn())) return false;
+      if (this.today && this.today.board === 'spark') return true;
+      return !!(this.mdScrollSparkActive && this.mdScrollSparkActive());
+    }
+    mdGearSparkDrainMul() {   // 1 outside Spark or when no helping gear is on; beanie and On shoes stack; the lighted hat keeps the beanie's effect
+      if (!(this.mdSparkDrainOn && this.mdSparkDrainOn())) return 1;
+      let m = 1;
+      const seen = new Set();
+      for (const id of Object.values(this.mdGearWorn || {})) {
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const it = this.mdGearItem(id);
+        const src = (it && it.sparkDrainMul != null) ? it : this.mdGearItem(it && it.requires);
+        const v = src && src.sparkDrainMul != null ? Number(src.sparkDrainMul) : 1;
+        if (v > 0 && v < 10) m *= v;
+      }
       return (m > 0 && m < 10) ? m : 1;
     }
     mdGearPrice(it, step) {
@@ -2950,7 +2960,7 @@ export function makeMyDayScene(GameScene) {
     mdAutoStart(which) { this.mdAutoOn = true; if (which !== undefined) this.mdAutoWhich = which; return this.mdTodayLoad(this.mdAutoWhich, 'auto'); }
     mdAutoStop() { this.mdAutoOn = false; if (this.mdPilot) this.mdPilot.setDrive(false); for (const fn of listeners) fn(this); }
     mdLastReport() { try { return JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (e) { return null; } }
-    mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); if (this.mdMorningTick) this.mdMorningTick(); } }
+    mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); if (this.mdMorningTick) this.mdMorningTick(); if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollSparkTick) this.mdScrollSparkTick(); } }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
       if (this.mdLockedTo) {   // 5.7.24: the commitment lifts when its time is up (Lights: COMMIT.lightsMins) or the balloon leaves play (a ref ends)

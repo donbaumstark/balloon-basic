@@ -214,6 +214,25 @@ export const SPARK = {
   },
   // evening stars (best per date, saved apart from My Day, count toward Total): 1 = any order delivered; 2 = at least twoFrac of the orders (rounded up); 3 = every order
   stars: { twoFrac: 0.8 },
+  // 5.10.5: on the side scroller (?scroll=1), a calendar Spark block becomes a forward-only delivery run.
+  // The clock is still the x axis; pickups and drop-offs sit on the track. Missed ones slide off the left edge.
+  // These rates are a plain placeholder until real trip data comes from Thomas. If the event already has
+  // legs (today-spark trip #9025, or the evening board's orders), those times are used instead of the hourly rate.
+  scroll: {
+    on: true,
+    deliveriesPerHour: 4,      // placeholder: how many deliveries start in each game hour of the block
+    payCents: 800,             // $8.00 per completed drop-off, banked in the existing money system
+    drainPerMin: 1.5,          // energy points per game minute during the stretch (1 = slow; beanie / On shoes multiply this)
+    pickupToDropMins: 8,       // placeholder: drop-off this many minutes after its pickup
+    catchPx: 58,               // walk-into reach, same idea as gear on the track
+    runAheadPx: 24,            // he must be this far ahead of the left wall to collect (being pushed by the wall does not auto-pick)
+    pickLift: 64,              // sits this far above the floor (walk into it, no hop)
+    useTripLegs: true,         // prefer existing Spark legs when the calendar event has them
+    labelPickup: 'Pickup',
+    labelDrop: 'Drop-off',
+    colorPickup: 0xe08a3c,
+    colorDrop: 0x2fa84f
+  }
 };
 // 5.8.3 the white earbuds (the 50-star unlock). Cosmetic body (a white pair with stems instead of the gray ear-hooks); one real effect: an early ping.
 // Up to pingsPerDay times a day, when a balloon that needs him somewhere (a calendar place; never Work, never a chore / TV show without one) is leadMins game minutes away from dropping,
@@ -587,6 +606,7 @@ export const GEAR = {
       pathB: true,
       pathA: false,
       multiUse: ['ref', 'spark'],
+      sparkDrainMul: 0.85,    // 5.10.5: On shoes, Spark stretch only — drain a little slower (stacks with the beanie). 1 = no change.
       stress: 0
     },
     {
