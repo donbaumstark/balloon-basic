@@ -547,7 +547,7 @@ export const GEAR = {
       reveal: 1.0             // while worn, this share of the fakes show as poop (1 = all remaining). Stronger than the glasses' 1/3 steps.
       // Spark stamina: inherited from the required beanie (the upgrade keeps that effect)
     },
-    // ---- 5.9.8 wardrobe (opt-in: ?dress=1, and on by default in ?fakes=1). Early, free, shown on him at once.
+    // ---- 5.9.8 / 5.10.1 wardrobe (opt-in: ?dress=1; on by default in ?fakes=1). Early, free, shown on him at once.
     {
       id: 'briefs',            // tighty-whities: he starts the day already wearing these (no drop)
       slot: 'underwear',
@@ -568,8 +568,8 @@ export const GEAR = {
       dressOnly: true,
       priceCents: 0,
       firstFree: true,
-      startMin: 5 * 60 + 8,
-      endMin: 5 * 60 + 40,
+      startMin: 4 * 60 + 5,   // 5.10.1: after wake, before 5a To Do, so Path B dresses before the first required balloon
+      endMin: 4 * 60 + 18,
       pathB: true,
       pathA: false,
       stress: 0
@@ -582,8 +582,8 @@ export const GEAR = {
       dressOnly: true,
       priceCents: 0,
       firstFree: true,
-      startMin: 5 * 60 + 25,
-      endMin: 6 * 60,
+      startMin: 4 * 60 + 8,
+      endMin: 4 * 60 + 22,
       pathB: true,
       pathA: false,
       multiUse: ['ref', 'spark'],
@@ -597,8 +597,8 @@ export const GEAR = {
       dressOnly: true,
       priceCents: 0,
       firstFree: true,
-      startMin: 5 * 60 + 50,
-      endMin: 6 * 60 + 25,
+      startMin: 4 * 60 + 12,
+      endMin: 4 * 60 + 26,
       pathB: true,
       pathA: false,
       stress: 0
@@ -611,8 +611,8 @@ export const GEAR = {
       dressOnly: true,
       priceCents: 0,
       firstFree: true,
-      startMin: 6 * 60 + 10,
-      endMin: 6 * 60 + 50,
+      startMin: 4 * 60 + 16,
+      endMin: 4 * 60 + 30,
       pathB: true,
       pathA: false,
       stress: 0
@@ -626,14 +626,16 @@ export const GEAR = {
   ]
 };
 
-// 5.9.8: wardrobe start. Opt-in via ?dress=1 only (not default-on in ?fakes=1: Path B missed a required balloon
-// when dressing was also on). The default guy starts in tighty-whities and picks up free basic clothes early;
-// each piece costs a short dress delay. Dean keeps his normal look (skin setting wardrobe:false). All numbers are dials.
+// 5.10.1: wardrobe start. On by default in ?fakes=1 (and ?scroll=1&fakes=1); ?dress=1 still turns it on
+// elsewhere, and ?dress=0 still turns it off. The free clothes drop in a tight window after wake and
+// before 5a To Do, so Path B can dress first. Hand-play Today auto-starts at 5a, so those drops are
+// retargeted to fall then (still early, still near the first morning item). Each piece still costs
+// a short, noticeable dress delay. Dean keeps his normal look (skin setting wardrobe:false). All numbers are dials.
 export const WARDROBE = {
   flag: 'dress',
-  fakesDefault: false,   // tried on in ?fakes=1; flipped off so existing fakes-boost Path B stays 15/15.
+  fakesDefault: true,    // 5.10.1: on in ?fakes=1; clothes sit after wake, retargeted if Today skips to 5a
   startBare: true,       // default guy starts in underwear only
-  dressSecs: 0.55,       // brief slow after each piece is put on
+  dressSecs: 0.55,       // brief slow after each piece is put on (getting dressed takes time)
   dressMul: 0.5,         // walk/run speed multiplier while dressing (1 = no change)
   slots: ['underwear', 'socks', 'shoes', 'pants', 'shirt', 'shorts', 'longSleeve', 'sweatshirt', 'jacket', 'neck']
 };

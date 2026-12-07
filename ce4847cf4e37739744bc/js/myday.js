@@ -1582,7 +1582,7 @@ export function makeMyDayScene(GameScene) {
 
 
     // ---- 5.9.5 buyable gear (plain beanie first). Items are data in GEAR; catching wears the slot, Path B grabs if it can afford, Path A ignores.
-    // 5.9.8 wardrobe: ?dress=1 only (fakesDefault is off so existing Path B stays green). Clothes are dressOnly rows; Dean keeps his normal look.
+    // 5.9.8 / 5.10.1 wardrobe: ?dress=1, or on by default in ?fakes=1 (fakesDefault); ?dress=0 forces off. Clothes are dressOnly rows; Dean keeps his normal look.
     mdDressOn() {
       const def = this.mdSkinDef && this.mdSkinDef();
       if (def && def.wardrobe === false) return false;   // skin setting: no underwear start, no clothes drops
@@ -1634,6 +1634,25 @@ export function makeMyDayScene(GameScene) {
         this.mdGearOwned[it.id] = (this.mdGearOwned[it.id] || 0) + 1;
       }
       this.mdClothesApply();
+    }
+    mdDressRetarget() {   // 5.10.1: hand-play Today skips to the first balloon (5a To Do). Clothes drop after wake and before that, so Path B can dress first; shift any of those drops that the skip would have missed so they still fall now, near the first morning item.
+      if (!(this.mdDressOn && this.mdDressOn())) return;
+      const t = this.today, drops = this.mdGearDrops; if (!t || !drops) return;
+      const clock = t.clock, fall = (GEAR && GEAR.fallSecs) || 3.4;
+      const spd = (typeof this.mdDaySpeed === 'function' ? this.mdDaySpeed() : 4) || 4;
+      let n = 0;
+      for (const d of drops) {
+        const it = this.mdGearItem && this.mdGearItem(d.id);
+        if (!(it && it.clothes && it.dressOnly)) continue;
+        if (d.state === 'got') continue;
+        const missAt = (d.start || 0) + fall * spd + 2;
+        if (clock + 0.5 >= (d.start || 0) || clock > missAt - 1) {
+          d.start = clock + 1.5 + n * 2;
+          d.state = 'wait';
+          n += 1;
+        }
+      }
+      if (n && this.mdScrollOn && this.mdScrollOn() && this.mdScrollPlaceGear) this.mdScrollPlaceGear();
     }
     mdGearItem(id) { return ((GEAR && GEAR.items) || []).find((it) => it.id === id) || null; }
     mdGearAllowed() { return this.mdMode === 'today' && this.today && !this.today.board && !this.mdStoryOn(); }
@@ -1938,6 +1957,7 @@ export function makeMyDayScene(GameScene) {
         else if (how === 'auto') {   // skip the empty pre-dawn wait so a balloon is already falling when he opens the page; the Load button still starts at wake
           const first = (this.today.items || []).find((i) => !i.allDay);
           if (first) this.mdTodaySet(first.start + 0.2);
+          if (this.mdDressRetarget) this.mdDressRetarget();   // 5.10.1: early clothes would already have been missed
         }
       }).catch((e) => { this.mdTodayMsg = 'Could not load the day'; for (const fn of listeners) fn(this); });
     }
