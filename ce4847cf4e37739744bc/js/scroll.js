@@ -25,6 +25,7 @@ export function attachScroll(proto) {
   const scale = proto.mdDrawScale;
   const storyOn = proto.mdStoryOn;
   const hop = proto.requestSideHop;
+  const hitFn = proto.checkHit;
 
   proto.mdScrollOn = function () { return scrollFlagOn(); };
 
@@ -33,6 +34,13 @@ export function attachScroll(proto) {
     return storyOn.call(this);
   };
 
+  proto.checkHit = function (time, s, b, body, who, hc) {
+    const r = hitFn.call(this, time, s, b, body, who, hc);
+    if (r && who === 'guy' && this.mdScrollOn() && this.mdScrollBounceOn() && b && b.mdToday && b.mdScroll && !b.mdScrollFree) {   // 5.10.10: a real hit frees the balloon (no more snapping back to the hover)
+      b.mdScrollFree = true; b.mdSafe = true; b.pinned = false; b.drifting = false;
+    }
+    return r;
+  };
   proto.requestSideHop = function (dir, info) {
     if (this.mdScrollOn()) return hop.call(this, dir, info);   // hops are allowed in the scroller, including Dean
     return hop.call(this, dir, info);
@@ -215,7 +223,7 @@ export function attachScroll(proto) {
       if (it.mdSparkReplaced) continue;
       if (it.state === 'waiting') this.mdTodayDrop(it);
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
-      if (b && (it.state === 'up' || it.state === 'waiting')) this.mdScrollHover(b, it, time);
+      if (b && (it.state === 'up' || it.state === 'waiting')) { if (b.mdScrollFree) this.mdScrollFreeKeep(b); else this.mdScrollHover(b, it, time); }
       if ((it.state === 'up' || it.state === 'waiting') && this.mdScrollCamX() + (S.leftWall || 16) > this.mdScrollMissX(it) + 4) {
         if (typeof this.mdTodayLeave === 'function') this.mdTodayLeave(it, false);
         it.state = 'lost'; it.missed = true;
@@ -237,16 +245,34 @@ export function attachScroll(proto) {
   proto.mdScrollPush = function () {
     const gb = this.guy && this.guy.body; if (!gb) return;
     const gl = this.mdScrollLimits();
+    // 5.10.10: body.reset zeroed his velocity AND cleared blocked/touching (so onGround() read false and a hop was refused) on every frame at an edge. Shift the position only: velocity and ground flags stay.
+    const shift = (x) => {
+      const dx = x - gb.center.x;
+      gb.position.x += dx; if (gb.prev) gb.prev.x += dx;
+      if (typeof gb.updateCenter === 'function') gb.updateCenter();
+      if (gb.gameObject) gb.gameObject.x += dx;
+    };
     if (gb.center.x < gl.lo) {
-      const y = gb.center.y;
-      if (typeof gb.reset === 'function') gb.reset(gl.lo, y);
+      shift(gl.lo);
       if (gb.velocity.x < 0) gb.setVelocityX(Math.max(40, -gb.velocity.x * 0.2));
     }
     if (gb.center.x > gl.hi) {
-      const y = gb.center.y;
-      if (typeof gb.reset === 'function') gb.reset(gl.hi, y);
+      shift(gl.hi);
       if (gb.velocity.x > 0) gb.setVelocityX(0);
     }
+  };
+  proto.mdScrollBounceOn = function () { const B = C().bounce; return !!(B && B.on !== false); };
+  proto.mdScrollBounce = function (b) {   // 5.10.10: pop a hovering balloon up like a vertical hit; it then lives in real physics (falls, rebounds off the floor) until it is caught
+    if (!b || !b.body) return;
+    b.mdScrollFree = true; b.mdSafe = true; b.pinned = false; b.drifting = false; b.mdFalling = false; b.mdSlowFall = false; b.mdLockRise = false;
+    this.mdRebound(b);
+    if (this.mdCatchFx) this.mdCatchFx(b, b.body.center.y, this.time ? this.time.now : 0);
+  };
+  proto.mdScrollFreeKeep = function (b) {   // a bounced balloon stays inside the view (the left wall pushes it too)
+    const cam = this.cameras.main.scrollX, S = C(), B = S.bounce || {}, bb = b.body;
+    const lo = cam + (S.leftWall || 16) + (B.wallPad || 0) + b.r, hi = cam + WIDTH - 6 - b.r;
+    if (bb.center.x < lo) { bb.x += lo - bb.center.x; bb.setVelocityX(Math.max(bb.velocity.x, 0)); }
+    else if (bb.center.x > hi) { bb.x -= bb.center.x - hi; bb.setVelocityX(Math.min(bb.velocity.x, 0)); }
   };
   proto.mdScrollGoldEnd = function () {
     if (!C().robotGold) return false;
@@ -355,8 +381,14 @@ export function attachScroll(proto) {
       if (it.state === 'waiting' && it.start != null && t.clock < it.start - (S.leadMins || 0)) continue;
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
       if (!b || !b.body) continue;
-      if (this.mdScrollHigh(it) && this.onGround && this.onGround()) continue;   // extras need a hop
-      if (Math.abs(b.body.center.x - gb.center.x) <= reach && typeof this.mdTodayEnd === 'function') this.mdTodayEnd(it);
+      if (!b.mdScrollFree && this.mdScrollHigh(it) && this.onGround && this.onGround()) continue;   // extras need a hop
+      if (Math.abs(b.body.center.x - gb.center.x) > reach) continue;
+      if (this.mdScrollBounceOn()) {
+        if (!b.mdScrollFree) { this.mdScrollBounce(b); continue; }   // 5.10.10: first touch pops it up (the bounce); it is won on the way down
+        const band = (S.bounce && S.bounce.catchBand) || 120;
+        if (!(b.body.velocity.y >= 0 && b.body.center.y >= gb.center.y - band)) continue;
+      }
+      if (typeof this.mdTodayEnd === 'function') this.mdTodayEnd(it);
     }
   };
 

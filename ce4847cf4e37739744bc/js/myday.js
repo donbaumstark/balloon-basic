@@ -404,7 +404,7 @@ export function makeMyDayScene(GameScene) {
     }
     mdSetFall(b, by, R) {   // Today: the fall from the top of the bounce to the floor takes this event's time between hits (the Fall slider then scales it)
       const it = b.mdToday, p0 = b.mdPhys0; if (!it || !p0) return;
-      const T = hitFallSecs(it, this.today ? this.today.clock : null), apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
+      const T0 = hitFallSecs(it, this.today ? this.today.clock : null), T = (b.mdScrollFree && SCROLL.bounce && SCROLL.bounce.fallSecs) ? Math.min(T0, SCROLL.bounce.fallSecs) : T0, apex = Math.max(by - R, MYDAY_CEIL_Y + b.r), D = Math.max(40, (FLOOR_Y - b.r) - apex);
       const fast = it.taps >= 1 && isFastTap(it), v = Math.min(fast ? FEEL.fallVMaxRef : 600, Math.max(3, D / T));
       const vDef = p0.vmax * super.board1GravityMul(getSettings()) * dayFallMulN(DAY_FALL.def) * roomBlueFall();   // this balloon's terminal speed at the default slider and k = 1
       const k = v / vDef;
@@ -635,6 +635,11 @@ export function makeMyDayScene(GameScene) {
     // "Don's Free Fucking Advice" is a helium balloon Don (an NPC) carries in a few times in acts 2-5; Dean refuses it each time, angrier; the last offer is the finale (slip, pop, robot, atoms).
     mdStoryReal() { return this.mdStoryOn() && this.mdStoryGet().ai; }   // the self-playing story (not the paused debug mode the older tests use)
     mdStoryOn() { const d = this.mdSkinDef(); return !!(d && d.story); }
+    mdStoryRng() {   // 5.10.10: Dean's random-looking day and drop x come from the story seed, not Math.random
+      const st = this.mdStoryGet();
+      if (!st.rng) st.rng = pathsRng(((SKIN_DEAN.story && SKIN_DEAN.story.seed) || 5813) >>> 0);
+      return st.rng;
+    }
     mdStoryGet() {
       if (!this.mdStory) {
         this.mdStory = { act: 1, sitK: 0, walk: null, log: [], off: null, offN: 0, advLog: [], script: false, converted: false, mad: 0, tired: 0, refuse: 0, lungeAt: 0, free: false, ai: true, forceAct: 0, tx: null, replay: false };
@@ -661,10 +666,10 @@ export function makeMyDayScene(GameScene) {
       const S = SKIN_DEAN.story, ev = [], cols = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#d81b60'];
       const hh = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
       const wake = 6 * 60, end = 22 * 60, lo = wake + 8, hi = end - 50, n = S.balloons, span = hi - lo, slot = span / n;
-      const starts = [];
-      for (let i = 0; i < n; i++) starts.push(Math.round(lo + (i + 0.5) / n * span + (Math.random() * 2 - 1) * slot * 2));   // 5.8.13: one balloon in each slice of the day so every act has drops, then jitter by up to two slices so the gaps are irregular
+      const rng = this.mdStoryRng(), starts = [];
+      for (let i = 0; i < n; i++) starts.push(Math.round(lo + (i + 0.5) / n * span + (rng() * 2 - 1) * slot * 2));   // 5.8.13: one balloon in each slice of the day so every act has drops, then jitter by up to two slices so the gaps are irregular. 5.10.10: seeded, so the day is repeatable
       starts.sort((a, b) => a - b);
-      for (let i = 0; i < n; i++) { const a = Math.max(lo, Math.min(hi, starts[i])), d = 14 + Math.floor(Math.random() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(Math.random() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
+      for (let i = 0; i < n; i++) { const a = Math.max(lo, Math.min(hi, starts[i])), d = 14 + Math.floor(rng() * 40); ev.push({ title: `Balloon ${i + 1}`, short: 'B', color: cols[Math.floor(rng() * cols.length)], start: hh(a), end: hh(Math.min(21 * 60 + 59, a + d)) }); }
       return { date: '', label: 'Dean', events: ev, wakeMin: 6 * 60, endMin: 22 * 60, max: S.balloons };
     }
     mdStoryPre(time, delta) {   // before the base update: no keys; his autoplay steers with the same steer a finger uses (no teleports)
@@ -949,12 +954,15 @@ export function makeMyDayScene(GameScene) {
     mdSplatReset() { this.mdReplayHide(); if (this.guyGfx) this.guyGfx.setDepth(6); if (this.mdSplatG) { this.mdSplatG.destroy(); this.mdSplatG = null; } if (this.mdSplatChip) { this.mdSplatChip.destroy(); this.mdSplatChip = null; } this.mdSplats = []; this.mdDrops = []; this.mdStepUntil = null; setCup(null); setStory(null); this.mdStory = null; for (const o of ['mdAdvG', 'mdAdvText', 'mdNpcG', 'mdGiftG', 'mdLitterG', 'mdCouchG']) if (this[o]) { this[o].destroy(); this[o] = null; } this.mdStoryActSeen = false; }
     mdSplatLand(b) {   // a turd reached the floor (it pops, docks or rebounds as always): it leaves a splat where it landed
       const t = this.today, S = SKIN_DEAN.splat; if (!t || !b || !b.body || t.over) return;
-      const st = this.mdStoryGet();
-      if (this.mdStoryReal() && st.act >= 3) {   // 5.8.11: a last-instant snap so a fast fall can't sneak inside his reach before the post-update ease
+      const st = this.mdStoryGet(), act = this.mdStoryAct();
+      let dx = Math.round(b.body.center.x - this.guy.body.center.x);
+      if (this.mdStoryReal() && act >= 3) {   // 5.8.11: a last-instant snap so a fast fall can't sneak inside his reach before the post-update ease. 5.10.10: log the snapped gap (body.center can be stale right after reset)
         const g = this.guy.body.center.x, d = b.body.center.x - g, clear = SKIN_DEAN.story.clearDx;
-        if (Math.abs(d) < clear && typeof b.body.reset === 'function') { const sd = d === 0 ? 1 : Math.sign(d); b.body.reset(g + sd * clear, b.body.center.y); }
+        const sd = d === 0 ? 1 : Math.sign(d);
+        if (typeof b.body.reset === 'function') { b.body.reset(g + sd * clear, b.body.center.y); if (b.body.updateCenter) b.body.updateCenter(); }
+        dx = Math.round(sd * clear);
       }
-      if (st.act >= 3) { st.log.push({ dx: Math.round(b.body.center.x - this.guy.body.center.x), seated: st.sitK >= 1, r: b.r, act: st.act, x: Math.round(b.body.center.x) }); if (st.log.length > 80) st.log.shift(); }
+      if (act >= 3) { st.log.push({ dx, seated: st.sitK >= 1, r: b.r, act, x: Math.round((this.guy.body.center.x || 0) + dx) }); if (st.log.length > 80) st.log.shift(); }
       if (!this.mdSplatActive()) return;
       const x = Math.min(WIDTH - WALL - S.halfW, Math.max(WALL + S.halfW, b.body.center.x));
       this.mdSplats = this.mdSplats || [];
@@ -1172,6 +1180,7 @@ export function makeMyDayScene(GameScene) {
     create() {
       this.mdItems = loadDay();
       super.create();
+      this.mdBindAutoClock();   // 5.10.10: autoplay day clock follows physics steps
       this.mdHatRefresh();   // 5.7.32: the unlocked LED beanie (cosmetic) from the saved total
       this.mdSkinOn();   // 5.8.7: reads ?skin= once and tells character.js
       if (this.mdStoryOn()) this.mdStoryGet();   // 5.8.9
@@ -2677,8 +2686,8 @@ export function makeMyDayScene(GameScene) {
     mdTodayX(it) {
       const t = this.today, C = MD_PLACE.centerX, lo = MD_PLACE.wallLo, hi = MD_PLACE.wallHi;
       if (this.mdFakesOn() && it && it.mdPathX != null) return it.mdPathX;   // 5.9.0: seeded drop x, already picked so he can reach it
-      if (this.mdStoryReal() && this.mdStoryAct() >= 5) { const S = SKIN_DEAN.story; return Math.min(hi, S.couchX + S.clearDx + 4 + Math.random() * 40); }   // act 5: on the couch every one falls right past his reach
-      if (this.mdStoryReal()) { const ups = (t.items || []).filter((o) => o !== it && o.state === 'up').map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x); let x = lo; for (let k = 0; k < 6; k++) { x = lo + Math.random() * (hi - lo); if (ups.every((u) => Math.abs(u - x) > 56)) break; } return x; }   // 5.8.9: Dean's balloons fall at random x (not lanes), a little apart from the ones already up
+      if (this.mdStoryReal() && this.mdStoryAct() >= 5) { const S = SKIN_DEAN.story, rng = this.mdStoryRng(); return Math.min(hi, S.couchX + S.clearDx + 4 + rng() * 40); }   // act 5: on the couch every one falls right past his reach (5.10.10: seeded)
+      if (this.mdStoryReal()) { const ups = (t.items || []).filter((o) => o !== it && o.state === 'up').map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x), rng = this.mdStoryRng(); let x = lo; for (let k = 0; k < 6; k++) { x = lo + rng() * (hi - lo); if (ups.every((u) => Math.abs(u - x) > 56)) break; } return x; }   // 5.8.9: Dean's balloons fall at random x (not lanes), a little apart from the ones already up. 5.10.10: seeded, still a new x each drop
       if (it.short === 'Work') return C;   // (1) Work is always the center anchor
       const upOf = (pred) => (t.items || []).filter((o) => o !== it && o.state === 'up' && pred(o)).map((o) => this.mdTodayBalloon(o)).filter((b) => b && b.body).map((b) => b.body.center.x);
       const side = (o) => o.exclusive || !!(o.rivals && o.rivals.length);   // 5.7.22: a location rival goes to a wall like an exclusive one
@@ -2981,6 +2990,73 @@ export function makeMyDayScene(GameScene) {
     mdAutoStop() { this.mdAutoOn = false; if (this.mdPilot) this.mdPilot.setDrive(false); for (const fn of listeners) fn(this); }
     mdLastReport() { try { return JSON.parse(localStorage.getItem(AUTO_KEY) || 'null'); } catch (e) { return null; } }
     mdTodaySet(min) { if (this.today) { this.today.clock = Math.min(this.today.end, Math.max(this.today.wake, min)); if (this.mdMorningTick) this.mdMorningTick(); if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollSparkTick) this.mdScrollSparkTick(); if (this.mdStoreTick) this.mdStoreTick(); } }
+    mdAutoClockOn() {   // 5.10.10: Path A/B, compare, and ?auto=1 — not hand-play Today, and not the Dean story (offers and the finale are timed in frame dt, same clock as the day)
+      if (FAKE_DAY && FAKE_DAY.physicsClock === false) return false;
+      if (this.mdStoryReal()) return false;
+      return !!(this.mdFakesAuto() || (this.mdWhoAuto && this.mdWhoAuto()) || this.mdAutoOn);
+    }
+    mdBindAutoClock() {
+      if (this._mdClockPulse || !this.physics || !this.physics.world) return;
+      this._mdClockPulse = (dt) => {
+        if (!this.mdAutoClockOn()) return;
+        const t = this.today; if (this.mdMode !== 'today' || !t || t.over) return;
+        if (this.mdStoreHolding && this.mdStoreHolding()) return;
+        const step = Math.max(0, Math.min((FAKE_DAY && FAKE_DAY.clockStepMax) || 0.05, dt > 1 ? dt / 1000 : (dt || 0)));
+        if (step <= 0) return;
+        t.clock += step * this.mdDaySpeed();
+        if (this.mdStoryReal()) {
+          const o = this.mdStory && this.mdStory.off, hold = (SKIN_DEAN.story.finale && SKIN_DEAN.story.finale.happyHold) || 8;
+          if (o && o.fin && ((o.state === 'happy' && o.t < hold) || this.mdStory.replay) && t.clock >= t.end) t.clock = t.end - 0.01;
+        }
+        if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
+        if (this.mdWhoStep) this.mdWhoStep(this.time ? this.time.now : 0, step);   // free time uses the same physics dt as the day clock
+        this.mdTodayResolveWindows();
+        this.mdAutoStepHits();   // catch and floor pops on this physics step (a hitch used to skip mid-frame overlaps)
+        if (this.mdScrollOn && this.mdScrollOn() && this.mdScrollTryCatch) this.mdScrollTryCatch();   // 5.10.10: the scroller's walk-into catch / bounce also runs per physics step, so a long frame cannot skip past a balloon
+        // re-steer and apply walk velocity for the next physics step so a hitch does not keep a stale aim or a stale vx
+        const ms = step * 1000, now = this.time ? this.time.now : 0;
+        if (this.mdStoryOn()) this.mdStoryPre(now, ms);
+        else if (this.mdFakesAuto()) this.mdFakesPre(now, ms);
+        else if (this.mdWhoAuto && this.mdWhoAuto() && !(this.mdScrollOn && this.mdScrollOn())) this.mdWhoSteer(now, ms);
+        this.mdAutoApplySteer();
+      };
+      this.physics.world.on('worldstep', this._mdClockPulse);
+      this.events.once('shutdown', () => { if (this._mdClockPulse && this.physics && this.physics.world) this.physics.world.off('worldstep', this._mdClockPulse); this._mdClockPulse = null; });
+    }
+    mdAutoStepHits() {
+      if (!(this.guy && this.guy.body) || this.ch1Ball && this.ch1Ball()) return;
+      const s = getSettings(), time = this.time ? this.time.now : 0;
+      for (const b of this.balloons || []) { if (b && b.body) this.checkHit(time, s, b, this.guy.body, 'guy'); }
+      if (this.checkFloor) this.checkFloor();
+    }
+    mdAutoApplySteer() {   // wish() only runs once per frame; re-apply the current steer so extra physics steps walk the new aim
+      if (this.hopping || this.diving || this.isRecovering && this.isRecovering(this.time ? this.time.now : 0)) return;
+      const s = getSettings(), tx = this.steerTargetX ? this.steerTargetX() : null;
+      if (tx == null || !this.guy || !this.guy.body) return;
+      const speed = this.guySpeed(s), dx = tx - this.guy.body.center.x, adx = Math.abs(dx);
+      const dead = (FEEL && FEEL.deadPx != null) ? FEEL.deadPx : 6;
+      let vx = 0;
+      if (adx > dead) {
+        const span = Math.max(1, ((s && s.fullSpeedPx) != null ? s.fullSpeedPx : (FEEL && FEEL.fullSpeedPx) || 110) - dead);
+        vx = Math.sign(dx) * speed * Math.min(1, (adx - dead) / span);
+      }
+      this.guy.body.setVelocityX(vx);
+      if (this.runDir !== undefined) this.runDir = Math.sign(vx);
+      if (vx && !this.hopping && !this.diving) this.lastFacing = Math.sign(vx);
+      if (this.holdGuyLimits) this.holdGuyLimits();
+    }
+    mdTodayResolveWindows() {   // spawn or close balloons that the clock just reached (safe to call again from mdTodayStep)
+      const t = this.today; if (!t) return;
+      if (this.mdScrollOn && this.mdScrollOn()) return;   // the scroller misses at the left edge, not by drop time
+      for (const it of t.items) {
+        if (it.state === 'waiting' && t.clock >= it.start) { if (t.clock >= it.end) it.state = (it.slowFall || it.lockMins) ? 'gone' : 'lost'; else { this.mdTodayDrop(it); this.mdTodayUi(); } }
+        else if (it.state === 'up' && t.clock >= it.end) {
+          const b = this.mdTodayBalloon(it);
+          if (b && b.mdLockRise) { /* Lights is still rising through its lock; it wins when the rise finishes */ }
+          else this.mdTodayEnd(it);
+        }
+      }
+    }
     mdTodayStep(time, delta) {
       const t = this.today; if (this.mdMode !== 'today' || !t) return;
       if (this.mdLockedTo) {   // 5.7.24: the commitment lifts when its time is up (Lights: COMMIT.lightsMins) or the balloon leaves play (a ref ends)
@@ -2991,7 +3067,8 @@ export function makeMyDayScene(GameScene) {
       const dt = Math.min(250, delta || 16.7) / 1000;
       if (this.mdAutoOn) t.autoUsed = true;   // 5.7.31: a day the autopilot played (even partly) is never saved
       if (!t.over) {
-        if (!(this.mdStoreHolding && this.mdStoreHolding())) t.clock += dt * this.mdDaySpeed();   // day minutes per real second (Normal: 4 = the 16 awake hours take 4 minutes; Dean story: SKIN_DEAN.story.realSecs)
+        // 5.10.10: autoplay clock already advanced on each physics step (game time). Hand play still uses the (capped) frame delta.
+        if (!this.mdAutoClockOn() && !(this.mdStoreHolding && this.mdStoreHolding())) t.clock += dt * this.mdDaySpeed();   // day minutes per real second (Normal: 4 = the 16 awake hours take 4 minutes; Dean story: SKIN_DEAN.story.realSecs)
         if (this.mdMorningTick) this.mdMorningTick();
         if (this.mdStoreTick) this.mdStoreTick();
         if (this.mdStoryReal()) {
@@ -3000,7 +3077,7 @@ export function makeMyDayScene(GameScene) {
         }
         if (t.clock >= t.end) { t.clock = t.end; t.over = true; }
       }
-      if (this.mdWhoStep) this.mdWhoStep(time, dt);
+      if (this.mdWhoStep) this.mdWhoStep(time, this.mdAutoClockOn() ? 0 : dt);   // 5.10.10: autoplay already added free time on each physics step
       if (this.mdSkinOn()) { t.skinUsed = true; this.mdTaint = true; this.mdSkinHook('step', time, dt); } else if (this.mdSplatG) this.mdSplatReset();   // 5.8.7
       this.mdPingSync();
       for (const it of t.items) {
