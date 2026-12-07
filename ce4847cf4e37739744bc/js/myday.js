@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL } from './config.js?v=20261201v5cjo';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE } from './config.js?v=20261201v5cjo';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5cjo';
 import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, loadWallet, fmtMoney, sparkLegs, sparkPickup, sparkPlan } from './pay.js?v=20261201v5cjo';   // 5.7.20 money
 import * as Rec from './recorder.js?v=20261201v5cjo';
@@ -9,7 +9,7 @@ import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5cjo';
 import { getSettings } from './settings.js?v=20261201v5cjo';
 import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5cjo';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars } from './stars.js?v=20261201v5cjo';
-import { setHat, getHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat } from './character.js?v=20261201v5cjo';
+import { setHat, getHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat, setWardrobeOn, getWardrobeOn, setClothes, getClothes, clearClothes } from './character.js?v=20261201v5cjo';
 import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5cjo';
 import { AutoPilot, AUTO_KEY, showReport } from './autoplay.js?v=20261201v5cjo';
 import { colorRule, colorIdOf, isMeeting, defaultFlexible, hasRealLoc, COMMIT, commitKindOf, commitUntilOf, tapsFor, isTv, TVS, starsFor, getTvs, setTvs, getSpeedMul, setSpeedMul, getCat, setCat, getEarbuds, setEarbuds, getBeatsOn, setBeatsOn, getPhone, setPhone, getSpark, setSpark, showSlots } from './rules.js?v=20261201v5cjo';   // 5.7.24 location rule + commitment
@@ -42,7 +42,7 @@ const SKIN_KEY = 'balloon3.skin.v1';
 const MD_SKINS = {
   normal: { label: 'Normal' },
   // noTech: he "doesn't believe in technology except FSD": every unlock counts as not earned for play (shoes speed, cat, 2nd TV, phone, earbud pings); the Tesla (Spark evening) stays, shown as FSD.
-  dean: { label: 'Dean', cup: true, noTech: true, fsd: true, story: true, balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },
+  dean: { label: 'Dean', cup: true, noTech: true, fsd: true, story: true, wardrobe: false, balloon: 'mdDrawTurd', rules: { land: 'mdSplatLand', step: 'mdSplatStep', speed: 'mdSplatMul', reset: 'mdSplatReset' } },   // 5.9.8: wardrobe:false — clothes are not accessories, but Dean keeps his normal look (no underwear start)
 };
 export const DAY_LIFT = { min: 1, max: 10, def: 10 };      // 5.7.16: Bounce height, Low (1) to Ceiling (10). Any touch goes to the ceiling at the default; lower settings stop short of it
 export const DAY_SPEED = { min: 1, max: 20, def: 4 };     // day minutes per real second
@@ -1571,6 +1571,59 @@ export function makeMyDayScene(GameScene) {
 
 
     // ---- 5.9.5 buyable gear (plain beanie first). Items are data in GEAR; catching wears the slot, Path B grabs if it can afford, Path A ignores.
+    // 5.9.8 wardrobe: ?dress=1 only (fakesDefault is off so existing Path B stays green). Clothes are dressOnly rows; Dean keeps his normal look.
+    mdDressOn() {
+      const def = this.mdSkinDef && this.mdSkinDef();
+      if (def && def.wardrobe === false) return false;   // skin setting: no underwear start, no clothes drops
+      if (this.mdStoryOn && this.mdStoryOn()) return false;
+      const flag = (WARDROBE && WARDROBE.flag) || 'dress';
+      try {
+        const v = (new URLSearchParams(location.search).get(flag) || '').toLowerCase();
+        if (v === '0' || v === 'false' || v === 'off') return false;
+        if (v === '1' || v === 'true' || v === 'on') return true;
+      } catch (e) { /* no query */ }
+      return !!(WARDROBE && WARDROBE.fakesDefault && this.mdFakesOn && this.mdFakesOn());
+    }
+    mdDressMul() {   // 1 except during the short dress delay after a clothing pickup
+      if (!this.mdDressOn()) return 1;
+      const until = this.mdDressUntil || 0, now = this.time && this.time.now;
+      if (!now || now >= until) return 1;
+      const m = WARDROBE && WARDROBE.dressMul != null ? Number(WARDROBE.dressMul) : 0.5;
+      return (m > 0 && m <= 1) ? m : 0.5;
+    }
+    mdClothesWeightMul() {   // gold chain (and later weight items): multiply run speed. 1 when none are worn.
+      if (!this.mdDressOn()) return 1;
+      let m = 1;
+      for (const id of Object.values(this.mdGearWorn || {})) {
+        const it = this.mdGearItem(id);
+        if (it && it.weightMul != null) { const w = Number(it.weightMul); if (w > 0 && w <= 1) m *= w; }
+      }
+      return (m > 0 && m <= 1) ? m : 1;
+    }
+    mdClothesApply() {
+      try {
+        if (!getWardrobeOn()) { clearClothes(); return; }
+        clearClothes();
+        for (const [slot, id] of Object.entries(this.mdGearWorn || {})) {
+          const it = this.mdGearItem(id);
+          if (it && it.clothes) setClothes(slot, id);
+        }
+      } catch (e) { /* draw only */ }
+    }
+    mdDressBegin() {   // start of a day: enable wardrobe draw, put on start-worn briefs, show anything already in the slots (Spark carry)
+      const on = this.mdDressOn();
+      try { setWardrobeOn(on); if (!on) clearClothes(); } catch (e) { /* draw only */ }
+      if (!on) { this.mdDressUntil = 0; return; }
+      if (!this.mdGearWorn) this.mdGearWorn = {};
+      if (!this.mdGearOwned) this.mdGearOwned = {};
+      for (const it of (GEAR && GEAR.items) || []) {
+        if (!(it && it.startWorn && it.clothes)) continue;
+        if (this.mdGearWorn[it.slot]) continue;
+        this.mdGearWorn[it.slot] = it.id;
+        this.mdGearOwned[it.id] = (this.mdGearOwned[it.id] || 0) + 1;
+      }
+      this.mdClothesApply();
+    }
     mdGearItem(id) { return ((GEAR && GEAR.items) || []).find((it) => it.id === id) || null; }
     mdGearAllowed() { return this.mdMode === 'today' && this.today && !this.today.board && !this.mdStoryOn(); }
     mdGearSparkDrainMul() {   // 1 outside Spark or when no hat from this chain is on; the upgrade keeps the beanie's Spark-evening stamina effect
@@ -1607,20 +1660,24 @@ export function makeMyDayScene(GameScene) {
     }
     mdGearState() {
       const drops = (this.mdGearDrops || []).map((d) => ({ id: d.id, state: d.state, start: d.start, x: d.x, y: d.y }));
-      return { worn: { ...(this.mdGearWorn || {}) }, owned: { ...(this.mdGearOwned || {}) }, hat: getHat(), drops, sparkMul: this.mdGearSparkDrainMul(), allowed: this.mdGearAllowed(), reveal: this.mdFakesReveal ? this.mdFakesReveal() : 0 };
+      let clothes = {};
+      try { clothes = getClothes(); } catch (e) { clothes = {}; }
+      return { worn: { ...(this.mdGearWorn || {}) }, owned: { ...(this.mdGearOwned || {}) }, hat: getHat(), drops, sparkMul: this.mdGearSparkDrainMul(), allowed: this.mdGearAllowed(), reveal: this.mdFakesReveal ? this.mdFakesReveal() : 0, dress: !!(this.mdDressOn && this.mdDressOn()), wardrobe: (() => { try { return !!getWardrobeOn(); } catch (e2) { return false; } })(), clothes, dressMul: this.mdDressMul ? this.mdDressMul() : 1, weightMul: this.mdClothesWeightMul ? this.mdClothesWeightMul() : 1 };
     }
     mdGearApply() {   // draw the worn gear hat unless a star-unlock hat is already chosen for the head slot
       const w = this.mdGearWorn || {};
       const star = this.mdHatWorn && this.mdHatWorn !== HAT_NONE;
       if (!star && w.head) { try { setHat(w.head); } catch (e) { /* draw only */ } }
+      this.mdClothesApply && this.mdClothesApply();
     }
     mdGearClear(restore) {
       if (this.mdGearG) { this.mdGearG.destroy(); this.mdGearG = null; }
       this.mdGearDrops = null;
       if (restore) {
         const had = (this.mdGearWorn || {}).head;
-        this.mdGearWorn = {}; this.mdGearOwned = {};
+        this.mdGearWorn = {}; this.mdGearOwned = {}; this.mdDressUntil = 0;
         try { if (had && getHat() === had) setHat((this.mdHatWorn && this.mdHatWorn !== HAT_NONE) ? this.mdHatWorn : null); } catch (e) { /* draw only */ }
+        try { setWardrobeOn(false); clearClothes(); } catch (e2) { /* draw only */ }
       }
     }
     mdGearPlace() {
@@ -1631,6 +1688,8 @@ export function makeMyDayScene(GameScene) {
       const rng = pathsRng((GEAR && GEAR.seed) || 5905);
       const drops = [];
       for (const it of (GEAR && GEAR.items) || []) {
+        if (it.startWorn) continue;   // already on at the start of the day (briefs)
+        if (it.dressOnly && !(this.mdDressOn && this.mdDressOn())) continue;   // clothes stay off unless the wardrobe flag is on
         if (it.fakesOnly && !this.mdFakesOn()) continue;   // e.g. the lighted hat only drops in ?fakes=1
         if ((this.mdGearOwned || {})[it.id] || (this.mdGearWorn || {})[it.slot] === it.id) continue;   // already has this item (an upgrade may still drop over a basic hat in the same slot)
         const n = Math.max(0, Math.round(it.drops != null ? it.drops : 1));
@@ -1645,11 +1704,18 @@ export function makeMyDayScene(GameScene) {
       if (this.mdFakesAuto()) this.mdGearNudge(drops);
       this.mdGearDrops = drops;
     }
-    mdGearNudge(drops) {   // autoplay: sit the drop a short step from Work so Path B can grab it without leaving the balloon
-      const t = this.today, work = ((t && t.items) || []).find((i) => !i.mdFake && /work/i.test(i.title || i.short || ''));
-      if (!work || work.mdPathX == null) return;
-      const mid = WIDTH / 2, side = work.mdPathX < mid ? 1 : -1;
-      for (const d of drops || []) d.x = Math.round(Math.max(loX(), Math.min(hiX(), work.mdPathX + side * 12)));
+    mdGearNudge(drops) {   // autoplay: sit the drop a short step from the path so Path B can grab it without leaving the balloon. Clothes use the first real item (they fall early); hats still sit by Work.
+      const t = this.today, items = ((t && t.items) || []).filter((i) => !i.mdFake);
+      const work = items.find((i) => /work/i.test(i.title || i.short || ''));
+      const first = items.slice().sort((a, b) => a.start - b.start)[0];
+      const mid = WIDTH / 2;
+      for (const d of drops || []) {
+        const it = this.mdGearItem(d.id);
+        const anchor = (it && it.clothes) ? (first || work) : (work || first);
+        if (!anchor || anchor.mdPathX == null) continue;
+        const side = anchor.mdPathX < mid ? 1 : -1;
+        d.x = Math.round(Math.max(loX(), Math.min(hiX(), anchor.mdPathX + side * 12)));
+      }
     }
     mdGearCatch(d) {
       const it = d && this.mdGearItem(d.id); if (!it || !d || d.state === 'got' || d.state === 'miss') return false;
@@ -1672,6 +1738,11 @@ export function makeMyDayScene(GameScene) {
       this.mdGearWorn[it.slot] = it.id;
       if (price > 0 && !this.mdFakesAuto()) this.mdGlassesSpend(price, { x: d.x, y: d.y });
       else if (price > 0) { this.dayCents = (this.dayCents || 0) - price; this.spentCents = (this.spentCents || 0) + price; this.mdMoneyText && this.mdMoneyText(); }
+      if (it.clothes) {   // getting dressed costs a short, dial-set slow
+        const secs = WARDROBE && WARDROBE.dressSecs != null ? Number(WARDROBE.dressSecs) : 0.55;
+        const now = this.time && this.time.now;
+        if (now && secs > 0) this.mdDressUntil = now + secs * 1000;
+      }
       this.mdGearApply();
       try { playTick(); } catch (e) { /* no audio */ }
       return true;
@@ -1719,12 +1790,38 @@ export function makeMyDayScene(GameScene) {
       g.fillStyle(0x9fe0ff, 1); g.fillRoundedRect(x - 3.5, y - 2.2, 7, 3.4, 1);
       g.fillStyle(0xffffff, 0.95); g.fillEllipse(x, y - 0.5, 4.2, 2);
     }
+    mdDrawSocks(g, x, y) {   // a folded pair of white socks — no label
+      g.fillStyle(0xf4f1ea, 1); g.fillEllipse(x - 5, y + 1, 10, 14); g.fillEllipse(x + 5, y + 1, 10, 14);
+      g.fillStyle(0xe4e0d6, 1); g.fillRect(x - 9, y - 6, 8, 3); g.fillRect(x + 1, y - 6, 8, 3);
+      g.lineStyle(1.6, 0x1a1d1a, 1); g.strokeEllipse(x - 5, y + 1, 10, 14); g.strokeEllipse(x + 5, y + 1, 10, 14);
+    }
+    mdDrawCloudsurfer(g, x, y) {   // black On Cloudsurfer Max, drawn in code: black upper, thick pale sole, white laces. No logo, no photo.
+      g.fillStyle(0x1a1a1d, 1); g.fillEllipse(x, y - 1, 22, 10);
+      g.fillStyle(0xe8e6df, 1); g.fillEllipse(x, y + 5, 24, 7);
+      g.fillStyle(0xcfcbc2, 1); g.fillEllipse(x, y + 6.4, 20, 3.4);
+      g.lineStyle(1.2, 0xffffff, 1); g.lineBetween(x - 4, y - 3, x + 3, y - 1); g.lineBetween(x - 4, y - 1, x + 3, y + 1);
+      g.lineStyle(1.8, 0x1a1d1a, 1); g.strokeEllipse(x, y - 1, 22, 10); g.strokeEllipse(x, y + 5, 24, 7);
+    }
+    mdDrawPants(g, x, y) {   // folded dark trousers — no label
+      g.fillStyle(0x2a2e36, 1); g.fillRoundedRect(x - 11, y - 8, 22, 18, 3);
+      g.lineStyle(1.6, 0x1a1d1a, 1); g.strokeRoundedRect(x - 11, y - 8, 22, 18, 3);
+      g.lineStyle(1.2, 0x1a1d1a, 0.8); g.lineBetween(x, y - 5, x, y + 8);
+    }
+    mdDrawTee(g, x, y) {   // folded sage tee — no label
+      g.fillStyle(0xa5ac98, 1); g.fillRoundedRect(x - 11, y - 6, 22, 14, 3);
+      g.fillStyle(0xa5ac98, 1); g.fillRoundedRect(x - 16, y - 5, 6, 8, 2); g.fillRoundedRect(x + 10, y - 5, 6, 8, 2);
+      g.lineStyle(1.6, 0x1a1d1a, 1); g.strokeRoundedRect(x - 11, y - 6, 22, 14, 3);
+    }
     mdGearDraw() {
       if (!this.mdGearG) { this.mdGearG = this.add.graphics().setDepth(8.65); this.mdGearG.mdKeep = true; }
       const g = this.mdGearG; g.clear();
       for (const d of this.mdGearDrops || []) if (d.state === 'up' && d.y != null) {
         if (d.id === 'lightHat') this.mdDrawLightHat(g, d.x, d.y);
         else if (d.id === 'beanie') this.mdDrawBeanie(g, d.x, d.y);
+        else if (d.id === 'socks') this.mdDrawSocks(g, d.x, d.y);
+        else if (d.id === 'cloudsurfer') this.mdDrawCloudsurfer(g, d.x, d.y);
+        else if (d.id === 'pants') this.mdDrawPants(g, d.x, d.y);
+        else if (d.id === 'tee') this.mdDrawTee(g, d.x, d.y);
       }
     }
 
@@ -1831,7 +1928,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdFakesOn()) { this.mdFakes = null; this.mdFakesInit(); }   // 5.9.0: mix look-alike fakes into this Today list (after the legend is built from the real events)
       this.mdLunchUiInit(); this.mdHatChipSync(); this.mdStarChipSync(); this.mdTvIconSync(); this.mdCatInit();
       this.mdPodsSync(); this.mdPodsPlace();   // 5.9.3: already-owned first, so a drop is only planned when he does not yet have them
-      this.mdGearApply(); this.mdGearPlace();   // 5.9.5: keep a hat caught during the day onto Spark; a new calendar day gets a fresh drop
+      this.mdGearApply(); this.mdGearPlace(); this.mdDressBegin();   // 5.9.5 / 5.9.8: keep a hat (and clothes) onto Spark; a new calendar day gets a fresh drop; wardrobe starts in briefs when the flag is on
       for (const fn of listeners) fn(this);
     }
     mdDrawScale2() {   // the scale again without the "awake" dashes (the 16 h line means something else in Today)
@@ -2002,7 +2099,7 @@ export function makeMyDayScene(GameScene) {
       if (this.mdFakesAuto()) { if (info && info.source === 'fakes') return super.requestSideHop(dir, info); return; }
       if (this.mdStoryOn() && this.mdStoryGet().ai) return; return super.requestSideHop(dir, info);
     }   // 5.8.9: no player hops in Dean mode; 5.9.1: no player hops during the fakes autoplay demo
-    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1) * (this.mdFakesOn() ? this.mdFakesMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it
+    guySpeed(s) { return super.guySpeed(s) * this.mdSpeedMul() * (this.mdSkinOn() ? (this.mdSkinHook('speed') || 1) : 1) * (this.mdStoryReal() ? this.mdStoryMul() : 1) * (this.mdFakesOn() ? this.mdFakesMul() : 1) * (this.mdDressMul ? this.mdDressMul() : 1) * (this.mdClothesWeightMul ? this.mdClothesWeightMul() : 1); }   // only walking / running: hops, taps, falls and locks do not use it. Dress delay and chain weight are dials.
     mdCompatReach(it) {
       const T = hitFallSecs(it), d = this.mdWalkSpeed() * MD_PLACE.reachFrac * T;
       return Math.min(MD_PLACE.maxCompat, Math.max(MD_PLACE.minCompat, d));

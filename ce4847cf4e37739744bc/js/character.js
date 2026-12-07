@@ -26,6 +26,14 @@ export const getBeats = () => BEATS;
 let FACE_GLASSES = false;
 export const setGlasses = (on) => { FACE_GLASSES = !!on; };
 export const getGlasses = () => FACE_GLASSES;
+// 5.9.8: wardrobe slots (underwear, socks, shoes, pants, shirt, ...). Draw only. Off unless setWardrobeOn(true).
+let WARDROBE_ON = false;
+let CLOTHES = {};
+export const setWardrobeOn = (on) => { WARDROBE_ON = !!on; if (!WARDROBE_ON) CLOTHES = {}; };
+export const getWardrobeOn = () => WARDROBE_ON;
+export const setClothes = (slot, id) => { if (!slot) return; if (id) CLOTHES[slot] = id; else delete CLOTHES[slot]; };
+export const getClothes = () => ({ ...CLOTHES });
+export const clearClothes = () => { CLOTHES = {}; };
 export const SWING_MS = 400;   // same cosmetic arm swing as the stick figure (it is set from main.js)
 
 // squash on a hit: a quick squash, then a stretch, then settle (about 0.3 s). Returns -1 (squash) .. +0.33 (stretch) .. 0.
@@ -51,7 +59,7 @@ export const SKIN_PALETTES = {
   },
 };
 export const SKIN_LOOKS = {
-  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: false, wild: true, cup: true, noGear: true, showGear: false, story: true },   // 5.8.14 / 5.9.5: showGear:false (and noGear): nothing on the head or face — no hat, glasses, earbuds, or other gear; the Dude robe, V-neck, shorts and slides stay. Gear effects can still apply.
+  dean: { headW: 1.2, torsoHalf: 13.2, shoulder: 14.4, restElb: 20.5, legW: 6.6, shortsHalf: 14.2, shortsH: 20, slides: true, vneck: true, robe: true, swept: true, beard: true, shades: false, wild: true, cup: true, noGear: true, showGear: false, wardrobe: false, story: true },   // 5.8.14 / 5.9.5 / 5.9.8: showGear:false hides head/face gear; wardrobe:false keeps his normal look (no underwear start). Clothes are not accessories.
 };
 // 5.8.8: the Dean White Russian. myday.js calls setCup({ t }) (seconds since the cup came out) while he stands idle, and setCup(null) the moment he moves or taps. Draw only.
 // 5.8.9: Dean's story. myday.js calls setStory({ sit (0..1), happy, t }) every frame while the skin is on: he always smiles (happy = laughing, for a moment after the referral card lands), sit takes him from standing to
@@ -71,6 +79,12 @@ export function drawKid(gg, body, opts) {
   const C = NPC ? CHARACTER.colors : skinColors(CHARACTER.colors);
   const LK = NPC ? null : SKIN ? SKIN_LOOKS[SKIN] || null : null;   // null = the normal character
   const showGear = !(LK && LK.showGear === false);   // 5.9.5: a skin may hide all head/face gear (Dean: showGear:false); effects still apply, only the drawing is skipped
+  const useWardrobe = WARDROBE_ON && !NPC && !(LK && LK.wardrobe === false);   // 5.9.8: default guy in ?dress=1 starts in tighty-whities; a skin may keep its normal outfit
+  const hasSock = !useWardrobe || !!CLOTHES.socks;
+  const hasShoe = !useWardrobe || !!CLOTHES.shoes;
+  const hasPants = !useWardrobe || !!CLOTHES.pants;
+  const hasShirt = !useWardrobe || !!CLOTHES.shirt;
+  const hasBriefs = !useWardrobe || !!CLOTHES.underwear;
   const ST = LK && LK.story ? STORY : null, mad = ST ? clamp(ST.mad || 0, 0, 1) : 0, tired = ST ? clamp(ST.tired || 0, 0, 1) : 0, refuse = ST && ST.refuse ? 1 : 0, cross = ST && ST.cross ? 1 : 0, stun = ST && ST.stun ? 1 : 0, slipK = ST && ST.slip > 0 ? ST.slip : 0, sitK = ST ? clamp(ST.sit || 0, 0, 1) : 0, seated = sitK > 0.02, sitFull = sitK >= 0.5, wave = (!seated && ST && ST.wave && ST.wave.dur > 0) ? ST.wave : null, waveK = wave ? clamp(wave.t / wave.dur, 0, 1) : 0, waveFlick = wave ? Math.abs(Math.sin(waveK * Math.PI * (wave.flicks || 2))) : 0;
   const u = body.height / GUY.height;                 // 1 for the player
   const gx = body.center.x, top = body.y, feet = body.bottom;
@@ -130,16 +144,33 @@ export function drawKid(gg, body, opts) {
     const fx = side * 5.6 + (air ? side * 1.5 : phase) + face * 0.8;
     const fy = shoeY - lift - tuck;
     limb(side * 5, legY0, fx, fy - 3, LK ? LK.legW : 5.2, C.skin);
-    if (CHARACTER.socks) {   // white ankle sock, sitting just above the shoe
+    if (CHARACTER.socks && hasSock) {   // white ankle sock, sitting just above the shoe
       gg.fillStyle(C.socks, 1).fillEllipse(X(fx), Y(fy - 4.4), W(5.2), Hh(4.2));
       gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeEllipse(X(fx), Y(fy - 4.4), W(5.2), Hh(4.2));
       gg.fillStyle(C.socks, 1).fillRect(X(fx - 2.6), Y(fy - 5.4), W(5.2), Hh(1.3));   // a short cuff
     }
-    // maroon sneaker, white sole, white laces
+    // maroon sneaker, white sole, white laces — or, in the wardrobe, Don's black On Cloudsurfer Max (drawn in code, no photo)
     if (LK && LK.slides) {   // Dean: black-and-white slides (a flat black sole, a white strap with a black stripe), over the white socks
       ell(fx + face * 1.6, fy + 3, 8.6, 2.9, 0x1c1c1e);
       gg.fillStyle(0xffffff, 1).fillRoundedRect(X(fx - 3.6 + face * 1.2), Y(fy - 1.2), W(8.6), Hh(3.4), 1.2 * u); gg.lineStyle(OW * 0.7, C.outline, 0.9).strokeRoundedRect(X(fx - 3.6 + face * 1.2), Y(fy - 1.2), W(8.6), Hh(3.4), 1.2 * u);
       gg.fillStyle(0x1c1c1e, 1).fillRect(X(fx - 2.4 + face * 1.2), Y(fy - 0.2), W(6.2), Hh(1.1));
+      continue;
+    }
+    if (useWardrobe && !hasShoe) {   // bare foot: a simple cartoon oval, no shoe
+      ell(fx + face * 1.2, fy + 1.6, 6.4, 3.4, C.skin);
+      gg.lineStyle(OW * 0.7, C.outline, 0.85).strokeEllipse(X(fx + face * 1.2), Y(fy + 1.6), W(6.4), Hh(3.4));
+      continue;
+    }
+    if (useWardrobe && CLOTHES.shoes === 'cloudsurfer') {   // black On Cloudsurfer Max: black upper, thick pale cloud sole, white laces. No logo, no photo.
+      ell(fx + face * 1.8, fy + 0.8, 8.6, 5.0, 0x1a1a1d);
+      gg.fillStyle(0xe8e6df, 1).fillEllipse(X(fx + face * 1.2), Y(fy + 3.9), W(9.6), Hh(3.2));
+      gg.fillStyle(0xcfcbc2, 1).fillEllipse(X(fx + face * 1.2), Y(fy + 4.4), W(8.6), Hh(1.8));
+      gg.fillStyle(0x2a2a2e, 1).fillEllipse(X(fx + face * 5.0), Y(fy + 1.4), W(3.0), Hh(2.2));
+      if (CHARACTER.laces) {
+        gg.lineStyle(1.15 * u, 0xffffff, 1);
+        for (let i = 0; i < 3; i += 1) gg.lineBetween(X(fx - 2 + face * 0.4), Y(fy - 0.6 + i * 1.25), X(fx + 3.2 + face * 0.8), Y(fy + 0.2 + i * 1.25));
+      }
+      gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(fx - 7), Y(fy + 5.0), X(fx + 9), Y(fy + 5.0));
       continue;
     }
     ell(fx + face * 1.8, fy + 1.2, 8.2, 4.8, SHOES && !NPC ? 0xff5a1f : C.shoes);   // 5.7.35 running shoes: bright orange body
@@ -158,28 +189,48 @@ export function drawKid(gg, body, opts) {
 
   // --- upper body (rides the bob)
   const bx = lean * 0.55, by = bob + 7 * sitK + 2.4 * tired * (1 - sitK) - (slipK > 0 ? Math.max(0, 1 - slipK * 3) * 6 : 0);   // seated: he drops onto the cushion
-  // black athletic shorts, bright green side stripe
+  // black athletic shorts, bright green side stripe — or, in the wardrobe, pants once picked up; otherwise tighty-whities
+  if (useWardrobe && !hasPants && hasBriefs) {   // tasteful cartoon tighty-whities: a white brief, waistband, a simple center seam. No detail past that.
+    rrect(-8.8 + bx, 51.6 + by, 17.6, 9.2, 3.2, 0xf4f1ea);
+    gg.fillStyle(0xe4e0d6, 1).fillRect(X(-8.8 + bx), Y(51.6 + by), W(17.6), Hh(2.2));
+    gg.lineStyle(OW * 0.7, 0xd0ccc2, 1).lineBetween(X(bx), Y(54.2 + by), X(bx), Y(59.8 + by));
+    gg.lineStyle(OW * 0.8, C.outline, 0.9).strokeRoundedRect(X(-8.8 + bx), Y(51.6 + by), W(17.6), Hh(9.2), 3.2 * u);
+  }
   if (LK) {   // Dean: baggy khaki shorts, wide and long, with a pocket seam each side, and a belly under the tee
     const sh = LK.shortsHalf; rrect(-sh + bx, 51 + by, sh * 2, seated ? LK.shortsH - 7 : LK.shortsH, 4.5, C.shorts);
     gg.lineStyle(OW * 0.7, C.outline, 0.75).lineBetween(X(bx), Y(58 + by), X(bx), Y(51 + by + LK.shortsH));
     for (const sd of [-1, 1]) { gg.lineStyle(OW * 0.6, 0x8a7656, 0.9).lineBetween(X(sd * (sh - 3.4) + bx), Y(54 + by), X(sd * (sh - 5.2) + bx), Y(60 + by)); gg.lineStyle(OW * 0.6, 0x8a7656, 0.8).lineBetween(X(sd * sh * 0.55 + bx), Y(61 + by), X(sd * sh * 0.55 + bx), Y(51 + by + LK.shortsH - 1)); }
-  } else rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
-  if (!LK && CHARACTER.shortsStripe && C.shortsStripe != null) {
-    gg.fillStyle(C.shortsStripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
-    gg.fillStyle(C.shortsStripe, 1).fillRect(X(7.2 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
+  } else if (hasPants) {
+    if (useWardrobe && CLOTHES.pants === 'pants') {   // basic dark trousers, a bit longer than the shorts
+      rrect(-10.6 + bx, 51 + by, 21.2, 18, 3.2, 0x2a2e36);
+      gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(68 + by));
+    } else {
+      rrect(-10.6 + bx, 51 + by, 21.2, 13, 3.5, C.shorts);
+      if (!LK && CHARACTER.shortsStripe && C.shortsStripe != null) {
+        gg.fillStyle(C.shortsStripe, 1).fillRect(X(-10.4 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
+        gg.fillStyle(C.shortsStripe, 1).fillRect(X(7.2 + bx), Y(52.4 + by), W(3.4), Hh(10.4));
+      }
+      gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(64 + by));
+    }
   }
-  gg.lineStyle(OW * 0.8, C.outline, 0.9).lineBetween(X(bx), Y(56 + by), X(bx), Y(64 + by));
-  // sage crew tee (no chest stripe); a small faded green print
+  // sage crew tee (no chest stripe); a small faded green print. In the wardrobe it only shows once he picks it up.
   if (LK) {   // Dean: a wide, baggy, faded white tee with a belly and a V neck
     const th = LK.torsoHalf; rrect(-th + bx, 33 + by, th * 2, 25, 6, C.shirt);
     gg.fillStyle(0xd9d5c8, 0.55).fillEllipse(X(bx - 3), Y(51 + by), W(9), Hh(4)).fillEllipse(X(bx + 5), Y(41 + by), W(6), Hh(3));   // faded patches
     if (LK.vneck) { const v = [{ x: X(bx - 5.4), y: Y(33 + by) }, { x: X(bx + 5.4), y: Y(33 + by) }, { x: X(bx), y: Y(43.5 + by) }]; gg.fillStyle(C.skin, 1).fillPoints(v, true); gg.lineStyle(OW * 0.8, C.outline, 1).strokePoints([v[0], v[2], v[1]], false, false); }
-  } else rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, C.shirt);
-  if (CHARACTER.shirtPrint && C.shirtPrint != null) {
+  } else if (hasShirt) rrect(-10.6 + bx, 33 + by, 21.2, 21, 5, C.shirt);
+  if (hasShirt && CHARACTER.shirtPrint && C.shirtPrint != null) {
     gg.fillStyle(C.shirtPrint, 0.42).fillEllipse(X(bx + face * 0.4), Y(43.6 + by), W(6.4), Hh(7.6));
     gg.lineStyle(1.15 * u, C.shirtPrint, 0.4).lineBetween(X(bx + face * 0.4), Y(47.2 + by), X(bx + face * 0.4 - 1.1), Y(50.4 + by));
   }
 
+  if (useWardrobe && showGear && CLOTHES.neck === 'goldChain') {   // cosmetic gold chain: a small necklace, no logo. Hidden when the skin sets showGear: false.
+    const cy = 38.5 + by;
+    gg.lineStyle(1.6 * u, 0xe0b23a, 1).beginPath();
+    gg.arc(X(bx), Y(cy), 7.4 * u, Math.PI * 1.12, Math.PI * 1.88, false); gg.strokePath();
+    gg.fillStyle(0xf2c94c, 1).fillCircle(X(bx), Y(cy + 7.2), 2.1 * u);
+    gg.lineStyle(OW * 0.6, 0x8a5a12, 0.9).strokeCircle(X(bx), Y(cy + 7.2), 2.1 * u);
+  }
   if (LK && LK.robe) {   // Dean: the open plaid bathrobe, two long loose panels either side of the tee, flaring a little at the hem (the arms are drawn after it, so they are never hidden)
     for (const sd of [-1, 1]) {
       const xo = (y) => sd * (11.8 + 6 * (y - 34) / 38) + bx, xi = (y) => sd * (4.6 + 2.2 * (y - 33) / 38) + bx;
@@ -231,7 +282,7 @@ export function drawKid(gg, body, opts) {
       e[0] = lerp(restElb[0], side * 15 + bx, cupS); e[1] = lerp(restElb[1], 46 + by, cupS);
       h = [lerp(restHand[0], side * 6.8 + bx, cupS), lerp(restHand[1], 39 + by, cupS)]; cupHand = h;
     }
-    limb(shx, shy, e[0], e[1], LK && LK.robe ? 9.6 : 7, LK && LK.robe ? C.robe : C.shirt);   // sleeve + upper arm (Dean: a wide bathrobe sleeve)
+    limb(shx, shy, e[0], e[1], LK && LK.robe ? 9.6 : 7, LK && LK.robe ? C.robe : (useWardrobe && !hasShirt ? C.skin : C.shirt));   // sleeve + upper arm (Dean: a wide bathrobe sleeve; wardrobe without a shirt: bare arm)
     limb(lerp(shx, e[0], 0.55), lerp(shy, e[1], 0.55), e[0], e[1], 5.4, C.skin);
     limb(e[0], e[1], h[0], h[1], LK ? 6.2 : 5.4, C.skin);      // forearm
     // mitten: a round palm and a little thumb toward the body (bigger with the hands power-up)

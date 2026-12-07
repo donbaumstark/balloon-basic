@@ -505,9 +505,9 @@ export const GLASSES = {
 // 5.9.3: the AirPods upgrade in My Day Today. Catching a drop, already owning the 50-star earbuds, or ?pods=1
 // slows the WORLD (balloon fall/drift and the day clock) by worldMul; the guy's walk/run/hop stay at full speed.
 // Music is two WebAudio loops (no files): a fast stressful one until the upgrade is on, then a calm one.
-// 5.9.5: buyable gear, same pattern as the 5.9.4 glasses. Each item is data: a slot, a price
-// (0 = free, like the basic hat), how many drops, and an effect. Later gear (clothes, shoes)
-// plugs in here as another row. Catching a drop wears it in its slot; Path B grabs a pair it can afford, Path A ignores.
+// 5.9.5 / 5.9.8: buyable gear, same pattern as the 5.9.4 glasses. Each item is data: a slot, a price
+// (0 = free, like the basic hat), how many drops, and an effect. Clothes plug in as more rows (dressOnly).
+// Catching a drop wears it in its slot; Path B grabs a pair it can afford, Path A ignores.
 export const GEAR = {
   catchPx: 58,
   fallSecs: 3.4,
@@ -543,8 +543,96 @@ export const GEAR = {
       pathA: false,
       reveal: 1.0             // while worn, this share of the fakes show as poop (1 = all remaining). Stronger than the glasses' 1/3 steps.
       // Spark stamina: inherited from the required beanie (the upgrade keeps that effect)
-    }
+    },
+    // ---- 5.9.8 wardrobe (opt-in: ?dress=1, and on by default in ?fakes=1). Early, free, shown on him at once.
+    {
+      id: 'briefs',            // tighty-whities: he starts the day already wearing these (no drop)
+      slot: 'underwear',
+      clothes: true,
+      startWorn: true,
+      drops: 0,
+      dressOnly: true,
+      priceCents: 0,
+      firstFree: true,
+      pathB: true,
+      pathA: false
+    },
+    {
+      id: 'socks',
+      slot: 'socks',
+      clothes: true,
+      drops: 1,
+      dressOnly: true,
+      priceCents: 0,
+      firstFree: true,
+      startMin: 5 * 60 + 8,
+      endMin: 5 * 60 + 40,
+      pathB: true,
+      pathA: false,
+      stress: 0
+    },
+    {
+      id: 'cloudsurfer',       // Don's black On Cloudsurfer Max: one pair for both ref and Spark (multi-use; later, multi-use clothes skip swaps)
+      slot: 'shoes',
+      clothes: true,
+      drops: 1,
+      dressOnly: true,
+      priceCents: 0,
+      firstFree: true,
+      startMin: 5 * 60 + 25,
+      endMin: 6 * 60,
+      pathB: true,
+      pathA: false,
+      multiUse: ['ref', 'spark'],
+      stress: 0
+    },
+    {
+      id: 'pants',
+      slot: 'pants',
+      clothes: true,
+      drops: 1,
+      dressOnly: true,
+      priceCents: 0,
+      firstFree: true,
+      startMin: 5 * 60 + 50,
+      endMin: 6 * 60 + 25,
+      pathB: true,
+      pathA: false,
+      stress: 0
+    },
+    {
+      id: 'tee',               // the sage crew tee
+      slot: 'shirt',
+      clothes: true,
+      drops: 1,
+      dressOnly: true,
+      priceCents: 0,
+      firstFree: true,
+      startMin: 6 * 60 + 10,
+      endMin: 6 * 60 + 50,
+      pathB: true,
+      pathA: false,
+      stress: 0
+    },
+    // defined in data, not dropped yet
+    { id: 'shorts', slot: 'shorts', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
+    { id: 'longSleeve', slot: 'longSleeve', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
+    { id: 'sweatshirt', slot: 'sweatshirt', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
+    { id: 'jacket', slot: 'jacket', clothes: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: true, pathA: false },
+    { id: 'goldChain', slot: 'neck', clothes: true, cosmetic: true, drops: 0, dressOnly: true, priceCents: 0, firstFree: true, pathB: false, pathA: false, weightMul: 0.82 }  // cosmetic only; weight slows run speed. Drop off by default.
   ]
+};
+
+// 5.9.8: wardrobe start. Opt-in via ?dress=1 only (not default-on in ?fakes=1: Path B missed a required balloon
+// when dressing was also on). The default guy starts in tighty-whities and picks up free basic clothes early;
+// each piece costs a short dress delay. Dean keeps his normal look (skin setting wardrobe:false). All numbers are dials.
+export const WARDROBE = {
+  flag: 'dress',
+  fakesDefault: false,   // tried on in ?fakes=1; flipped off so existing fakes-boost Path B stays 15/15.
+  startBare: true,       // default guy starts in underwear only
+  dressSecs: 0.55,       // brief slow after each piece is put on
+  dressMul: 0.5,         // walk/run speed multiplier while dressing (1 = no change)
+  slots: ['underwear', 'socks', 'shoes', 'pants', 'shirt', 'shorts', 'longSleeve', 'sweatshirt', 'jacket', 'neck']
 };
 
 export const AIRPODS = {
