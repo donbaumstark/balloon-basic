@@ -13,6 +13,15 @@ export const scrollFlagOn = () => {
   } catch (e) { return false; }
 };
 
+// 5.10.16: ?autoscroll=0 (or SCROLL.autoscroll false) = no auto-scroll: the camera follows him (small dead zone), no moving left wall, misses by the clock.
+export const scrollAutoOn = () => {
+  try {
+    if (SCROLL.autoscroll === false) return false;
+    const v = (new URLSearchParams(location.search).get('autoscroll') || '').toLowerCase();
+    return !(v === '0' || v === 'off' || v === 'false');
+  } catch (e) { return true; }
+};
+
 const C = () => SCROLL;
 
 export function attachScroll(proto) {
@@ -28,6 +37,14 @@ export function attachScroll(proto) {
   const hitFn = proto.checkHit;
 
   proto.mdScrollOn = function () { return scrollFlagOn(); };
+  proto.mdScrollAutoOn = function () { return scrollAutoOn(); };
+  proto.mdScrollWallX = function () { return this.mdScrollAutoOn() ? this.mdScrollCamX() + (C().leftWall || 16) : 0; };   // 5.10.16: with no auto-scroll the only wall is the world's left edge
+  proto.mdScrollPassed = function (x, it) {   // 5.10.16: the left edge has passed x (auto-scroll) / the clock has passed it (no auto-scroll: an event ends at its own end)
+    const S = C(), t = this.today;
+    if (this.mdScrollAutoOn() || !t) return this.mdScrollCamX() + (S.leftWall || 16) > x + 4;
+    if (it && it.end != null) return t.clock >= it.end;
+    return this.mdScrollX(t.clock) - S.originX + (S.leftWall || 16) > x + 4;
+  };
 
   proto.mdStoryOn = function () {
     if (this.mdScrollOn()) return false;   // playable scroller: Dean art still applies via the skin; the cinematic story director stays off
@@ -103,8 +120,18 @@ export function attachScroll(proto) {
   proto.mdScrollCamX = function () {
     const t = this.today, S = C();
     if (!t) return 0;
+    if (!this.mdScrollAutoOn()) return this.mdScrollCamPos || 0;   // 5.10.16: follows him (mdScrollCamFollow)
     const x = this.mdScrollX(t.clock);
     return Math.max(0, Math.min(this.mdScrollWorldW() - WIDTH, x - S.originX));
+  };
+  proto.mdScrollCamFollow = function () {
+    if (this.mdScrollAutoOn() || !this.guy || !this.guy.body) return;
+    const S = C(), gx = this.guy.body.center.x, cam = this.mdScrollCamPos || 0, dz = S.followDeadPx != null ? S.followDeadPx : 60;
+    let want = cam;
+    if (gx - cam > WIDTH / 2 + dz) want = gx - WIDTH / 2 - dz;
+    else if (gx - cam < WIDTH / 2 - dz) want = gx - WIDTH / 2 + dz;
+    const next = cam + (want - cam) * Math.min(1, S.followLerp != null ? S.followLerp : 0.25);
+    this.mdScrollCamPos = Math.max(0, Math.min(this.mdScrollWorldW() - WIDTH, next));
   };
   proto.mdScrollItemX = function (it) {
     const S = C();
@@ -131,6 +158,7 @@ export function attachScroll(proto) {
     const S = C();
     const cam = this.cameras && this.cameras.main ? this.cameras.main.scrollX : this.mdScrollCamX();
     const half = (GUY.width || 28) / 2;
+    if (!this.mdScrollAutoOn()) return { lo: half + 2, hi: this.mdScrollWorldW() - half - 2 };   // 5.10.16: free both ways inside the world
     return { lo: cam + (S.leftWall || 16) + half, hi: cam + WIDTH - (S.rightMargin || 22) - half };
   };
   proto.mdScrollBounds = function () {
@@ -141,6 +169,7 @@ export function attachScroll(proto) {
     const cam = this.cameras.main;
     cam.stopFollow();
     cam.setBounds(0, 0, w, HEIGHT);
+    this.mdScrollCamFollow();
     cam.setScroll(this.mdScrollCamX(), 0);
     this.redrawWorld();
     this.mdScrollDraw();
@@ -153,6 +182,7 @@ export function attachScroll(proto) {
   proto.mdScrollBegin = function () {
     if (!this.mdScrollOn()) return;
     this.mdScrollHideScale();
+    this.mdScrollCamPos = 0;   // 5.10.16 (no auto-scroll): the camera starts at the world's left edge
     this.mdScrollBounds();
     const t = this.today, S = C();
     const gx = (S.originX || 72) + 10, gy = FLOOR_Y - GUY.height / 2;
@@ -184,7 +214,7 @@ export function attachScroll(proto) {
     if (d.start != null) d.x = Math.round(this.mdScrollX(d.start));
     d.y = this.mdScrollPickY();
     const S = C(), cam = this.mdScrollCamX();
-    if (d.state === 'up' && cam + (S.leftWall || 16) > (d.x || 0) + 4) d.state = 'miss';
+    if (d.state === 'up' && this.mdScrollPassed(d.x || 0)) d.state = 'miss';
     return d;
   };
   proto.mdScrollSeat = function (b, it) {
@@ -200,7 +230,7 @@ export function attachScroll(proto) {
     const S = C(), startX = this.mdScrollItemX(it), missX = this.mdScrollMissX(it);
     const cam = this.cameras && this.cameras.main ? this.cameras.main.scrollX : this.mdScrollCamX();
     const r = (it && this.mdTodayBalloon && this.mdTodayBalloon(it) && this.mdTodayBalloon(it).r) || 28;
-    if (S.holdUntilEnd === false) return startX;
+    if (S.holdUntilEnd === false || !this.mdScrollAutoOn()) return startX;   // 5.10.16: no auto-scroll: balloons sit at their time positions
     if (cam + (S.stayInset || 74) + r > startX && cam < missX) return Math.min(missX, Math.max(startX, cam + (S.stayInset || 74)));
     return startX;
   };
@@ -224,7 +254,7 @@ export function attachScroll(proto) {
       if (it.state === 'waiting') this.mdTodayDrop(it);
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
       if (b && (it.state === 'up' || it.state === 'waiting')) { if (b.mdScrollFree) this.mdScrollFreeKeep(b); else this.mdScrollHover(b, it, time); }
-      if ((it.state === 'up' || it.state === 'waiting') && !(b && b.mdScrollFree && (S.bounce || {}).freeNoMiss !== false && this.mdScrollGoldEnd()) && this.mdScrollCamX() + (S.leftWall || 16) > this.mdScrollMissX(it) + 4) {   // 5.10.14: on Dean's scroller, a bounced (free) balloon stays in play until it is caught (SCROLL.bounce.freeNoMiss); other scrollers unchanged
+      if ((it.state === 'up' || it.state === 'waiting') && !(b && b.mdScrollFree && (S.bounce || {}).freeNoMiss !== false && this.mdScrollGoldEnd()) && this.mdScrollPassed(this.mdScrollMissX(it), it)) {   // 5.10.14: on Dean's scroller, a bounced (free) balloon stays in play until it is caught (SCROLL.bounce.freeNoMiss); other scrollers unchanged
         if (typeof this.mdTodayLeave === 'function') this.mdTodayLeave(it, false);
         it.state = 'lost'; it.missed = true;
         if (typeof this.mdTodayUi === 'function') this.mdTodayUi();
@@ -270,7 +300,11 @@ export function attachScroll(proto) {
   };
   proto.mdScrollFreeKeep = function (b) {   // a bounced balloon stays inside the view (the left wall pushes it too)
     const cam = this.cameras.main.scrollX, S = C(), B = S.bounce || {}, bb = b.body;
-    const lo = cam + (S.leftWall || 16) + (B.wallPad || 0) + b.r, hi = cam + WIDTH - 6 - b.r;
+    if (B.followPxPerSec > 0 && b.mdScrollFree && this.guy && this.guy.body) {   // 5.10.16: a free balloon drifts toward him (soft near him) so it never sticks on the left side
+      const dx = this.guy.body.center.x - bb.center.x, f = B.followPxPerSec;
+      bb.setVelocityX(Math.max(-f, Math.min(f, dx * 3)));
+    }
+    const lo = cam + (this.mdScrollAutoOn() ? (S.leftWall || 16) : 0) + (B.wallPad || 0) + b.r, hi = cam + WIDTH - 6 - b.r;
     if (bb.center.x < lo) { bb.x += lo - bb.center.x; bb.setVelocityX(Math.max(bb.velocity.x, 0)); }
     else if (bb.center.x > hi) { bb.x -= bb.center.x - hi; bb.setVelocityX(Math.min(bb.velocity.x, 0)); }
   };
@@ -390,7 +424,7 @@ export function attachScroll(proto) {
   proto.mdScrollTryCatch = function () {   // 5.10.6: walk into a track balloon to win it (the vertical board still uses keep-up until the window ends)
     const t = this.today, S = C(), gb = this.guy && this.guy.body;
     if (!t || !gb || (this.mdStoryOn && this.mdStoryOn())) return;
-    const wall = this.mdScrollCamX() + (S.leftWall || 16);
+    const wall = this.mdScrollWallX();
     const ahead = (S.runAheadPx != null) ? S.runAheadPx : 24;
     if (gb.center.x < wall + ahead) return;   // pinned to the wall must not auto-collect
     const reach = (S.catchPx != null) ? S.catchPx : 58;
@@ -434,8 +468,13 @@ export function attachScroll(proto) {
     h.setScrollFactor(0);
     // moving left wall (forward-only)
     const wall = S.leftWall || 16;
-    h.fillStyle(0x6f6d66, 1).fillRect(0, 0, wall, FLOOR_Y);
-    h.fillStyle(0xc9a227, 1).fillRect(wall - 2, 0, 2, FLOOR_Y);
+    if (this.mdScrollAutoOn()) {
+      h.fillStyle(0x6f6d66, 1).fillRect(0, 0, wall, FLOOR_Y);
+      h.fillStyle(0xc9a227, 1).fillRect(wall - 2, 0, 2, FLOOR_Y);
+    } else {   // 5.10.16: no moving wall: the world's left edge scrolls with the world
+      g.fillStyle(0x6f6d66, 1).fillRect(0, 0, wall, FLOOR_Y);
+      g.fillStyle(0xc9a227, 1).fillRect(wall - 2, 0, 2, FLOOR_Y);
+    }
     // time marks on the floor in world space
     if (t) {
       const wake = this.mdScrollWake(), end = this.mdScrollEndMin(), step = S.markMins || 60;
@@ -617,10 +656,10 @@ export function attachScroll(proto) {
       d.y = FLOOR_Y - (cfg.pickLift != null ? cfg.pickLift : 64);
       if (d.state === 'got' || d.state === 'miss') continue;
       if (d.state === 'wait' && t.clock >= d.start - 0.05) d.state = 'up';
-      if (d.state === 'up' && cam + wall > (d.x || 0) + 4) this.mdScrollSparkMiss(d);
+      if (d.state === 'up' && this.mdScrollPassed(d.x || 0)) this.mdScrollSparkMiss(d);
     }
     const ahead = cfg.runAheadPx != null ? cfg.runAheadPx : 24;
-    const canPick = gx != null && gx > cam + wall + ahead;
+    const canPick = gx != null && gx > this.mdScrollWallX() + ahead;
     if (canPick) {
       for (const d of run.drops) {
         if (d.state !== 'up') continue;

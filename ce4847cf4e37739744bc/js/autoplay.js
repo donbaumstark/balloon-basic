@@ -9,7 +9,7 @@
 //  5. RUN LOG: at day end a report lists caught, missed-rival (expected) and missed-unexpected balloons with times and reasons,
 //     the decisions and the flags. Saved in localStorage (AUTO_KEY) and printed to the console as JSON; shown on screen in autoplay.
 import { payFor, fmtMoney, workDockCents } from './pay.js?v=20261201v5ckg';
-import { LUNCH, LIGHTS } from './config.js?v=20261201v5ckg';   // 5.7.26
+import { LUNCH, LIGHTS, FLOOR } from './config.js?v=20261201v5ckg';   // 5.7.26
 import { starsFor, colorTable, COMMIT, commitKindOf, commitUntilOf, getTvs, getPhone, showSlots } from './rules.js?v=20261201v5ckg';   // 5.7.24
 
 export const AUTO_KEY = 'balloon3.autoplay.v1';
@@ -223,7 +223,7 @@ export class AutoPilot {
       for (const it of items) {
         if (it.state !== 'up' || it.anchor || !this.plan.keep.has(it.idx)) continue;
         if (sc.mdLockedTo && sc.mdLockedTo !== it) continue;
-        const b = sc.mdTodayBalloon(it); if (!b || !b.body || b.mdSafe || b.mdLockRise || b.mdWorkPaused) continue;
+        const b = sc.mdTodayBalloon(it); if (!b || !b.body || (b.mdSafe && FLOOR.rebound === true) || b.mdLockRise || b.mdWorkPaused) continue;   // 5.10.16: with no floor rebound a safe balloon lands like any other, so he keeps tapping it
         const left = sc.mdGroundSecs(b); if (!Number.isFinite(left)) continue;
         const reach = Math.abs(b.body.center.x - g) / v;
         if (!this.firstCatch.has(it.idx) && this.wouldMissAnchor(it)) {   // starting this commitment would make him miss Work

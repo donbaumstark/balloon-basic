@@ -51,6 +51,7 @@
   var MODES = [
     { id: 'fakes',   label: 'Fakes (rules vs shortcuts)', param: 'fakes',   on: '1' },
     { id: 'scroll',  label: 'Side scroller',              param: 'scroll',  on: '1' },
+    { id: 'autoscroll', label: 'Auto-scroll',            param: 'autoscroll', on: '1', off: '0', defaultOn: true, note: 'Off: the camera follows you' },
     { id: 'dean',    label: 'Dean',                       param: 'skin',    on: 'dean' },
     { id: 'compare', label: 'Normal guy vs Don',          param: 'compare', on: '1' },
     { id: 'spark',   label: 'Spark run',                  param: 'today',   on: 'spark', note: 'Turns on Side scroller' },
@@ -64,6 +65,7 @@
   // disabled when... (greyed out and treated as off)
   var BLOCKED = {
     fakes:   function (s) { return s.dean; },
+    autoscroll: function (s) { return !s.scroll && !s.spark; },   // 5.10.16: only applies on the side scroller (Dean allowed)
     dean:    function () { return false; },
     compare: function (s) { return s.dean; },
     spark:   function (s) { return s.dean; },
@@ -75,6 +77,7 @@
     normal:  function (s) { return s.dean; }
   };
   var WHY = {
+    autoscroll: 'Needs Side scroller',
     fakes: 'Not with Dean', compare: 'Not with Dean', spark: 'Not with Dean', law: 'Not with Dean', dress: 'Not with Dean', carry: 'Not with Dean', normal: 'Not with Dean',
     store: 'Not with Dean or the compare', cal: 'Not with Dean or the compare'
   };
@@ -84,7 +87,7 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
   function blocked(id) { var f = BLOCKED[id]; return !!(f && f(state)); }
   function eff(id) { return !!state[id] && !blocked(id); }
-  function byDefault(m) { return !!(m.defaultWith && m.defaultWith.some(function (d) { return eff(d); })); }
+  function byDefault(m) { if (m.defaultOn) return true; return !!(m.defaultWith && m.defaultWith.some(function (d) { return eff(d); })); }
   function shown(m) { // what the game will actually do
     if (blocked(m.id)) return false;
     if (state[m.id] === true) return true;

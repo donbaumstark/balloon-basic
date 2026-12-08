@@ -159,7 +159,7 @@ export function attachLaw(proto) {
       if (scroll && this.mdScrollPickupMove) {
         this.mdScrollPickupMove(d);
         if (d.state === 'up' && gb && !pathB) {
-          const wall = (this.mdScrollCamX && this.mdScrollCamX()) + ((SCROLL && SCROLL.leftWall) || 16);
+          const wall = this.mdScrollWallX ? this.mdScrollWallX() : (this.mdScrollCamX && this.mdScrollCamX()) + ((SCROLL && SCROLL.leftWall) || 16);
           const ahead = (SCROLL && SCROLL.runAheadPx != null) ? SCROLL.runAheadPx : 24;
           if (gb.center.x >= wall + ahead && Math.abs((d.x || 0) - gb.center.x) <= reach) this.mdLawTake(d);
         }

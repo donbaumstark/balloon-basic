@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5ckg';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, FLOOR, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5ckg';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5ckg';
 import { attachLaw } from './law.js?v=20261201v5ckg';
 import { attachStore } from './store.js?v=20261201v5ckg';
@@ -10,7 +10,7 @@ import { payFor, bankWin, spendCost, costFor, workDockCents, meetingDockCents, l
 import * as Rec from './recorder.js?v=20261201v5ckg';
 import { getTune, setTune, roomBlueFall } from './tune.js?v=20261201v5ckg';
 import { getSettings } from './settings.js?v=20261201v5ckg';
-import { playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5ckg';
+import { playPop, playChime, playSplat, playSquelch, playTick, startDayMusic, stopDayMusic } from './sound.js?v=20261201v5ckg';
 import { recordDay, progressNow, debugSeed, loadHatChoice, saveHatChoice, hatsReached, hatNow, hatNext, HAT_NONE, unlockRows, unlockBar, sparkSeen, markSparkSeen, recordSpark, sparkStars, loadCarry, saveCarry, CARRY_KEY } from './stars.js?v=20261201v5ckg';
 import { setHat, getHat, setShoes, setBuds, setBeats, setGlasses, getGlasses, setSkin, setCup, setStory, drawKid, drawCat, setWardrobeOn, getWardrobeOn, setClothes, getClothes, clearClothes } from './character.js?v=20261201v5ckg';
 import { pathsRng, fakesAppend, boostsPlace, fakeRanks, loX, hiX } from './paths.js?v=20261201v5ckg';
@@ -1128,7 +1128,7 @@ export function makeMyDayScene(GameScene) {
       b.peakY = dest; b.pinned = false; b.mdParked = false; b.mdFloat = false;
       b.mdHitAt = this.time ? this.time.now : 0; b.mdBounces = (b.mdBounces || 0) + 1;
     }
-    mdWorkCycle(it) { return hitFallSecs(it) + 0.8; }   // real seconds from one floor hit of Work to the next if nobody taps it (rise about 0.8 s + its fall)
+    mdWorkCycle(it) { return hitFallSecs(it) + (FLOOR.rebound === true ? 0.8 : 0); }   // real seconds from one floor hit of Work to the next if nobody taps it (rise about 0.8 s + its fall)
     mdDockWork(b) {   // 5.7.26: Work landing does not lose Work: it docks this half hour and rebounds, he keeps tapping
       const it = b.mdToday; it.docks = (it.docks || 0) + 1;
       if (it.lunchState === 'out') {   // late from lunch: the orange balloon landed; docked like a missed Work tap, turns blue, Work goes on
@@ -1140,14 +1140,26 @@ export function makeMyDayScene(GameScene) {
       const x = Math.min(WIDTH - 60, Math.max(60, b.body.center.x));
       const lt = this.add.text(x, FLOOR_Y - 70, (it.lunchLate && it.lunchInAt === this.today.clock ? `late from lunch  -${fmtMoney(c)}` : `-${fmtMoney(c)} docked`), { fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ff7b72', stroke: '#1a1d1a', strokeThickness: 3 }).setOrigin(0.5).setDepth(9);
       this.tweens.add({ targets: lt, y: lt.y - 50, alpha: 0, duration: 1300, onComplete: () => lt.destroy() });
-      this.mdRebound(b);
+      if (FLOOR.rebound === true) this.mdRebound(b); else this.mdWorkRespawn(b);
+    }
+    mdWorkRespawn(b) {   // 5.10.16: Work lands: the dock text shows, the balloon pops and drops again from the top (no bounce off the floor)
+      if (!b || !b.body) return;
+      if (getSettings().sound && !this.mdSkinOn()) { try { playPop(); } catch (e) { /* no sound */ } }
+      this.roomPopFx = { x: b.body.center.x, y: b.body.center.y, at: this.time.now, color: b.kind.color };
+      const dest = MYDAY_CEIL_Y + b.r;
+      b.body.reset(b.body.center.x, dest); b.body.setVelocity(0, 0);
+      b.mdRise = 0; this.mdSetFall(b, dest, 0);
+      b.body.setGravityY(bounceGOf(b.mdToday)); b.peakY = dest; b.pinned = false; b.mdParked = false; b.mdFloat = false; b.mdFalling = true;
+      b.mdHitAt = 0;
+      if (b.mdScrollFree) { b.mdScrollFree = false; b.mdScrollFloat = null; b.mdSafe = false; b.mdFalling = false; }   // 5.10.16 scroller: Work docks and goes back to hovering on the track (it needs a new first touch)
     }
     roomPop(b) {   // a floor hit pops it for real;
       if (this.mdCatBatNow(b)) return;   // 5.7.36: the cat catches a flexible balloon that reached the floor before its leap landed the saved balloon stays in the list so it can be put back
       if (b && b.mdWorkPaused && b.mdToday && b.mdToday.pay === 'work') { this.mdPauseWork(); return; }   // 5.7.26: held at the top by Team Ties / Lunch: it cannot land, so no dock
       const splatNow = this.mdSplatActive(); if (this.mdSkinOn()) this.mdSkinHook('land', b);   // 5.8.7: a landing turd leaves a splat (5.8.9: from phase 2)
       if (b && b.mdToday && b.mdToday.pay === 'work' && b.mdToday.state === 'up' && !b.mdToday.putBack) { this.mdDockWork(b); return; }   // 5.7.26
-      if (b && b.mdSafe && b.mdToday && (b.mdToday.state === 'up' || b.mdBonus)) { this.mdRebound(b); return; }   // 5.7.18: oneHit / Lights-after-rise never pop
+      if (FLOOR.rebound === true && b && b.mdSafe && b.mdToday && (b.mdToday.state === 'up' || b.mdBonus)) { this.mdRebound(b); return; }
+      if (FLOOR.rebound !== true && b && b.mdToday && b.mdToday.legs && b.mdToday.state === 'up' && (b.mdToday.legsDone || 0) >= b.mdToday.legs.length) { this.mdTodayEnd(b.mdToday); return; }   // 5.10.16: a finished Spark route that lands is won (it only waited for its window to close)   // 5.7.18: oneHit / Lights-after-rise never pop
       const tp = b && b.mdToday && b.mdToday.tetherTo && b.mdToday.state === 'up' ? this.mdTetherPair() : null;   // 5.7.26: Team Ties landing snaps the string, then Work resumes
       if (tp && tp.b === b) this.mdSnapTether(tp.a, b);
       if (b && b.mdToday && b.mdToday.meeting && b.mdToday.state === 'up' && this.today) {   // a meeting landed (touched or not): its length is docked from Work's pay at the Work rate
@@ -1251,7 +1263,7 @@ export function makeMyDayScene(GameScene) {
         } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || (DROP_V * podsMul)));
         if (b.mdDrop) this.mdDropStep(b);   // 5.8.5
         // 5.7.18: a safe balloon (oneHit after its first touch, or Lights after its locked rise) auto-rebounds near the floor and never pops
-        if (b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);
+        if (FLOOR.rebound === true && b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);   // 5.10.16: FLOOR.rebound false = no floor rebound
       }
 
       if (this.mdCompare && this.mdCompare.needStart) {   // 5.10.2: start Don's run outside mdTodayStep so the clock and items stay consistent

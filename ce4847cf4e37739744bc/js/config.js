@@ -958,7 +958,13 @@ export const AIRPODS = {
 // 5.9.7: first playable side-scroller mode (?scroll=1). Time is the x axis; the camera
 // auto-scrolls right at clock speed so standing still does not stop time. Separate from
 // the vertical My Day board (that board is unchanged). All numbers here are dials.
+// 5.10.16 (Don, Dec 8): "Balloons shouldn't bounce on ground. That's the point of the game." A balloon that touches the floor never bounces back up.
+// rebound false (default): a floor touch is the normal pop/miss (Work: the dock text, then it drops again from the top). rebound true restores the 5.10.15 floor rebounds exactly.
+export const FLOOR = { rebound: false };
 export const SCROLL = {
+  autoscroll: true,       // 5.10.16: true = the camera follows the clock and the left wall pushes him (as always). false (or ?autoscroll=0) = the camera follows him, no moving wall, misses by the clock
+  followDeadPx: 60,       // 5.10.16 (no auto-scroll): he can move this far either side of screen centre before the camera follows
+  followLerp: 0.25,       // 5.10.16 (no auto-scroll): camera catch-up per frame (0..1)
   flag: 'scroll',         // query value: ?scroll=1 (also true/on)
   pxPerMin: 4,            // world pixels per game minute (a 390 px screen shows ~97 minutes)
   originX: 72,            // world x of wake (the start of the day)
@@ -983,5 +989,5 @@ export const SCROLL = {
   catchPx: 58,            // 5.10.6: walk-into reach for a calendar balloon on the track (same idea as gear / Spark)
   runAheadPx: 24,         // 5.10.6: he must be this far ahead of the left wall to collect (being pushed must not auto-win)
   // 5.10.10: balloons bounce on the scroller like the vertical game. A touch (hands, head, or walking into a hovering balloon) pops it up like a vertical hit; it falls back, rebounds off the floor, and is caught on the way down.
-  bounce: { on: true, fallSecs: 1.5, catchBand: 120, wallPad: 4, freeNoMiss: true }   // fallSecs caps the fall time of a bounced balloon (real seconds); catchBand: caught when it falls within this many px above his center; wallPad: spare px kept off the left wall
+  bounce: { on: true, fallSecs: 1.5, catchBand: 120, wallPad: 4, freeNoMiss: true, followPxPerSec: 120 }   // fallSecs caps the fall time of a bounced balloon (real seconds); catchBand: caught when it falls within this many px above his center; wallPad: spare px kept off the left wall. 5.10.16: followPxPerSec = a free balloon drifts toward him at up to this speed so it never sticks on the left (0 = off); the floor is a miss (FLOOR.rebound false)   // fallSecs caps the fall time of a bounced balloon (real seconds); catchBand: caught when it falls within this many px above his center; wallPad: spare px kept off the left wall
 };
