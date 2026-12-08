@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1210">
+<title>My Day · Modes</title>
+<link rel="icon" href="../../icons/favicon-32.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #0f1210; color: #eceae4; font: 16px ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  body { padding: calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin: 0 2px 12px; }
+  h1 { margin: 0; font-size: 22px; color: #c9a227; font-weight: 700; }
+  #ver { font-size: 13px; color: #9a9890; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+    min-height: 56px; margin: 0 0 8px; padding: 8px 14px; border: 1px solid #3a3e3a; border-radius: 12px;
+    background: #1a1d1a; color: #eceae4; font: inherit; text-align: left; cursor: pointer; }
+  .row.on { border-color: #c9a227; background: #1c1810; }
+  .row[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+  .lab { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .lab b { font-weight: 600; font-size: 17px; }
+  .lab small { color: #9a9890; font-size: 12px; }
+  .sw { flex: 0 0 auto; position: relative; width: 62px; height: 34px; border-radius: 17px; background: #2a2e2a; border: 1px solid #3a3e3a; transition: background .15s; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #9a9890; transition: left .15s, background .15s; }
+  .row.on .sw { background: #c9a227; border-color: #c9a227; }
+  .row.on .sw::after { left: 31px; background: #fff8e1; }
+  .row.on .lab b { color: #f2d36b; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: #0f1210; border-top: 1px solid #2a2e2a; }
+  #play { display: block; width: 100%; min-height: 60px; border-radius: 14px; border: 0; background: #c9a227; color: #0f1210; font-size: 22px; font-weight: 700; cursor: pointer; }
+  #url { margin: 6px 2px 0; font-size: 12px; color: #9a9890; word-break: break-all; text-align: center; }
+</style>
+</head>
+<body>
+<header><h1>My Day · Modes</h1><span id="ver"></span></header>
+<div id="list"></div>
+<div class="bar"><button type="button" id="play">Play</button><div id="url"></div></div>
+<script>
+// 5.10.12: launcher page. Flag names/values and the exclusions mirror the live game code:
+//   fakes=1 (myday mdFakesOn; Dean off), scroll=1 (scroll.js), skin=dean, compare=1 (Dean off), today=spark,
+//   law=1 (Dean off; on by default inside fakes, law=0 turns it off), store=1 (Dean off, compare off; on by default inside fakes, store=0 off),
+//   dress=1 (Dean off; on by default inside fakes/compare, dress=0 off), carry=1, cal=file (Dean off, compare off), who=normal (Dean off).
+//   Spark run on the scroller needs scroll=1 (scroll.js mdScrollSparkAllowed; Dean off).
+(function () {
+  var KEY = 'balloon3.startModes.v1';
+  var MODES = [
+    { id: 'fakes',   label: 'Fakes (rules vs shortcuts)', param: 'fakes',   on: '1' },
+    { id: 'scroll',  label: 'Side scroller',              param: 'scroll',  on: '1' },
+    { id: 'dean',    label: 'Dean',                       param: 'skin',    on: 'dean' },
+    { id: 'compare', label: 'Normal guy vs Don',          param: 'compare', on: '1' },
+    { id: 'spark',   label: 'Spark run',                  param: 'today',   on: 'spark', note: 'Turns on Side scroller' },
+    { id: 'law',     label: 'Law shortcuts',              param: 'law',     on: '1',   off: '0', defaultWith: ['fakes'] },
+    { id: 'store',   label: 'Gear store',                 param: 'store',   on: '1',   off: '0', defaultWith: ['fakes'] },
+    { id: 'dress',   label: 'Morning clothes',            param: 'dress',   on: '1',   off: '0', defaultWith: ['fakes', 'compare'] },
+    { id: 'carry',   label: 'Starting balance',           param: 'carry',   on: '1' },
+    { id: 'cal',     label: 'Load calendar file',         param: 'cal',     on: 'file' },
+    { id: 'normal',  label: 'Play as the normal guy',     param: 'who',     on: 'normal' }
+  ];
+  // disabled when... (greyed out and treated as off)
+  var BLOCKED = {
+    fakes:   function (s) { return s.dean; },
+    dean:    function () { return false; },
+    compare: function (s) { return s.dean; },
+    spark:   function (s) { return s.dean; },
+    law:     function (s) { return s.dean; },
+    store:   function (s) { return s.dean || s.compare; },
+    dress:   function (s) { return s.dean; },
+    carry:   function (s) { return s.dean; },
+    cal:     function (s) { return s.dean || s.compare; },
+    normal:  function (s) { return s.dean; }
+  };
+  var WHY = {
+    fakes: 'Not with Dean', compare: 'Not with Dean', spark: 'Not with Dean', law: 'Not with Dean', dress: 'Not with Dean', carry: 'Not with Dean', normal: 'Not with Dean',
+    store: 'Not with Dean or the compare', cal: 'Not with Dean or the compare'
+  };
+  var state = {};
+  try { var raw = JSON.parse(localStorage.getItem(KEY) || '{}'); if (raw && typeof raw === 'object') state = raw; } catch (e) {}
+  MODES.forEach(function (m) { if (state[m.id] !== true && state[m.id] !== false) state[m.id] = null; });
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function blocked(id) { var f = BLOCKED[id]; return !!(f && f(state)); }
+  function eff(id) { return !!state[id] && !blocked(id); }
+  function byDefault(m) { return !!(m.defaultWith && m.defaultWith.some(function (d) { return eff(d); })); }
+  function shown(m) { // what the game will actually do
+    if (blocked(m.id)) return false;
+    if (state[m.id] === true) return true;
+    if (state[m.id] === false) return false;
+    return byDefault(m);   // not touched: the game's own default for this mode
+  }
+  function buildUrl() {
+    var q = [];
+    MODES.forEach(function (m) {
+      var on = shown(m);
+      if (on && !byDefault(m)) q.push(m.param + '=' + m.on);
+      else if (!on && m.off && !blocked(m.id) && byDefault(m)) q.push(m.param + '=' + m.off);
+    });
+    return '../' + (q.length ? '?' + q.join('&') : '');
+  }
+  var list = document.getElementById('list');
+  MODES.forEach(function (m) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'row'; b.id = 'mode-' + m.id; b.setAttribute('role', 'switch');
+    b.innerHTML = '<span class="lab"><b></b><small></small></span><span class="sw" aria-hidden="true"></span>';
+    b.querySelector('b').textContent = m.label;
+    b.addEventListener('click', function () {
+      if (blocked(m.id)) return;
+      var now = shown(m);
+      state[m.id] = !now;
+      if (m.id === 'spark' && state.spark) state.scroll = true;
+      if (m.id === 'scroll' && !state.scroll) state.spark = false;
+      save(); render();
+    });
+    list.appendChild(b);
+  });
+  function render() {
+    MODES.forEach(function (m) {
+      var b = document.getElementById('mode-' + m.id), on = shown(m), bl = blocked(m.id);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.setAttribute('aria-disabled', bl ? 'true' : 'false');
+      var small = b.querySelector('small');
+      small.textContent = bl ? (WHY[m.id] || '') : (m.note || (on && m.defaultWith && state[m.id] === null ? 'On by default with this mode' : ''));
+    });
+    var u = buildUrl();
+    document.getElementById('url').textContent = 'myday/' + u.slice(3);
+  }
+  document.getElementById('play').addEventListener('click', function () { save(); location.href = buildUrl(); });
+  window.__startModes = { buildUrl: buildUrl, state: function () { return JSON.parse(JSON.stringify(state)); } };
+  fetch('../../version.json?cb=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+    document.getElementById('ver').textContent = v && v.version ? v.version : '';
+  }).catch(function () {});
+  render();
+})();
+</script>
+</body>
+</html>
