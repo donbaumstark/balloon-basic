@@ -224,7 +224,7 @@ export function attachScroll(proto) {
       if (it.state === 'waiting') this.mdTodayDrop(it);
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
       if (b && (it.state === 'up' || it.state === 'waiting')) { if (b.mdScrollFree) this.mdScrollFreeKeep(b); else this.mdScrollHover(b, it, time); }
-      if ((it.state === 'up' || it.state === 'waiting') && this.mdScrollCamX() + (S.leftWall || 16) > this.mdScrollMissX(it) + 4) {
+      if ((it.state === 'up' || it.state === 'waiting') && !(b && b.mdScrollFree && (S.bounce || {}).freeNoMiss !== false) && this.mdScrollCamX() + (S.leftWall || 16) > this.mdScrollMissX(it) + 4) {   // 5.10.14: a bounced (free) balloon stays in play until it is caught (SCROLL.bounce.freeNoMiss)
         if (typeof this.mdTodayLeave === 'function') this.mdTodayLeave(it, false);
         it.state = 'lost'; it.missed = true;
         if (typeof this.mdTodayUi === 'function') this.mdTodayUi();
@@ -294,7 +294,8 @@ export function attachScroll(proto) {
         for (let i = 0; i < n; i++) E.pile.push({ x: E.pileX + (i - (n - 1) / 2) * 18, k: i });
       }
     }
-    if (!E.on || E.cleared) return;
+    if (E.cleared) { this.mdScrollReplayStep(dt); return; }
+    if (!E.on) return;
     const gx = this.guy && this.guy.body ? this.guy.body.center.x : 0;
     if (Math.abs(gx - E.pileX) <= (C().clearRange || 56)) E.hold += dt; else E.hold = Math.max(0, E.hold - dt * 0.5);
     E.robot = Math.min(1, (E.robot || 0) + dt / 0.8);
@@ -305,6 +306,27 @@ export function attachScroll(proto) {
       t.over = true;
       if (!t.summary && typeof this.mdTodayShowSummary === 'function') this.mdTodayShowSummary();
     }
+  };
+  // 5.10.14: Dean on the scroller ends like his vertical story: after the pile clears and a short hold, the unlabeled replay icon (pinned to the screen) restarts the day.
+  proto.mdScrollReplayStep = function (dt) {
+    const E = this.mdScrollEnding, secs = C().replaySecs;
+    if (!E || !E.cleared || !(secs > 0) || typeof this.mdReplayDraw !== 'function') return;
+    E.after = (E.after || 0) + dt;
+    if (E.after < secs) return;
+    const st = this.mdStoryGet();
+    if (!st.replay) st.replay = true;
+    this.mdReplayDraw();
+    if (this.mdReplayG && this.mdReplayG.scrollFactorX !== 0) this.mdReplayG.setScrollFactor(0);
+    if (this.mdReplayZone && this.mdReplayZone.scrollFactorX !== 0) this.mdReplayZone.setScrollFactor(0);
+  };
+  const scrollReplayFn = proto.mdStoryReplay;
+  proto.mdStoryReplay = function () {
+    if (this.mdScrollOn() && this.mdScrollGoldEnd() && this.mdScrollEnding && this.mdScrollEnding.cleared) {   // 5.10.14: restart the Dean scroller day from wake
+      this.mdStoryGet().replay = false; this.mdReplayHide();
+      this.steer.id = null;
+      return this.mdTodayLoad();
+    }
+    return scrollReplayFn.call(this);
   };
   proto.mdScrollAuto = function (time, dt) {
     const whoAuto = !!(this.mdWhoAuto && this.mdWhoAuto());

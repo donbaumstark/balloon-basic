@@ -975,6 +975,7 @@ export const SCROLL = {
   clearSecs: 0.85,        // Dean: seconds standing at the pile to clear it
   clearRange: 56,         // Dean: walk-to-pile reach
   robotGold: true,        // Dean ending: the robot is gold (Optimus V3 gold, drawn in code)
+  replaySecs: 8,          // 5.10.14: Dean scroller ending: seconds after the pile clears before the unlabeled replay icon shows (like the vertical story's happy hold); 0 = no icon
   pileN: 5,               // leftover pile size if the day left none
   bob: 3.2,               // hover bob (px)
   extraEvery: 3,          // on a skin day with no TV/optional flags, every Nth balloon is an extra
@@ -982,5 +983,5 @@ export const SCROLL = {
   catchPx: 58,            // 5.10.6: walk-into reach for a calendar balloon on the track (same idea as gear / Spark)
   runAheadPx: 24,         // 5.10.6: he must be this far ahead of the left wall to collect (being pushed must not auto-win)
   // 5.10.10: balloons bounce on the scroller like the vertical game. A touch (hands, head, or walking into a hovering balloon) pops it up like a vertical hit; it falls back, rebounds off the floor, and is caught on the way down.
-  bounce: { on: true, fallSecs: 1.5, catchBand: 120, wallPad: 4 }   // fallSecs caps the fall time of a bounced balloon (real seconds); catchBand: caught when it falls within this many px above his center; wallPad: spare px kept off the left wall
+  bounce: { on: true, fallSecs: 1.5, catchBand: 120, wallPad: 4, freeNoMiss: true }   // fallSecs caps the fall time of a bounced balloon (real seconds); catchBand: caught when it falls within this many px above his center; wallPad: spare px kept off the left wall
 };
