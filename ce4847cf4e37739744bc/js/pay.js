@@ -1,7 +1,7 @@
 // 5.7.20 money for My Day. Whole cents everywhere (no float drift). A persistent wallet in localStorage (the player's spendable total, for later
 // upgrades: watch, car, glasses; there is no store yet), a per-day ledger, and a data-only helper hook (the helper gets the money, not the player).
-import { PAY, SPARK } from './config.js?v=20261201v5ckf';
-import { getTune } from './tune.js?v=20261201v5ckf';
+import { PAY, SPARK } from './config.js?v=20261201v5ckg';
+import { getTune } from './tune.js?v=20261201v5ckg';
 
 export const WALLET_KEY = 'balloon3.wallet.v1';
 export const cents = (dollars) => Math.round(Number(dollars) * 100);

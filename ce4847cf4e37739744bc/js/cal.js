@@ -3,7 +3,7 @@
 // this session unless they tap Save (localStorage on this device only).
 // Events map through the existing Today builder (required vs optional,
 // time windows, fakes if on). Dean is left alone.
-import { CAL } from './config.js?v=20261201v5ckf';
+import { CAL } from './config.js?v=20261201v5ckg';
 
 const C = () => CAL || {};
 
