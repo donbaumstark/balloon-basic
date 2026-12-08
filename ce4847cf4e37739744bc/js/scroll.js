@@ -3,8 +3,8 @@
 // screen edge is a wall that pushes him. Same My Day data, balloons, counters and art;
 // a separate mode, so the vertical Today board is unchanged.
 // 5.10.0: fakes and 5.9.3-5.9.6 gear sit on the track; Path A/B autoplay is tuned; a path caption names the rules.
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS, SPARK } from './config.js?v=20261201v5cke';
-import { getHat, getGlasses } from './character.js?v=20261201v5cke';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS, SPARK } from './config.js?v=20261201v5ckf';
+import { getHat, getGlasses } from './character.js?v=20261201v5ckf';
 
 export const scrollFlagOn = () => {
   try {
