@@ -1,28 +1,33 @@
 // 5.11.0 Board 1: a side-scrolling balloon-feel sandbox. One balloon, plain blocks.
 // Reuses the shared guy drawing (character.js drawKid, two working arms), the shared GUY box/gravity and FEEL walk/bounce numbers (config.js, read only).
 // New here: the plain level, the balloon float/follow, the tune panel. No shared file is edited, so My Day is unchanged.
-import { GUY, FEEL } from '../js/config.js?v=20261201v5cki';
-import { drawKid } from '../js/character.js?v=20261201v5cki';
+import { GUY, FEEL } from '../js/config.js?v=20261201v5ckj';
+import { getSettings } from '../js/settings.js?v=20261201v5ckj';
+import { drawKid } from '../js/character.js?v=20261201v5ckj';
 
 // Every number is a dial. The tune panel edits the ones listed in TUNE; they save in localStorage (balloon3.board1.v1). URL ?key=value also overrides.
 export const BOARD1 = {
   worldH: 560, groundY: 480, levelW: 3700, viewW: 440,  // view: at least viewW world px wide (phones zoom out to fit)
   run: 280, accel: FEEL.accel, decel: FEEL.decel, turn: FEEL.turn,
-  jump: 700, gravity: GUY.gravity, jumpCut: 0.45, coyoteMs: 90,
+  jump: 700, hopHeight: 163, gravity: GUY.gravity,   // 5.11.1 side hop height (the game's own setting is 80, too low for these pipes; dial) jumpCut: 0.45, coyoteMs: 90,
   riseG: FEEL.bounceG,   // the established pop-up: decelerates at this rate and stops at the top of the screen (about 0.8 s up)
   topPad: 18,            // px of sky left above the balloon at the top of its rise
   fallSecs: 6,           // a soft fall from the top to the ground takes about this long
   drag: 2.2,             // air drag (1/s): how quickly it settles into its slow fall after the top (higher = floatier start, less stone)
   sway: 18,              // side-to-side sway while it drifts down (px)
   swayHz: 0.45,          // sway speed (cycles per second)
-  follow: 1.6,           // how hard it drifts toward his x (1/s)
+  follow: 0,             // 5.11.1: auto-follow toward him, off by default (how hard it drifts toward his x, 1/s)
   followMax: 240,        // fastest sideways drift (px/s)
-  hitKick: 3,            // a hit off-center pushes it sideways this much x the offset
+  hitPushPx: 90,         // 5.11.1: a hit on one side of the balloon nudges it the other way at this speed (px/s)
+  hDrag: 1.1,            // 5.11.1: horizontal air drag (1/s): it coasts to a stop, then only sways and falls
   carry: 0.35,           // share of his running speed a hit gives the balloon
   reach: 30,             // extra hit reach around his hands and head (px)
   minRise: 140,          // a hit near the top still lifts at least this much (px)
   hitCooldownMs: 220, respawnMs: 700, radius: 22,
-  startX: 120,           // a fall into a pit puts him back here
+  startX: 120,           // the start (a pit or a pop puts him back here)
+  popRestarts: true,     // 5.11.1: a balloon pop (or his pit fall) ends the run: "Popped! Starting over", then back to the start. false = the 5.11.0 behavior
+  popMsgMs: 1000,        // how long the message shows
+  jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
   ['riseG', 'Rise strength (pop-up gravity)', 400, 4000, 50],
@@ -30,7 +35,9 @@ const TUNE = [
   ['drag', 'Air drag', 0.3, 8, 0.1],
   ['sway', 'Sway (px)', 0, 60, 1],
   ['swayHz', 'Sway speed (Hz)', 0, 1.5, 0.05],
-  ['follow', 'Follow speed', 0, 6, 0.1],
+  ['follow', 'Follow speed (auto toward him)', 0, 6, 0.1],
+  ['hitPushPx', 'Hit push (px/s)', 0, 300, 5],
+  ['hDrag', 'Side air drag', 0, 5, 0.1],
   ['followMax', 'Follow max (px/s)', 40, 600, 10],
   ['reach', 'Hit reach (px)', 0, 80, 1],
   ['carry', 'Carry his speed', 0, 1, 0.05],
@@ -40,9 +47,9 @@ const TUNE = [
 ];
 const KEY = 'balloon3.board1.v1';
 const DEF = { ...BOARD1 };
-try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; } catch (e) {}
 const QS = new URLSearchParams(location.search);
-for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = +QS.get(k);
+for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
 const AUTO = QS.get('auto');   // test only: auto=1 runs and keeps it up; auto=run runs and never hits; auto=stand stands still
 
 const C = BOARD1, G = C.groundY;
@@ -51,15 +58,16 @@ const H = (x, w, h) => [x, G - h, w, h];
 const SOLIDS = [
   [0, G, 1100, 200], [1220, G, 680, 200], [2030, G, 570, 200], [2720, G, 980, 200],   // ground (pits at 1100, 1900, 2600)
   [420, G - 130, 120, 32], [700, G - 130, 40, 32], [1460, G - 140, 120, 32], [2200, G - 130, 80, 32],   // floating blocks
-  H(840, 64, 70), H(1010, 64, 105), H(1320, 64, 140), H(1760, 64, 140),   // pipes
-  ...[1, 2, 3, 4, 5].map((i) => H(2860 + i * 40, 40, 36 * i)), H(3100, 120, 180),   // stairs up to a top step
+  H(840, 64, 70), H(1010, 64, 105), H(1320, 64, 130), H(1760, 64, 130),   // 5.11.1: pipes 140 -> 130, under the jump height x jumpFit   // pipes
+  ...[1, 2, 3].map((i) => H(2860 + i * 40, 40, 36 * i)), H(2980, 240, 108),   // stairs up to a top platform (5.11.1: the 144 and 180 steps were too tall to jump back up)
+  ...[2, 1].map((i, k) => H(3220 + k * 40, 40, 36 * i)),   // stairs down on the right side, so he can climb back
   H(C.levelW - 40, 40, 360),   // the end wall (no win: this is a sandbox)
 ];
 const COLORS = { sky: 0x6fa8dc, ground: 0x7a5a3a, block: 0xb5763c, pipe: 0x3fa34d, stair: 0x8a6a4a, wall: 0x5a4a3a };
 const kindOf = (i) => i < 4 ? 'ground' : i < 8 ? 'block' : i < 12 ? 'pipe' : i === SOLIDS.length - 1 ? 'wall' : 'stair';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const input = { left: false, right: false, jump: false };
+const STEER_DEAD = 6, AIR_NUDGE = 150;   // main.js constants
 
 class Board1 extends Phaser.Scene {
   constructor() { super('board1'); }
@@ -79,11 +87,56 @@ class Board1 extends Phaser.Scene {
     this.gg = this.add.graphics().setDepth(2);
     this.bg = this.add.graphics().setDepth(3);
     this.fx = this.add.graphics().setDepth(4);
-    this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.pose = null; this.pops = [];
+    this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.run = 1; this.dist = 0; this.ending = false; this.msg = null; try { this.best = +localStorage.getItem('balloon3.board1.best.v1') || 0; } catch (e) { this.best = 0; } this.pose = null; this.pops = [];
     const cam = this.cameras.main; cam.setBounds(0, 0, C.levelW, C.worldH); cam.startFollow(this.guy, true, 0.15, 0.15);
     this.keys = this.input.keyboard.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', up: 'UP', w: 'W', space: 'SPACE' });
     this.fit(); this.scale.on('resize', () => this.fit());
+    this.bindTouch();
     this.spawn();
+  }
+  // 5.11.1: the game's established touch controls (main.js bindInput), copied: hold / drag a finger = run toward it; a quick tap = side hop in his running (or last facing) direction; a tap during a hop = air nudge toward that half.
+  bindTouch() {
+    this.presses = new Map(); this.steer = { id: null, sx: 0 }; this.runDir = 0; this.lastFacing = 1; this.hopping = false; this.hopVx = 0;
+    const st = () => getSettings();
+    this.input.on('pointerdown', (p) => { this.presses.set(p.id, { x: p.x, y: p.y, lastX: p.x, t: this.time.now }); });
+    this.input.on('pointermove', (p) => {
+      if (p.id === this.steer.id) { this.steer.sx = p.x; return; }
+      const pr = this.presses.get(p.id); if (!pr) return;
+      pr.lastX = p.x;
+      if (Math.hypot(p.x - pr.x, p.y - pr.y) >= st().tapPx) this.promotePress(p.id);
+    });
+    const release = (p) => {
+      const pr = this.presses.get(p.id);
+      if (pr) {
+        this.presses.delete(p.id);
+        const ms = this.time.now - pr.t, moved = Math.hypot(p.x - pr.x, p.y - pr.y), s = st();
+        if (ms < s.tapMs && moved < s.tapPx) {
+          const half = pr.x < this.scale.width / 2 ? -1 : 1;
+          if (this.hopping && s.airSteer > 0) { this.hopVx = half > 0 ? Math.max(this.hopVx, Math.min(this.hopVx + AIR_NUDGE, C.run)) : Math.min(this.hopVx, Math.max(this.hopVx - AIR_NUDGE, -C.run)); this.guy.body.setVelocityX(this.hopVx); return; }
+          this.hop(this.runDir || this.lastFacing);
+        }
+        return;
+      }
+      if (p.id === this.steer.id) this.steer.id = null;
+    };
+    this.input.on('pointerup', release); this.input.on('pointerupoutside', release);
+    this.input.keyboard.on('keydown', (e) => { if (['Space', 'ArrowUp'].includes(e.code) && !e.repeat) this.hop(this.runDir || this.lastFacing); });
+  }
+  promotePress(id) {
+    const pr = this.presses.get(id); if (!pr) return;
+    this.presses.delete(id);
+    if (this.steer.id !== null) return;
+    this.steer.id = id; this.steer.sx = pr.lastX;
+  }
+  hop(dir) {   // side hop: reaches hop height, carries hopDistance sideways (straight up when standing still)
+    const s = getSettings(), gb = this.guy.body;
+    if (!this.onGround() || this.hopping) return false;
+    const G = C.gravity, h = C.hopHeight, vy = Math.sqrt(2 * G * h), flight = (2 * vy) / G;
+    const moving = Math.abs(gb.velocity.x) > 16;
+    this.hopVx = moving ? (dir < 0 ? -1 : 1) * s.hopDistance / flight : 0;
+    gb.setVelocity(this.hopVx, -vy);
+    this.hopping = true; this.hopAt = this.time.now;
+    return true;
   }
   fit() {
     const cam = this.cameras.main, W = this.scale.width, Hh = this.scale.height;
@@ -100,21 +153,35 @@ class Board1 extends Phaser.Scene {
     const dt = Math.min(0.05, dms / 1000); this.frames++;
     const body = this.guy.body, now = this.time.now;
     body.setGravityY(C.gravity - this.physics.world.gravity.y);
-    let L = input.left || this.keys.left.isDown || this.keys.a.isDown, R = input.right || this.keys.right.isDown || this.keys.d.isDown;
-    let J = input.jump || this.keys.up.isDown || this.keys.w.isDown || this.keys.space.isDown;
-    if (AUTO) ({ L, R, J } = this.autopilot());
+    const S = getSettings();
+    for (const [id, pr] of [...this.presses]) if (now - pr.t >= S.tapMs) this.promotePress(id);   // a press held past tapMs turns into a run
+    const kAxis = (this.keys.right.isDown || this.keys.d.isDown ? 1 : 0) - (this.keys.left.isDown || this.keys.a.isDown ? 1 : 0);
+    let want = 0, tv = 0;
+    if (this.steer.id !== null) {   // run toward the finger: full speed at fullSpeedPx away
+      const dx = this.steer.sx + this.cameras.main.scrollX - body.center.x, adx = Math.abs(dx), span = Math.max(1, (S.fullSpeedPx ?? 150) - STEER_DEAD);
+      if (adx > STEER_DEAD) { want = Math.sign(dx); tv = want * C.run * Math.min(1, (adx - STEER_DEAD) / span); }
+    }
+    if (kAxis !== 0) { want = kAxis; tv = kAxis * C.run; }
+    let AJ = false;
+    if (AUTO && !kAxis && this.steer.id === null) { const a = this.autopilot(); want = (a.R ? 1 : 0) - (a.L ? 1 : 0); tv = want * C.run; AJ = a.J; }
     const ground = this.onGround(); if (ground) this.lastGround = now;
-    // walk: the My Day FEEL ramp (accel / decel / turn)
-    const want = (R ? 1 : 0) - (L ? 1 : 0), vx = body.velocity.x, tv = want * C.run;
-    const rate = want === 0 ? C.decel : (Math.sign(vx) && Math.sign(vx) !== want ? C.turn : C.accel);
-    body.setVelocityX(vx < tv ? Math.min(tv, vx + rate * dt) : Math.max(tv, vx - rate * dt));
-    if (want) this.facing = want;
-    if (J && !this.jumpHeld && now - this.lastGround < C.coyoteMs) { body.setVelocityY(-C.jump); this.lastGround = -1e9; this.jumping = true; }
-    if (!J && this.jumping && body.velocity.y < 0) { body.setVelocityY(body.velocity.y * C.jumpCut); this.jumping = false; }
-    if (ground && body.velocity.y >= 0) this.jumping = false;
-    this.jumpHeld = J;
+    if (this.hopping && ground && now - this.hopAt > 80) this.hopping = false;
+    if (this.hopping) body.setVelocityX(this.hopVx);
+    else {
+      const vx = body.velocity.x;   // walk: the My Day FEEL ramp (accel / decel / turn)
+      const rate = want === 0 ? C.decel : (Math.sign(vx) && Math.sign(vx) !== want ? C.turn : C.accel);
+      body.setVelocityX(vx < tv ? Math.min(tv, vx + rate * dt) : Math.max(tv, vx - rate * dt));
+    }
+    this.runDir = this.hopping ? this.runDir : want;
+    if (want) { this.facing = want; if (!this.hopping) this.lastFacing = want; }
+    if (AJ && !this.autoJumpHeld && ground) this.hop(want || this.lastFacing);   // test driver hops
+    this.autoJumpHeld = AJ;
     if (Math.abs(body.velocity.x) > 8) this.phase += dt * Math.abs(body.velocity.x) / 22;
-    if (body.top > C.worldH + 40) { body.reset(C.startX, G - GUY.height / 2); this.pitFalls = (this.pitFalls || 0) + 1; }   // fell in a pit: back at the start (no tries in the sandbox)
+    this.dist = Math.max(this.dist || 0, body.center.x - C.startX);
+    if (body.top > C.worldH + 40) {   // fell in a pit
+      this.pitFalls = (this.pitFalls || 0) + 1;
+      if (C.popRestarts) this.endRun(now); else body.reset(C.startX, G - GUY.height / 2);
+    }
     this.stepBalloon(dt, now);
     this.draw(now);
   }
@@ -129,25 +196,45 @@ class Board1 extends Phaser.Scene {
       b.lastHit = now; this.hits++; this.swingAt = now; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xffffff });
       const rise = Math.max(C.minRise, b.y - top);
       b.vy = -Math.sqrt(2 * C.riseG * rise); b.mode = 'rise';
-      b.vx += (b.x - gb.center.x) * C.hitKick + gb.velocity.x * C.carry;
+      const tp = pts.reduce((m, p) => (Math.hypot(b.x - p[0], b.y - p[1]) < Math.hypot(b.x - m[0], b.y - m[1]) ? p : m), pts[0]);   // the hand or head that touched it
+      const off = Math.abs(b.x - tp[0]) > 4 ? Math.sign(b.x - tp[0]) : 0, side = Math.abs(tp[0] - gb.center.x) > gb.halfWidth + 6;   // a touch from a hand out to the side pushes it away; a touch from below (under the balloon) only carries his motion
+      b.vx = gb.velocity.x * C.carry + (side ? off * C.hitPushPx : 0);   // 5.11.1: carry his motion, plus a nudge away from the side he touched
     }
     // vertical: rise decelerates at riseG and stops at the top; then a light balloon falls with air drag toward a slow terminal speed
     const prevBottom = b.y + r;
     if (b.mode === 'rise') { b.vy += C.riseG * dt; if (b.vy >= 0 || b.y <= top) { b.vy = 0; b.mode = 'fall'; b.t = 0; } }
     else { const term = (G - r - top) / Math.max(0.3, C.fallSecs); b.vy += (term * C.drag - C.drag * b.vy) * dt; b.t += dt; }
     b.y = Math.max(top, b.y + b.vy * dt);
-    // horizontal: drift toward his x (never left behind at the screen edge), plus a gentle sway on the way down
-    const tvx = clamp((gb.center.x - b.x) * C.follow, -C.followMax, C.followMax);
-    b.vx += (tvx - b.vx) * Math.min(1, 2.5 * dt);
+    // horizontal: 5.11.1 no auto-follow by default; horizontal air drag coasts it to a stop; plus a gentle sway on the way down. Only an optional follow dial pulls it toward him.
+    b.vx -= b.vx * Math.min(1, C.hDrag * dt);
+    if (C.follow > 0) { const tvx = clamp((gb.center.x - b.x) * C.follow, -C.followMax, C.followMax); b.vx += (tvx - b.vx) * Math.min(1, 2.5 * dt); }
     const swayV = b.mode === 'fall' ? Math.cos(b.t * Math.PI * 2 * C.swayHz) * C.sway * Math.PI * 2 * C.swayHz * Math.min(1, b.t) : 0;
     b.x += (b.vx + swayV) * dt;
-    const v = this.view(); b.x = clamp(b.x, v.x0 + r + 4, v.x0 + v.w - r - 4);
+    const v = this.view(), lo = v.x0 + r + 4, hi = v.x0 + v.w - r - 4;   // 5.11.1: the view edges are soft walls: clamp, drop the outward speed, keep falling
+    if (b.x < lo) { b.x = lo; if (b.vx < 0) b.vx = 0; } else if (b.x > hi) { b.x = hi; if (b.vx > 0) b.vx = 0; }
     // a landing pops it: ground, a block top, a pipe, a stair, or down a pit
     if (b.vy > 0 && (this.solidTopUnder(b.x, prevBottom - 1, b.y + r) != null || b.y - r > C.worldH)) this.pop(now);
   }
   pop(now) {
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });
+    if (C.popRestarts) { this.endRun(now); return; }
     this.time.delayedCall(C.respawnMs, () => this.spawn());
+  }
+  endRun(now) {   // 5.11.1: the run is over. Show the message, then reset him, the balloon and the camera to the start (run + 1)
+    if (this.ending) return;
+    this.ending = true; this.b.alive = false;
+    this.saveBest();
+    this.msg = { text: 'Popped! Starting over', until: now + C.popMsgMs };
+    this.time.delayedCall(C.popMsgMs, () => {
+      this.ending = false; this.msg = null; this.run = (this.run || 1) + 1; this.dist = 0;
+      this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
+      const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
+      this.spawn();
+    });
+  }
+  saveBest() {
+    const d = Math.round(Math.max(0, this.dist || 0));
+    if (d > (this.best || 0)) { this.best = d; try { localStorage.setItem('balloon3.board1.best.v1', String(d)); } catch (e) {} }
   }
   draw(now) {
     const gg = this.gg; gg.clear();
@@ -163,40 +250,42 @@ class Board1 extends Phaser.Scene {
     const fx = this.fx; fx.clear();
     this.pops = this.pops.filter((p) => now - p.t < 350);
     for (const p of this.pops) { const k = (now - p.t) / 350; fx.lineStyle(3, p.c, 1 - k).strokeCircle(p.x, p.y, C.radius + k * (p.big ? 50 : 26)); }
-    document.getElementById('hud').textContent = `Hits ${this.hits} · Misses ${this.misses}`;
+    this.saveBest();
+    document.getElementById('hud').textContent = C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`;
+    let msg = document.getElementById('msg');
+    if (!msg) { msg = document.createElement('div'); msg.id = 'msg'; msg.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:4;padding:14px 22px;border-radius:14px;background:rgba(15,18,16,.85);border:2px solid #f2d36b;color:#f2d36b;font:700 22px system-ui,sans-serif;pointer-events:none'; document.getElementById('game').appendChild(msg); }
+    msg.textContent = this.msg ? this.msg.text : ''; msg.style.display = this.msg ? 'block' : 'none';
   }
   autopilot() {   // test driver: run right, hop obstacles and pits, and (auto=1) tap the balloon back up when it gets low
-    const gb = this.guy.body, x = gb.center.x, b = this.b, f = 1;
+    const gb = this.guy.body, x = gb.center.x, b = this.b, f = AUTO === 'back' ? -1 : 1;   // 5.11.1 test driver: auto=back walks left from the end wall
     let J = false;
-    const wall = this.solidAt(x + 34, gb.bottom - 6) || this.solidAt(x + 34, gb.y + 10);
-    const pit = (!this.solidAt(x + 40, gb.bottom + 6) || !this.solidAt(x + 70, gb.bottom + 6)) && this.onGround();
+    const wall = this.solidAt(x + 34 * f, gb.bottom - 6) || this.solidAt(x + 34 * f, gb.y + 10);
+    const pit = (!this.solidAt(x + 40 * f, gb.bottom + 6) || !this.solidAt(x + 70 * f, gb.bottom + 6)) && this.onGround();
     if (wall || pit) J = true;
     if (AUTO === '1' && b && b.alive && b.vy > 0 && b.y > gb.y - 150 && Math.abs(b.x - x) < 60) J = true;
     if (this.autoHeld && !this.onGround()) J = gb.velocity.y < 0;   // hold to the top of the jump
     this.autoHeld = J || (!this.onGround() && this.autoHeld);
     if (this.onGround() && !J) this.autoHeld = false;
-    const R = AUTO !== 'stand' && x < C.levelW - 260;
-    return { L: false, R: R && f > 0, J };
+    const go = AUTO !== 'stand' && (f > 0 ? x < C.levelW - 260 : x > C.startX + 20);
+    return { L: go && f < 0, R: go && f > 0, J };
   }
 }
 
-// touch + mouse pad
-for (const [id, k] of [['bLeft', 'left'], ['bRight', 'right'], ['bJump', 'jump']]) {
-  const el = document.getElementById(id);
-  const on = (e) => { e.preventDefault(); input[k] = true; el.classList.add('on'); };
-  const off = (e) => { e.preventDefault(); input[k] = false; el.classList.remove('on'); };
-  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
-}
 // tune panel
 const tune = document.getElementById('tune');
+function saveTune() { const s = { popRestarts: !!C.popRestarts }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
 function buildTune() {
   tune.innerHTML = '';
   for (const [k, label, lo, hi, step] of TUNE) {
     const l = document.createElement('label'); l.innerHTML = `${label} <span></span><input type="range" min="${lo}" max="${hi}" step="${step}">`;
     const inp = l.querySelector('input'), sp = l.querySelector('span'); inp.value = C[k]; sp.textContent = C[k]; inp.dataset.k = k;
-    inp.addEventListener('input', () => { C[k] = +inp.value; sp.textContent = inp.value; const s = {}; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} });
+    inp.addEventListener('input', () => { C[k] = +inp.value; sp.textContent = inp.value; saveTune(); });
     tune.appendChild(l);
   }
+  const tg = document.createElement('label'); tg.innerHTML = `Pop restarts the run <input type="checkbox" id="tPop" style="float:right">`;
+  tg.querySelector('input').checked = !!C.popRestarts;
+  tg.querySelector('input').addEventListener('change', (e) => { C.popRestarts = e.target.checked; saveTune(); });
+  tune.appendChild(tg);
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = '<button type="button" id="tReset">Reset</button><button type="button" id="tClose">Close</button>';
   tune.appendChild(row);
@@ -213,6 +302,6 @@ const game = new Phaser.Game({
   input: { activePointers: 3 }, scene: [Board1],
 });
 window.__board1 = {
-  game, cfg: C,
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view() }; },
+  game, cfg: C, solids: SOLIDS,
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view() }; },
 };
