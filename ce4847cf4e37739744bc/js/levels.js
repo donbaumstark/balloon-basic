@@ -4,7 +4,7 @@
 // stores four on/off switches in balloon3.levels.v1. Missing keys default on,
 // except level 1 starts with obstacles and ground gems off (Don, Dec 1 2026).
 // No progression or player level select yet.
-import { STORAGE_LEVELS } from './config.js?v=20261201v5ckh';
+import { STORAGE_LEVELS } from './config.js?v=20261201v5cki';
 
 export const LEVEL_MIN = 1;
 export const LEVEL_MAX = 100;
