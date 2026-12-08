@@ -7,10 +7,10 @@
 // cannot afford, and the button shows it. First / basic items stay free;
 // upgrades cost. Prereqs are enforced. Path B buys only what it can afford
 // (no panel, no clock hold) so 15/15 stays intact. Dean is left alone.
-import { GEAR, GLASSES, AIRPODS, STORE, FAKE_DAY } from './config.js?v=20261201v5cki';
-import { fmtMoney } from './pay.js?v=20261201v5cki';
-import { playTick } from './sound.js?v=20261201v5cki';
-import { setGlasses, setBuds, getGlasses } from './character.js?v=20261201v5cki';
+import { GEAR, GLASSES, AIRPODS, STORE, FAKE_DAY } from './config.js?v=20261201v5ckj';
+import { fmtMoney } from './pay.js?v=20261201v5ckj';
+import { playTick } from './sound.js?v=20261201v5ckj';
+import { setGlasses, setBuds, getGlasses } from './character.js?v=20261201v5ckj';
 
 const C = () => STORE || {};
 

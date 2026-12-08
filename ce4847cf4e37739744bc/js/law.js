@@ -2,9 +2,9 @@
 // Take one to save game time; there is a chance of a ticket (money and/or stress).
 // Leaving it is always legal and safe. Gear never changes the catch chance.
 // Path A takes them; Path B skips them. Dean is left alone. No violence.
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, LAW, SCROLL } from './config.js?v=20261201v5cki';
-import { pathsRng } from './paths.js?v=20261201v5cki';
-import { playTick } from './sound.js?v=20261201v5cki';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, LAW, SCROLL } from './config.js?v=20261201v5ckj';
+import { pathsRng } from './paths.js?v=20261201v5ckj';
+import { playTick } from './sound.js?v=20261201v5ckj';
 
 const C = () => LAW || {};
 
