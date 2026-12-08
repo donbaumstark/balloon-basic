@@ -224,7 +224,7 @@ export function attachScroll(proto) {
       if (it.state === 'waiting') this.mdTodayDrop(it);
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
       if (b && (it.state === 'up' || it.state === 'waiting')) { if (b.mdScrollFree) this.mdScrollFreeKeep(b); else this.mdScrollHover(b, it, time); }
-      if ((it.state === 'up' || it.state === 'waiting') && !(b && b.mdScrollFree && (S.bounce || {}).freeNoMiss !== false) && this.mdScrollCamX() + (S.leftWall || 16) > this.mdScrollMissX(it) + 4) {   // 5.10.14: a bounced (free) balloon stays in play until it is caught (SCROLL.bounce.freeNoMiss)
+      if ((it.state === 'up' || it.state === 'waiting') && !(b && b.mdScrollFree && (S.bounce || {}).freeNoMiss !== false && this.mdScrollGoldEnd()) && this.mdScrollCamX() + (S.leftWall || 16) > this.mdScrollMissX(it) + 4) {   // 5.10.14: on Dean's scroller, a bounced (free) balloon stays in play until it is caught (SCROLL.bounce.freeNoMiss); other scrollers unchanged
         if (typeof this.mdTodayLeave === 'function') this.mdTodayLeave(it, false);
         it.state = 'lost'; it.missed = true;
         if (typeof this.mdTodayUi === 'function') this.mdTodayUi();
