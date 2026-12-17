@@ -1,9 +1,9 @@
 // 5.11.0 Board 1: a side-scrolling balloon-feel sandbox. One balloon, plain blocks.
 // Reuses the shared guy drawing (character.js drawKid, two working arms), the shared GUY box/gravity and FEEL walk/bounce numbers (config.js, read only).
 // New here: the plain level, the balloon float/follow, the tune panel. No shared file is edited, so My Day is unchanged.
-import { GUY, FEEL } from '../js/config.js?v=20261201v5ckr';
-import { getSettings } from '../js/settings.js?v=20261201v5ckr';
-import { drawKid } from '../js/character.js?v=20261201v5ckr';
+import { GUY, FEEL } from '../js/config.js?v=20261201v5cks';
+import { getSettings } from '../js/settings.js?v=20261201v5cks';
+import { drawKid } from '../js/character.js?v=20261201v5cks';
 
 // Every number is a dial. The tune panel edits the ones listed in TUNE; they save in localStorage (balloon3.board1.v1). URL ?key=value also overrides.
 export const BOARD1 = {
