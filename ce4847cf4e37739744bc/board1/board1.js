@@ -57,6 +57,23 @@ export const BOARD1 = {
   walkerThumpHz: 160,    // 5.11.4: stomp thump start pitch (Hz); it drops to half
   walkerVolume: 0.18,    // 5.11.4: stomp thump volume (0-1)
   walkerTripText: 'Tripped! Starting over',   // 5.11.4: message on a side trip
+  flagOn: true,          // 5.11.5: finish flag pole near the end of Board 1. false (or ?flagOn=0) = 5.11.4, no flag, no win
+  flagX: 3560,           // 5.11.5: flag pole center x (after the stairs and the last walker, before the end wall at 3660)
+  flagPoleH: 300,        // 5.11.5: flag pole height above the ground (px)
+  flagPoleW: 6,          // 5.11.5: flag pole width (px)
+  flagBannerW: 46,       // 5.11.5: banner width, hanging to the right of the pole (px)
+  flagBannerH: 32,       // 5.11.5: banner height (px)
+  flagWaveHz: 1.2,       // 5.11.5: banner wave speed (cycles per second)
+  flagWavePx: 3,         // 5.11.5: banner wave size (px)
+  flagReach: 16,         // 5.11.5: extra reach around the pole for his body to touch it (px)
+  flagRequireBalloon: true,   // 5.11.5: the flag only clears the board while the balloon is still up
+  flagDropMs: 700,       // 5.11.5: how long the banner takes to slide down the pole on a clear (ms)
+  flagSkin: 'flag',      // 5.11.5: what the finish looks like: 'flag' now; 'door' draws a front door (end of day) (reskin later)
+  flagFanfareHz: 523,    // 5.11.5: fanfare first note (Hz); the other notes are 1.25x, 1.5x and 2x
+  flagVolume: 0.16,      // 5.11.5: fanfare volume (0-1)
+  flagAgainDelayMs: 600, // 5.11.5: Play Again ignores taps and keys for this long after the clear, so the touch that reached the flag doesn't restart (ms)
+  flagCelebrateRise: 160,   // 5.11.5: during the win screen the balloon floats back up when it sinks this close to the ground (px)
+  flagClearText: 'Board 1 Clear!',   // 5.11.5: win banner title
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -77,8 +94,9 @@ const TUNE = [
 ];
 const KEY = 'balloon3.board1.v1';
 const DEF = { ...BOARD1 };
-try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; if (typeof s.coinsOn === 'boolean') BOARD1.coinsOn = s.coinsOn; if (typeof s.walkersOn === 'boolean') BOARD1.walkersOn = s.walkersOn; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; if (typeof s.coinsOn === 'boolean') BOARD1.coinsOn = s.coinsOn; if (typeof s.walkersOn === 'boolean') BOARD1.walkersOn = s.walkersOn; if (typeof s.flagOn === 'boolean') BOARD1.flagOn = s.flagOn; } catch (e) {}
 { const v = new URLSearchParams(location.search).get('coinSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.coinSkin = v; }   // 5.11.3: ?coinSkin=money
+{ const v = new URLSearchParams(location.search).get('flagSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.flagSkin = v; }   // 5.11.5: ?flagSkin=door
 { const v = new URLSearchParams(location.search).get('walkerSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.walkerSkin = v; }   // 5.11.4: ?walkerSkin=stool
 const QS = new URLSearchParams(location.search);
 for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
@@ -93,7 +111,7 @@ const SOLIDS = [
   H(840, 64, 70), H(1010, 64, 105), H(1320, 64, 130), H(1760, 64, 130),   // 5.11.1: pipes 140 -> 130, under the jump height x jumpFit   // pipes
   ...[1, 2, 3].map((i) => H(2860 + i * 40, 40, 36 * i)), H(2980, 240, 108),   // stairs up to a top platform (5.11.1: the 144 and 180 steps were too tall to jump back up)
   ...[2, 1].map((i, k) => H(3220 + k * 40, 40, 36 * i)),   // stairs down on the right side, so he can climb back
-  H(C.levelW - 40, 40, 360),   // the end wall (no win: this is a sandbox)
+  H(C.levelW - 40, 40, 360),   // the end wall (5.11.5: the flag pole at flagX 3560, before the wall, is the finish)
 ];
 // 5.11.3: coin centers [x, y]. Starter line, arcs over the pipes and pits, rows above the floating blocks, up and down the stairs, a finish line.
 const COINS = [
@@ -148,16 +166,18 @@ class Board1 extends Phaser.Scene {
     this.bg = this.add.graphics().setDepth(3);
     this.cg = this.add.graphics().setDepth(1);   // 5.11.3: coins
     this.wg = this.add.graphics().setDepth(1);   // 5.11.4: walkers
+    this.fg = this.add.graphics().setDepth(0);   // 5.11.5: flag pole, behind the guy
     this.resetWalkers();
     this.resetCoins();
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
-    this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.run = 1; this.dist = 0; this.ending = false; this.msg = null; try { this.best = +localStorage.getItem('balloon3.board1.best.v1') || 0; } catch (e) { this.best = 0; } this.pose = null; this.pops = [];
+    this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.run = 1; this.dist = 0; this.ending = false; this.cleared = false; this.flagDrop = 0; this.loadWins(); this.msg = null; try { this.best = +localStorage.getItem('balloon3.board1.best.v1') || 0; } catch (e) { this.best = 0; } this.pose = null; this.pops = [];
     const cam = this.cameras.main; cam.setBounds(0, 0, C.levelW, C.worldH); cam.startFollow(this.guy, true, 0.15, 0.15);
     this.keys = this.input.keyboard.addKeys({ left: 'LEFT', right: 'RIGHT', a: 'A', d: 'D', up: 'UP', w: 'W', space: 'SPACE' });
     this.fit(); this.scale.on('resize', () => this.fit());
     this.bindTouch();
     this.spawn();
+    this.runStartAt = this.time.now;   // 5.11.5: clear-time clock
   }
   // 5.11.1: the game's established touch controls (main.js bindInput), copied: hold / drag a finger = run toward it; a quick tap = side hop in his running (or last facing) direction; a tap during a hop = air nudge toward that half.
   bindTouch() {
@@ -237,6 +257,7 @@ class Board1 extends Phaser.Scene {
     if (AUTO && !kAxis && this.steer.id === null) { const a = this.autopilot(); want = (a.R ? 1 : 0) - (a.L ? 1 : 0); tv = want * C.run; AJ = a.J; }
     const ground = this.onGround(); if (ground) this.lastGround = now;
     if (this.hopping && ground && now - this.hopAt > 80) this.hopping = false;
+    if (this.cleared) { want = 0; tv = 0; AJ = false; this.steer.id = null; }   // 5.11.5: no steering during the win screen
     if (now < (this.stumbleUntil || 0)) body.setVelocityX(this.stumbleDir * C.walkerKnockPx);   // 5.11.4: stumble knockback holds for walkerStumbleMs
     else if (this.hopping) body.setVelocityX(this.hopVx);
     else {
@@ -255,7 +276,8 @@ class Board1 extends Phaser.Scene {
       if (C.popRestarts) this.endRun(now); else body.reset(C.startX, G - GUY.height / 2);
     }
     this.stepBalloon(dt, now);
-    if (!this.ending) this.stepCoins(now);   // 5.11.3
+    if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
+    this.stepFlag(now);   // 5.11.5
     this.stepWalkers(dt, now);   // 5.11.4
     this.prevGuyBottom = body.bottom;
     this.draw(now);
@@ -263,6 +285,9 @@ class Board1 extends Phaser.Scene {
   stepBalloon(dt, now) {
     const b = this.b; if (!b.alive) return;
     const gb = this.guy.body, r = C.radius, top = this.topY();
+    if (this.cleared && b.y + r >= G - C.flagCelebrateRise) {   // 5.11.5: win screen celebration: the balloon floats back up before it can reach the ground, so it never pops
+      b.vy = -Math.sqrt(2 * C.riseG * Math.max(C.minRise, b.y - top)); b.mode = 'rise'; b.restOn = null;
+    }
     // hit: hands (last drawn pose) or head inside reach
     const pts = [[gb.center.x, gb.y + 16]];
     if (this.pose && this.pose.hand) for (const s of ['-1', '1']) { const h = this.pose.hand[s]; if (h) pts.push([h.x, h.y]); }
@@ -375,12 +400,12 @@ class Board1 extends Phaser.Scene {
   stepWalkers(dt, now) {
     if (!C.walkersOn) { this.drawWalkers(now); return; }
     const hw = C.walkerW / 2;
-    if (!this.ending) for (const w of this.walkers) {
+    if (!this.ending && !this.cleared) for (const w of this.walkers) {   // 5.11.5: walkers pause on the win screen
       if (w.state !== 'walk') { if (w.state === 'squashed' && now - w.squashAt >= C.walkerSquashMs) w.state = 'gone'; continue; }
       const nx = w.x + w.dir * C.walkerSpeed * dt;
       if (this.walkerBlocked(nx + w.dir * hw)) w.dir = -w.dir; else w.x = nx;
     }
-    if (!this.ending) this.hitWalkers(now);
+    if (!this.ending && !this.cleared) this.hitWalkers(now);
     this.drawWalkers(now);
   }
   hitWalkers(now) {
@@ -438,12 +463,13 @@ class Board1 extends Phaser.Scene {
     for (const p of this.walkerFx) { const k = (now - p.t) / C.walkerFxMs; g.lineStyle(2, 0xffe0b0, 1 - k); for (let i = 0; i < 5; i++) { const a = -Math.PI + i * Math.PI / 4; g.lineBetween(p.x + Math.cos(a) * (8 + k * 10), p.y + Math.sin(a) * (8 + k * 10), p.x + Math.cos(a) * (12 + k * 16), p.y + Math.sin(a) * (12 + k * 16)); } }
   }
   pop(now) {
+    if (this.cleared) return;   // 5.11.5: the balloon never pops on the win screen
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });
     if (C.popRestarts) { this.endRun(now); return; }
     this.time.delayedCall(C.respawnMs, () => this.spawn());
   }
   endRun(now, text = 'Popped! Starting over') {   // 5.11.1: the run is over. Show the message, then reset him, the balloon and the camera to the start (run + 1)
-    if (this.ending) return;
+    if (this.ending || this.cleared) return;   // 5.11.5: no restart during the win screen
     this.ending = true; this.b.alive = false;
     this.saveBest();
     this.msg = { text, until: now + C.popMsgMs };   // 5.11.4: a walker trip passes 'Tripped! Starting over'
@@ -455,7 +481,99 @@ class Board1 extends Phaser.Scene {
       this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
       const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
       this.spawn();
+      this.runStartAt = this.time.now; this.flagDrop = 0;   // 5.11.5: restart the clear-time clock
     });
+  }
+  // 5.11.5 flag and finish line
+  loadWins() { try { const w = JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}'); this.clears = +w.clears || 0; this.bestClearMs = +w.bestMs || 0; } catch (e) { this.clears = 0; this.bestClearMs = 0; } }
+  stepFlag(now) {
+    if (!C.flagOn) { this.fg.clear(); return; }
+    if (this.cleared) {
+      this.flagDrop = Math.min(1, (now - this.clearAt) / Math.max(1, C.flagDropMs));
+      this.drawFlag(this.fg, now);
+      return;
+    }
+    if (!this.ending) {
+      const gb = this.guy.body, pad = C.flagPoleW / 2 + C.flagReach;
+      const hitX = gb.right >= C.flagX - pad && gb.left <= C.flagX + pad;
+      const hitY = gb.bottom > G - C.flagPoleH && gb.top < G;
+      if (hitX && hitY && (!C.flagRequireBalloon || (this.b && this.b.alive))) this.clearBoard(now);
+    }
+    this.drawFlag(this.fg, now);
+  }
+  clearBoard(now) {   // 5.11.5: touching the flag with the balloon up clears Board 1. The win screen stays until Play Again.
+    if (this.cleared || this.ending) return;
+    this.cleared = true; this.clearAt = now; this.flagDrop = 0;
+    this.clearMs = Math.max(0, now - (this.runStartAt == null ? now : this.runStartAt));
+    this.clearRun = this.run; this.guy.body.setVelocityX(0); this.hopping = false; this.steer.id = null;
+    this.clears = (this.clears || 0) + 1;
+    if (!this.bestClearMs || this.clearMs < this.bestClearMs) this.bestClearMs = this.clearMs;
+    try { localStorage.setItem('balloon3.board1.wins.v1', JSON.stringify({ clears: this.clears, bestMs: Math.round(this.bestClearMs) })); } catch (e) {}
+    if (getSettings().sound !== false) this.flagFanfare();
+    this.showWin();
+  }
+  fmtT(ms) { return (ms / 1000).toFixed(1) + 's'; }
+  showWin() {
+    let w = document.getElementById('win');
+    if (!w) {
+      w = document.createElement('div'); w.id = 'win';
+      w.style.cssText = 'position:absolute;left:50%;top:10%;transform:translate(-50%,0);z-index:6;min-width:220px;padding:18px 22px;border-radius:16px;background:rgba(15,18,16,.9);border:2px solid #f2d36b;color:#eceae4;font:600 17px system-ui,sans-serif;text-align:center;line-height:1.5';
+      w.innerHTML = '<div id="winTitle" style="font:800 26px system-ui,sans-serif;color:#f2d36b;margin-bottom:6px"></div><div id="winBody"></div><button type="button" id="winAgain" style="margin-top:12px;padding:10px 22px;border-radius:10px;border:0;background:#f2d36b;color:#1a1d1a;font:800 17px system-ui,sans-serif">Play Again</button><div style="font-size:12px;color:#9a9890;margin-top:6px">or tap, Space or Enter</div>';
+      document.getElementById('game').appendChild(w);
+      w.querySelector('#winAgain').addEventListener('click', (e) => { e.stopPropagation(); this.playAgain(true); });
+      w.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      w.addEventListener('pointerup', (e) => { e.stopPropagation(); if (e.target.id !== 'winAgain') this.playAgain(); });
+      this.input.on('pointerup', () => this.playAgain());
+      this.input.keyboard.on('keydown', (e) => { if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) this.playAgain(); });
+    }
+    w.querySelector('#winTitle').textContent = C.flagClearText;
+    w.querySelector('#winBody').innerHTML = `Run ${this.clearRun} · Time ${this.fmtT(this.clearMs)}` + (C.coinsOn ? `<br>Coins ${this.coinCount}/${this.coins.length}` : '') + `<br><span style="color:#9a9890">Clears ${this.clears} · Best ${this.bestClearMs ? this.fmtT(this.bestClearMs) : '-'}</span>`;
+    w.style.display = 'block';
+  }
+  playAgain(force) {   // 5.11.5: fresh run from the win screen (run + 1): guy, balloon, coins, walkers, flag, timer and camera reset
+    if (!this.cleared) return;
+    const now = this.time.now;
+    if (!force && now - this.clearAt < C.flagAgainDelayMs) return;
+    this.cleared = false; this.flagDrop = 0; this.run = (this.run || 1) + 1; this.dist = 0; this.pops = [];
+    const w = document.getElementById('win'); if (w) w.style.display = 'none';
+    this.resetCoins(); this.resetWalkers(); this.stumbleUntil = 0;
+    this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
+    const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
+    this.spawn(); this.runStartAt = this.time.now;
+  }
+  flagFanfare() {   // 5.11.5: short rising four-note fanfare, generated (no audio file)
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, f = C.flagFanfareHz;
+    [[1, 0, 0.14], [1.25, 0.13, 0.14], [1.5, 0.26, 0.14], [2, 0.39, 0.5]].forEach(([m, d, len]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * m, t + d);
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, C.flagVolume), t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+      o.connect(g).connect(ctx.destination); o.start(t + d); o.stop(t + d + len + 0.02);
+    });
+  }
+  drawFlag(g, now) {   // 5.11.5 reskin hook: flagSkin picks the look; the touch and clear stay the same
+    g.clear();
+    const x = C.flagX, drop = this.flagDrop || 0;
+    if (C.flagSkin === 'door') {   // front door (end of day): the door swings open on a clear
+      const dw = Math.max(40, C.flagBannerW * 1.4), dh = C.flagPoleH * 0.62, top = G - dh;
+      g.fillStyle(0x5a4a3a, 1).fillRect(x - dw / 2 - 6, top - 6, dw + 12, dh + 6);
+      const open = 1 - drop * 0.75;
+      g.fillStyle(drop > 0 ? 0x2a2018 : 0xb5763c, 1).fillRect(x - dw / 2, top, dw, dh);
+      g.fillStyle(0xc98a4b, 1).fillRect(x - dw / 2, top, dw * open, dh);
+      g.lineStyle(2, 0x6b4420, 1).strokeRect(x - dw / 2 + 6, top + 8, dw * open - 12, dh * 0.38);
+      g.fillStyle(0xf2d36b, 1).fillCircle(x - dw / 2 + dw * open - 8, top + dh * 0.52, 3.5);
+      return;
+    }
+    const top = G - C.flagPoleH, pw = C.flagPoleW;
+    g.fillStyle(0x6b6f6b, 1).fillRect(x - pw * 1.6, G - 8, pw * 3.2, 8);   // base
+    g.fillStyle(0xd9dde0, 1).fillRect(x - pw / 2, top, pw, C.flagPoleH - 4);
+    g.lineStyle(1, 0x8a9096, 1).strokeRect(x - pw / 2, top, pw, C.flagPoleH - 4);
+    g.fillStyle(0xf2c230, 1).fillCircle(x, top, pw * 1.6);   // cap
+    // pennant banner to the right of the pole, waving; slides down the pole on a clear
+    const bh = C.flagBannerH, bw = C.flagBannerW, y0 = top + 8 + drop * (C.flagPoleH - bh - 24);
+    const wv = Math.sin(now / 1000 * Math.PI * 2 * C.flagWaveHz) * C.flagWavePx;
+    const pts = [{ x: x + pw / 2, y: y0 }, { x: x + pw / 2 + bw, y: y0 + bh / 2 + wv }, { x: x + pw / 2, y: y0 + bh }];
+    g.fillStyle(0xe53935, 1).fillPoints(pts, true);
+    g.lineStyle(1.5, 0x8e1f1c, 1).strokePoints(pts, true);
   }
   saveBest() {
     const d = Math.round(Math.max(0, this.dist || 0));
@@ -499,7 +617,7 @@ class Board1 extends Phaser.Scene {
 
 // tune panel
 const tune = document.getElementById('tune');
-function saveTune() { const s = { popRestarts: !!C.popRestarts, coinsOn: !!C.coinsOn, walkersOn: !!C.walkersOn }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+function saveTune() { const s = { popRestarts: !!C.popRestarts, coinsOn: !!C.coinsOn, walkersOn: !!C.walkersOn, flagOn: !!C.flagOn }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
 function buildTune() {
   tune.innerHTML = '';
   for (const [k, label, lo, hi, step] of TUNE) {
@@ -520,6 +638,10 @@ function buildTune() {
   tw.querySelector('input').checked = !!C.walkersOn;
   tw.querySelector('input').addEventListener('change', (e) => { C.walkersOn = e.target.checked; saveTune(); });
   tune.appendChild(tw);
+  const tf = document.createElement('label'); tf.innerHTML = `Flag <input type="checkbox" id="tFlag" style="float:right">`;   // 5.11.5
+  tf.querySelector('input').checked = !!C.flagOn;
+  tf.querySelector('input').addEventListener('change', (e) => { C.flagOn = e.target.checked; saveTune(); });
+  tune.appendChild(tf);
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = '<button type="button" id="tReset">Reset</button><button type="button" id="tClose">Close</button>';
   tune.appendChild(row);
@@ -537,5 +659,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS,
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: C.flagX, skin: C.flagSkin, drop: s.flagDrop || 0 }, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
