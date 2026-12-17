@@ -96,6 +96,24 @@ export const BOARD1 = {
   cratePushSpeed: 110,   // 5.11.7: how fast a crate slides while he walks into its side (px/s)
   crateStopAtPit: true,  // 5.11.7: a crate stops at pit edges (and level bounds) so it never falls into a pit
   crateSideSlack: 4,     // 5.11.7: how close his side must be to a crate side to push it (px)
+  board3WalkerMul: 1.25, // 5.11.8: Board 3 walkers patrol at walkerSpeed x this (brisker than Board 2)
+  board3LevelW: 4200,    // 5.11.8: Board 3 width (px)
+  board3FlagX: 4060,     // 5.11.8: Board 3 flag pole center x (before the end wall at 4160)
+  board3Sky: 0xe8894a,   // 5.11.8: Board 3 palette, a warm sunset / amber sky
+  board3Ground: 0x6e4636,
+  board3Block: 0xd9a05b,
+  board3Pipe: 0x8a4f7d,
+  board3Stair: 0x9c6a4a,
+  board3Wall: 0x5e3a30,
+  board2UnlockClearText: 'Board 2 Clear! Board 3 Unlocked!',   // 5.11.8: Board 2 win title on the first clear
+  board3ClearText: 'Board 3 Clear!',   // 5.11.8: Board 3 win title
+  lockedHint3Text: 'Clear Board 2 to unlock Board 3',   // 5.11.8: note when tapping locked Board 3
+  hazardsOn: true,       // 5.11.8: dedicated balloon hazards (Board 3 only). false (or ?hazardsOn=0) hides them
+  hazardPopsBalloon: true,   // 5.11.8: the balloon pops at once when it touches a hazard (regular object tops stay safe)
+  hazardTripsGuy: false, // 5.11.8: false = a balloon-only hazard: he can jump or walk past it without tripping. true (?hazardTripsGuy=1) = touching it trips him
+  hazardSkin: 'auto',    // 5.11.8: 'auto' = 'spikes' in Classic, 'cactus' in My World; 'spikes' or 'cactus' forces one look (?hazardSkin=cactus)
+  hazardW: 36,           // 5.11.8: hazard width (px)
+  hazardH: 26,           // 5.11.8: hazard height above the surface it sits on (px)
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -130,6 +148,7 @@ function applyTheme() {
   for (const k of Object.keys(sk)) { const v = q.get(k); BOARD1[k] = (v && /^[a-z]+$/.test(v)) ? v : sk[k]; }
 }
 applyTheme();
+{ const v = new URLSearchParams(location.search).get('hazardSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.hazardSkin = v; }   // 5.11.8: ?hazardSkin=cactus
 const QS = new URLSearchParams(location.search);
 for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
 const AUTO = QS.get('auto');   // test only: auto=1 runs and keeps it up; auto=run runs and never hits; auto=stand stands still
@@ -232,23 +251,105 @@ const WALKERS_B2 = [
 const CRATES_B2 = [1600, 3330];   // 5.11.7: two crates on open flat stretches: after pipe 3 (before pit 2 at 1680), and after pit 4 before pipe 5
 const COLORS_B2 = { sky: C.board2Sky, ground: C.board2Ground, block: C.board2Block, pipe: C.board2Pipe, stair: C.board2Stair, wall: C.board2Wall };
 
-// 5.11.6: data-driven boards. Adding Board 3 later is one more entry.
+
+// 5.11.8 Board 3: a warm sunset course, 4200 px wide. 4 pits (110 wide), pipes of varied heights (72-126), elevated platforms by the start and
+// along the way (undersides above his head), floating blocks, stairs up to a top platform and back down, 2 crates, and the finish flag before the end wall.
+// First dedicated balloon hazards: small hazards on select platform / block tops. They pop the balloon on touch; every regular object top stays safe.
+const B3W = C.board3LevelW;
+const SOLIDS_B3 = [
+  [0, G, 920, 200], [1030, G, 830, 200], [1970, G, 750, 200], [2830, G, 650, 200], [3590, G, B3W - 3590, 200],   // ground (4 pits: 920, 1860, 2720, 3480; each 110 wide)
+  [260, G - 116, 120, 22], [430, G - 132, 120, 22],        // elevated platforms by the start (bottoms 94 and 110 above the ground, above his 84 px head)
+  [1040, G - 118, 90, 24], [1340, G - 128, 110, 24],        // floating blocks after pit 1
+  [2000, G - 116, 110, 22], [2240, G - 130, 120, 22],       // floating blocks after pit 2
+  H(600, 56, 72), H(1160, 60, 94), H(1580, 64, 120),       // pipes
+  H(2120, 58, 82), H(2500, 64, 126),                       // pipes
+  H(3660, 60, 100), H(3880, 64, 124),                      // pipes
+  H(3060, 40, 36), H(3100, 40, 72), H(3140, 40, 108),       // stairs up
+  H(3180, 180, 108),                                       // top platform
+  H(3360, 40, 72), H(3400, 40, 36),                        // stairs down
+  H(B3W - 40, 40, 360),                                    // end wall
+];
+const KIND_B3 = ['ground', 'ground', 'ground', 'ground', 'ground', 'block', 'block', 'block', 'block', 'block', 'block',
+  'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'stair', 'stair', 'stair', 'stair', 'stair', 'stair', 'wall'];
+// 5.11.8 Board 3 coins: starter line, over the platforms and blocks, arcs over pipes and pits, up and down the stairs, finish line.
+const COINS_B3 = [
+  [170, 440], [205, 440], [238, 440],                      // starter line (before the first platform at 260)
+  [290, 320], [320, 316], [350, 320],                      // over platform 1
+  [460, 304], [490, 300], [520, 304],                      // over platform 2
+  [572, 376], [628, 344], [684, 376],                      // arc over pipe 1
+  [945, 380], [975, 350], [1005, 380],                     // arc over pit 1
+  [1060, 318], [1085, 314], [1110, 318],                   // over block 1
+  [1132, 354], [1190, 318], [1248, 354],                   // arc over pipe 2
+  [1365, 308], [1395, 304], [1425, 308],                   // over block 2
+  [1552, 330], [1612, 292], [1672, 330],                   // arc over pipe 3
+  [1885, 380], [1915, 350], [1945, 380],                   // arc over pit 2
+  [2025, 320], [2055, 316], [2085, 320],                   // over block 3
+  [2092, 326], [2149, 334], [2206, 366],                   // arc over pipe 4
+  [2265, 306], [2300, 302], [2335, 306],                   // over block 4
+  [2472, 324], [2532, 286], [2592, 324],                   // arc over pipe 5
+  [2745, 380], [2775, 350], [2805, 380],                   // arc over pit 3
+  [3080, 402], [3120, 366], [3160, 330],                   // stairs up
+  [3210, 330], [3270, 325], [3330, 330],                   // top platform
+  [3380, 366], [3420, 402],                                // stairs down
+  [3505, 380], [3535, 350], [3565, 380],                   // arc over pit 4
+  [3632, 350], [3690, 318], [3748, 350],                   // arc over pipe 6
+  [3852, 326], [3912, 288], [3972, 326],                   // arc over pipe 7
+  [3990, 440], [4020, 440], [4045, 440],                   // finish line
+  [760, 440], [800, 440], [845, 440],                      // 5.11.8: extra ground coins after pipe 1
+  [1250, 440], [1285, 440], [1480, 440], [1515, 440],       // after pipe 2, before pipe 3
+  [1730, 440], [1840, 440],                                // after pipe 3, before pit 2
+  [2200, 440], [2400, 440], [2640, 440],                   // after pipe 4, after block 4, after pipe 5
+  [2880, 440], [3000, 440],                                // after pit 3, before the stairs
+  [3455, 440], [3615, 440],                                // after the stairs, after pit 4
+  [3795, 440], [3830, 440],                                // between pipes 6 and 7
+];
+// 5.11.8 Board 3 walkers: 10, on open ground stretches, none near the start (startX 120).
+const WALKERS_B3 = [
+  [450, -1], [800, 1],          // start stretch, before and after pipe 1
+  [1280, -1], [1460, 1],        // after pit 1, before pipe 3
+  [1710, -1],                   // after pipe 3, before the crate at 1780
+  [2380, -1],                   // after pipe 4, before pipe 5
+  [2640, 1],                    // after pipe 5, before pit 3
+  [2870, 1],                    // after pit 3, before the crate at 2920
+  [3800, -1],                   // after pit 4, between pipes 6 and 7
+  [4010, 1],                    // after pipe 7, before the flag
+];
+const CRATES_B3 = [1780, 2920];   // 5.11.8: two crates on open flat stretches: after pipe 3 (before pit 2 at 1860), and after pit 3 before the stairs
+// 5.11.8 Board 3 hazards: [center x, surface top y]. On select platform / block tops, well away from the spawn (120) and never on a mandatory jump path.
+const HAZARDS_B3 = [
+  [320, G - 116],    // platform 1
+  [490, G - 132],    // platform 2
+  [1395, G - 128],   // block 2
+  [2055, G - 116],   // block 3
+  [2300, G - 130],   // block 4
+  [3270, G - 108],   // stairs top platform
+];
+const COLORS_B3 = { sky: C.board3Sky, ground: C.board3Ground, block: C.board3Block, pipe: C.board3Pipe, stair: C.board3Stair, wall: C.board3Wall };
+
+// 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
-  { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
+  { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
     keys: { best: 'balloon3.board1.best.v1', coins: 'balloon3.board1.coins.v1', wins: 'balloon3.board1.wins.v1' } },
-  { n: 2, name: 'Board 2', levelW: B2W, flagX: C.board2FlagX, solids: SOLIDS_B2, coins: COINS_B2, walkers: WALKERS_B2, crates: CRATES_B2, colors: COLORS_B2, groundN: 5, kindOf: (i) => KIND_B2[i], walkerMul: C.board2WalkerMul,
+  { n: 2, name: 'Board 2', levelW: B2W, flagX: C.board2FlagX, solids: SOLIDS_B2, coins: COINS_B2, walkers: WALKERS_B2, crates: CRATES_B2, hazards: [], colors: COLORS_B2, groundN: 5, kindOf: (i) => KIND_B2[i], walkerMul: C.board2WalkerMul,
     keys: { best: 'balloon3.board2.best.v1', coins: 'balloon3.board2.coins.v1', wins: 'balloon3.board2.wins.v1' } },
+  { n: 3, name: 'Board 3', levelW: B3W, flagX: C.board3FlagX, solids: SOLIDS_B3, coins: COINS_B3, walkers: WALKERS_B3, crates: CRATES_B3, hazards: HAZARDS_B3, colors: COLORS_B3, groundN: 5, kindOf: (i) => KIND_B3[i], walkerMul: C.board3WalkerMul,
+    keys: { best: 'balloon3.board3.best.v1', coins: 'balloon3.board3.coins.v1', wins: 'balloon3.board3.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
-const UNLOCK_OVERRIDE = QS.get('unlock') === '1';   // 5.11.6: ?unlock=1 opens Board 2 for testing
+function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
+const UNLOCK_OVERRIDE = QS.get('unlock') === '1';   // 5.11.6: ?unlock=1 opens Board 2 for testing (5.11.8: and Board 3)
 function board2Unlocked() { return !C.unlockGate || UNLOCK_OVERRIDE || board1Clears() >= C.unlockClears; }
-const WANT_BOARD = +QS.get('board') === 2 ? 2 : 1;
-const LOCKED_AT_LOAD = WANT_BOARD === 2 && !board2Unlocked();
-const BD = BOARDS[(WANT_BOARD === 2 && !LOCKED_AT_LOAD) ? 1 : 0];
+function board3Unlocked() { return !C.unlockGate || UNLOCK_OVERRIDE || board2Clears() >= C.unlockClears; }   // 5.11.8: Board 3 stays locked until Board 2 has been cleared at least once
+function boardUnlocked(n) { return n === 3 ? board3Unlocked() : n === 2 ? board2Unlocked() : true; }
+const WANT_BOARD = +QS.get('board') === 3 ? 3 : +QS.get('board') === 2 ? 2 : 1;   // 5.11.8: ?board=3
+const LOCKED_AT_LOAD = WANT_BOARD > 1 && !boardUnlocked(WANT_BOARD);
+const BD = BOARDS[LOCKED_AT_LOAD ? 0 : WANT_BOARD - 1];
 const SOLIDS = BD.solids, COINS = BD.coins, WALKERS = BD.walkers, COLORS = BD.colors, kindOf = (i) => BD.kindOf(i, SOLIDS);
 const LW = BD.levelW, FX = BD.flagX;   // current board width and flag x
+const HAZARDS = C.hazardsOn ? (BD.hazards || []) : [];   // 5.11.8
+function lockText(n) { return n === 3 ? C.lockedHint3Text : C.lockedHintText; }   // 5.11.8
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
-  const q = new URLSearchParams(location.search); if (n === 2) q.set('board', '2'); else q.delete('board');
+  const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
   location.search = q.toString() ? '?' + q.toString() : '';
 }
 
@@ -284,7 +385,9 @@ class Board1 extends Phaser.Scene {
       this.crateGroup.add(r);
       this.crates.push({ x, startX: x, w: sz, h: sz, go: r, rect: [x, G - sz, sz, sz] });
     }
-    this.physics.add.collider(this.guy, this.crateGroup);   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
+    this.physics.add.collider(this.guy, this.crateGroup);
+    this.hg = this.add.graphics().setDepth(1);   // 5.11.8: balloon hazards
+    this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
     this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.run = 1; this.dist = 0; this.ending = false; this.cleared = false; this.flagDrop = 0; this.loadWins(); this.msg = null; try { this.best = +localStorage.getItem(BD.keys.best) || 0; } catch (e) { this.best = 0; } this.pose = null; this.pops = [];
@@ -396,6 +499,7 @@ class Board1 extends Phaser.Scene {
     if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
     this.stepFlag(now);   // 5.11.5
     this.stepCrates(dt, now);   // 5.11.7: push crates he is walking into
+    this.stepHazards(now);   // 5.11.8
     this.stepWalkers(dt, now);   // 5.11.4
     this.prevGuyBottom = body.bottom;
     this.draw(now);
@@ -430,6 +534,7 @@ class Board1 extends Phaser.Scene {
     b.x += (b.vx + swayV) * dt;
     const v = this.view(), lo = v.x0 + r + 4, hi = v.x0 + v.w - r - 4;   // 5.11.1: the view edges are soft walls: clamp, drop the outward speed, keep falling
     if (b.x < lo) { b.x = lo; if (b.vx < 0) b.vx = 0; } else if (b.x > hi) { b.x = hi; if (b.vx > 0) b.vx = 0; }
+    if (this.balloonHitsHazard(b)) { this.pop(now); return; }   // 5.11.8: touching a hazard pops the balloon
     // 5.11.2: down a pit pops it. On the ground it pops. On top of an object (block, pipe, stair, wall) it only pops if popOnObjects is on; otherwise it sits and slides off.
     if (b.mode === 'rest' && !C.popOnObjects) {
       const o = b.restOn;
@@ -438,6 +543,7 @@ class Board1 extends Phaser.Scene {
         b.y = o[1] - r;
         if (now - b.restAt >= C.objectRestMs) b.x += b.slideDir * C.objectSlide * dt;
         const off = b.slideDir < 0 ? b.x < o[0] - C.objectEdge : b.x > o[0] + o[2] + C.objectEdge;
+        if (this.balloonHitsHazard(b)) { this.pop(now); return; }   // 5.11.8: sliding into a hazard on the same top
         if (off) { b.mode = 'fall'; b.restOn = null; if (!this.groundUnder(b.x) && b.y - r > C.worldH) this.pop(now); }
         else { const nx = this.solidTopHit(b.x, b.y + r - 1, b.y + r + 1); if (nx && nx !== o && nx[1] <= o[1]) { if (nx[1] >= G - 0.5 && nx[1] === G) this.pop(now); else b.restOn = nx; } }
       }
@@ -451,6 +557,7 @@ class Board1 extends Phaser.Scene {
         else this.landOnObject(b, hitR, now);
       }
     }
+    if (b.alive && b.mode === 'rest' && this.balloonHitsHazard(b)) this.pop(now);   // 5.11.8: a hazard on the object it just landed on
   }
   // 5.11.3 coins
   resetCoins() { this.coins = COINS.map(([x, y]) => ({ x, y, got: false })); this.coinCount = 0; if (this.coinBest == null) { try { this.coinBest = +localStorage.getItem(BD.keys.coins) || 0; } catch (e) { this.coinBest = 0; } } }
@@ -619,6 +726,44 @@ class Board1 extends Phaser.Scene {
       g.fillStyle(0x5a3a1a, 1); for (const [px, py] of [[5, 5], [w - 5, 5], [5, h - 5], [w - 5, h - 5]]) g.fillCircle(x + px, y + py, 1.8);
     }
   }
+  // 5.11.8 balloon hazards (Board 3). A hazard pops the balloon on touch; regular object tops stay safe.
+  hazardSkinNow() { const k = C.hazardSkin; return k === 'cactus' || k === 'spikes' ? k : (C.theme === 'myworld' ? 'cactus' : 'spikes'); }
+  balloonHitsHazard(b) {
+    if (!this.hazards || !this.hazards.length || !C.hazardPopsBalloon || this.cleared) return false;
+    const r = C.radius;
+    return this.hazards.some((h) => { const px = clamp(b.x, h.x, h.x + h.w), py = clamp(b.y, h.y, h.y + h.h); return (b.x - px) ** 2 + (b.y - py) ** 2 < r * r; });
+  }
+  stepHazards(now) {   // draw, and (only if hazardTripsGuy) trip him on touch
+    const g = this.hg; g.clear();
+    if (!this.hazards || !this.hazards.length) return;
+    for (const h of this.hazards) this.drawHazard(g, h, now);
+    if (C.hazardTripsGuy && !this.ending && !this.cleared && now >= (this.hazardTripUntil || 0)) {
+      const gb = this.guy.body;
+      if (this.hazards.some((h) => gb.right > h.x && gb.left < h.x + h.w && gb.bottom > h.y && gb.top < h.y + h.h)) { this.hazardTripUntil = now + 500; this.endRun(now, C.walkerTripText); }
+    }
+  }
+  drawHazard(g, h, now) {   // 5.11.8 reskin hook: spikes (Classic) or a small potted cactus (My World); the hitbox stays the same
+    const { x, w, top } = h, cx = h.cx, hh = h.h;
+    if (this.hazardSkinNow() === 'cactus') {
+      const pw = w * 0.62, ph = 9, potTop = top - ph;
+      g.fillStyle(0xb5653a, 1).fillRect(cx - pw / 2, potTop, pw, ph);   // pot
+      g.fillStyle(0x8e4a28, 1).fillRect(cx - pw / 2 - 2, potTop - 3, pw + 4, 4);   // rim
+      g.fillStyle(0x3f8f3a, 1).fillRoundedRect(cx - 5, top - hh, 10, hh - ph - 1, 5);   // body
+      g.fillRoundedRect(cx - 13, top - hh + 8, 6, 9, 3); g.fillRect(cx - 9, top - hh + 13, 6, 4);   // left arm
+      g.fillRoundedRect(cx + 7, top - hh + 5, 6, 9, 3); g.fillRect(cx + 3, top - hh + 10, 6, 4);    // right arm
+      g.lineStyle(1, 0xf4f0c8, 0.9);   // spines
+      for (let k = 0; k < 3; k++) { const y = top - hh + 5 + k * 4; g.lineBetween(cx - 5, y, cx - 8, y - 1); g.lineBetween(cx + 5, y, cx + 8, y - 1); }
+      return;
+    }
+    g.fillStyle(0x5b6168, 1).fillRect(x, top - 5, w, 5);   // metal base plate
+    g.lineStyle(1, 0x2f3338, 1).strokeRect(x, top - 5, w, 5);
+    const n = 4, sw = w / n;
+    for (let k = 0; k < n; k++) {
+      const x0 = x + k * sw;
+      g.fillStyle(k % 2 ? 0xb9c0c7 : 0xd9dee3, 1).fillTriangle(x0, top - 5, x0 + sw / 2, top - hh, x0 + sw, top - 5);   // steel spikes
+      g.fillStyle(0xc62828, 1).fillTriangle(x0 + sw / 2 - 2, top - hh + 6, x0 + sw / 2, top - hh, x0 + sw / 2 + 2, top - hh + 6);   // red tips
+    }
+  }
   pop(now) {
     if (this.cleared) return;   // 5.11.5: the balloon never pops on the win screen
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });
@@ -679,17 +824,18 @@ class Board1 extends Phaser.Scene {
       w.innerHTML = '<div id="winTitle" style="font:800 26px system-ui,sans-serif;color:#f2d36b;margin-bottom:6px"></div><div id="winBody"></div><div id="winBtns" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="winNext" style="display:none;padding:10px 18px;border-radius:10px;border:0;background:#7fd18b;color:#10200f;font:800 17px system-ui,sans-serif">Next Board</button><button type="button" id="winAgain" style="padding:10px 22px;border-radius:10px;border:0;background:#f2d36b;color:#1a1d1a;font:800 17px system-ui,sans-serif">Play Again</button><button type="button" id="winB1" style="display:none;padding:10px 18px;border-radius:10px;border:1px solid #f2d36b;background:#1a1d1a;color:#f2d36b;font:800 17px system-ui,sans-serif">Board 1</button></div><div style="font-size:12px;color:#9a9890;margin-top:6px">or tap, Space or Enter</div>';   // 5.11.6: Next Board (Board 1 win) and Board 1 (Board 2 win)
       document.getElementById('game').appendChild(w);
       w.querySelector('#winAgain').addEventListener('click', (e) => { e.stopPropagation(); this.playAgain(true); });
-      w.querySelector('#winNext').addEventListener('click', (e) => { e.stopPropagation(); if (this.cleared && BD.n === 1 && board2Unlocked()) goBoard(2); });   // 5.11.6
-      w.querySelector('#winB1').addEventListener('click', (e) => { e.stopPropagation(); if (this.cleared && BD.n === 2) goBoard(1); });   // 5.11.6
+      w.querySelector('#winNext').addEventListener('click', (e) => { e.stopPropagation(); if (this.cleared && BD.n === 1 && board2Unlocked()) goBoard(2); else if (this.cleared && BD.n === 2 && board3Unlocked()) goBoard(3); });   // 5.11.6 (5.11.8: Board 2 -> Board 3)
+      w.querySelector('#winB1').addEventListener('click', (e) => { e.stopPropagation(); if (this.cleared && BD.n >= 2) goBoard(1); });   // 5.11.6 (5.11.8: Board 3 too)
       w.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
       w.addEventListener('pointerup', (e) => { e.stopPropagation(); if (!['winAgain', 'winNext', 'winB1'].includes(e.target.id)) this.playAgain(); });   // 5.11.6: the board buttons handle their own tap
       this.input.on('pointerup', () => this.playAgain());
       this.input.keyboard.on('keydown', (e) => { if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) this.playAgain(); });
     }
     const firstB1 = BD.n === 1 && this.clears === 1;   // 5.11.6
-    w.querySelector('#winTitle').textContent = BD.n === 2 ? C.board2ClearText : firstB1 ? C.board1UnlockClearText : C.flagClearText;
-    w.querySelector('#winNext').style.display = BD.n === 1 && board2Unlocked() ? '' : 'none';
-    w.querySelector('#winB1').style.display = BD.n === 2 ? '' : 'none';
+    const firstB2 = BD.n === 2 && this.clears === 1;   // 5.11.8
+    w.querySelector('#winTitle').textContent = BD.n === 3 ? C.board3ClearText : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    w.querySelector('#winNext').style.display = (BD.n === 1 && board2Unlocked()) || (BD.n === 2 && board3Unlocked()) ? '' : 'none';
+    w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
     w.querySelector('#winBody').innerHTML = `Run ${this.clearRun} · Time ${this.fmtT(this.clearMs)}` + (C.coinsOn ? `<br>Coins ${this.coinCount}/${this.coins.length}` : '') + `<br><span style="color:#9a9890">Clears ${this.clears} · Best ${this.bestClearMs ? this.fmtT(this.bestClearMs) : '-'}</span>`;
     w.style.display = 'block';
@@ -780,25 +926,25 @@ class Board1 extends Phaser.Scene {
   }
 }
 
-// 5.11.6: board switcher in the top bar
+// 5.11.6: board switcher in the top bar (5.11.8: adds Board 3)
 function updateSwitcher() {
   const pick = document.getElementById('boardPick'); if (!pick) return;
   pick.style.display = C.switcherOn ? 'flex' : 'none';
-  const open = board2Unlocked();
-  const b1 = document.getElementById('bd1'), b2 = document.getElementById('bd2');
-  b1.classList.toggle('on', BD.n === 1); b2.classList.toggle('on', BD.n === 2);
-  b2.classList.toggle('locked', !open);
-  b2.textContent = open ? '2' : '2\uD83D\uDD12';
-  b2.setAttribute('aria-label', open ? 'Board 2' : 'Board 2 locked');
+  for (const n of [1, 2, 3]) {
+    const b = document.getElementById('bd' + n), open = boardUnlocked(n);
+    b.classList.toggle('on', BD.n === n); b.classList.toggle('locked', !open);
+    b.textContent = open ? String(n) : n + '\uD83D\uDD12';
+    b.setAttribute('aria-label', open ? 'Board ' + n : 'Board ' + n + ' locked');
+  }
 }
 {
   const top = document.getElementById('top'), tb = document.getElementById('tuneBtn');
   const pick = document.createElement('div'); pick.id = 'boardPick';
   pick.style.cssText = 'display:flex;gap:3px;flex:0 0 auto';
-  pick.innerHTML = '<button type="button" id="bd1">1</button><button type="button" id="bd2">2</button>';
+  pick.innerHTML = '<button type="button" id="bd1">1</button><button type="button" id="bd2">2</button><button type="button" id="bd3">3</button>';
   top.insertBefore(pick, tb);
   const st = document.createElement('style');
-  st.textContent = '#boardPick button{border:1px solid #3a3e3a;background:#1a1d1a;color:#eceae4;border-radius:8px;padding:6px 4px;font:700 14px system-ui,sans-serif;min-width:26px;white-space:nowrap}#boardPick button.locked{font-size:12px;padding:6px 3px}#boardPick button.on{background:#f2d36b;color:#1a1d1a;border-color:#f2d36b}#boardPick button.locked{color:#8a8880}#hud{white-space:nowrap}#top{flex-wrap:nowrap}#lockHint{position:absolute;left:50%;top:14%;transform:translate(-50%,0);z-index:7;padding:10px 16px;border-radius:12px;background:rgba(15,18,16,.9);border:2px solid #f2d36b;color:#f2d36b;font:700 16px system-ui,sans-serif;pointer-events:none;white-space:nowrap;display:none}';
+  st.textContent = '#top{gap:5px;padding-left:8px;padding-right:8px}#top a{white-space:nowrap}#tuneBtn{padding:6px 8px}#hud{font-size:14px}#boardPick button{border:1px solid #3a3e3a;background:#1a1d1a;color:#eceae4;border-radius:8px;padding:6px 4px;font:700 14px system-ui,sans-serif;min-width:26px;white-space:nowrap}#boardPick button.locked{font-size:12px;padding:6px 3px}#boardPick button.on{background:#f2d36b;color:#1a1d1a;border-color:#f2d36b}#boardPick button.locked{color:#8a8880}#hud{white-space:nowrap}#top{flex-wrap:nowrap}#lockHint{position:absolute;left:50%;top:14%;transform:translate(-50%,0);z-index:7;padding:10px 16px;border-radius:12px;background:rgba(15,18,16,.9);border:2px solid #f2d36b;color:#f2d36b;font:700 16px system-ui,sans-serif;pointer-events:none;white-space:nowrap;display:none}';
   document.head.appendChild(st);
   let hintT = null;
   window.__boardHint = (text) => {
@@ -807,10 +953,9 @@ function updateSwitcher() {
     h.textContent = text; h.style.display = 'block';
     clearTimeout(hintT); hintT = setTimeout(() => { h.style.display = 'none'; }, C.lockedHintMs);
   };
-  document.getElementById('bd1').onclick = () => { if (BD.n !== 1) goBoard(1); };
-  document.getElementById('bd2').onclick = () => { if (!board2Unlocked()) { window.__boardHint(C.lockedHintText); return; } if (BD.n !== 2) goBoard(2); };
+  for (const n of [1, 2, 3]) document.getElementById('bd' + n).onclick = () => { if (!boardUnlocked(n)) { window.__boardHint(lockText(n)); return; } if (BD.n !== n) goBoard(n); };
   updateSwitcher();
-  if (LOCKED_AT_LOAD) setTimeout(() => window.__boardHint(C.lockedHintText), 300);
+  if (LOCKED_AT_LOAD) setTimeout(() => window.__boardHint(lockText(WANT_BOARD)), 300);
 }
 
 // tune panel
@@ -844,6 +989,10 @@ function buildTune() {
   tk.querySelector('input').checked = !!C.cratesOn;
   tk.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('cratesOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
   tune.appendChild(tk);
+  const tz = document.createElement('label'); tz.innerHTML = `Hazards <input type="checkbox" id="tHazards" style="float:right">`;   // 5.11.8
+  tz.querySelector('input').checked = !!C.hazardsOn;
+  tz.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('hazardsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tz);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
   const tb2 = th.querySelector('#tTheme');
@@ -872,6 +1021,6 @@ const game = new Phaser.Game({
   input: { activePointers: 3 }, scene: [Board1],
 });
 window.__board1 = {
-  game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(),
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
