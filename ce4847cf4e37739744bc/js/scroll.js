@@ -3,7 +3,7 @@
 // screen edge is a wall that pushes him. Same My Day data, balloons, counters and art;
 // a separate mode, so the vertical Today board is unchanged.
 // 5.10.0: fakes and 5.9.3-5.9.6 gear sit on the track; Path A/B autoplay is tuned; a path caption names the rules.
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS, SPARK } from './config.js?v=20261201v5ckj';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, SCROLL, AIRPODS, SPARK, FLOAT } from './config.js?v=20261201v5ckj';
 import { getHat, getGlasses } from './character.js?v=20261201v5ckj';
 
 export const scrollFlagOn = () => {
@@ -255,6 +255,7 @@ export function attachScroll(proto) {
       const b = this.mdTodayBalloon && this.mdTodayBalloon(it);
       if (b && (it.state === 'up' || it.state === 'waiting')) { if (b.mdScrollFree) this.mdScrollFreeKeep(b); else this.mdScrollHover(b, it, time); }
       if ((it.state === 'up' || it.state === 'waiting') && !(b && b.mdScrollFree && (S.bounce || {}).freeNoMiss !== false && this.mdScrollGoldEnd()) && this.mdScrollPassed(this.mdScrollMissX(it), it)) {   // 5.10.14: on Dean's scroller, a bounced (free) balloon stays in play until it is caught (SCROLL.bounce.freeNoMiss); other scrollers unchanged
+        if (b && b.mdScrollFree && it.state === 'up' && FLOAT && FLOAT.on !== false && FLOAT.scrollCatchWins === false && FLOAT.scrollFreePastEdge !== false && this.mdFloatOn && this.mdFloatOn() && typeof this.mdTodayEnd === 'function') { this.mdTodayEnd(it); continue; }   // 5.11.2: a floating balloon still up when its window / the left edge passes is won
         if (typeof this.mdTodayLeave === 'function') this.mdTodayLeave(it, false);
         it.state = 'lost'; it.missed = true;
         if (typeof this.mdTodayUi === 'function') this.mdTodayUi();
@@ -300,7 +301,7 @@ export function attachScroll(proto) {
   };
   proto.mdScrollFreeKeep = function (b) {   // a bounced balloon stays inside the view (the left wall pushes it too)
     const cam = this.cameras.main.scrollX, S = C(), B = S.bounce || {}, bb = b.body;
-    if (B.followPxPerSec > 0 && b.mdScrollFree && this.guy && this.guy.body) {   // 5.10.16: a free balloon drifts toward him (soft near him) so it never sticks on the left side
+    if (B.followPxPerSec > 0 && b.mdScrollFree && this.guy && this.guy.body && !(this.mdFloatOn && this.mdFloatOn())) {   // 5.11.2: Board 1 float has no auto-follow (FLOAT.follow)   // 5.10.16: a free balloon drifts toward him (soft near him) so it never sticks on the left side
       const dx = this.guy.body.center.x - bb.center.x, f = B.followPxPerSec;
       bb.setVelocityX(Math.max(-f, Math.min(f, dx * 3)));
     }
@@ -440,7 +441,8 @@ export function attachScroll(proto) {
       if (!b.mdScrollFree && this.mdScrollHigh(it) && this.onGround && this.onGround()) continue;   // extras need a hop
       if (Math.abs(b.body.center.x - gb.center.x) > reach) continue;
       if (this.mdScrollBounceOn()) {
-        if (!b.mdScrollFree) { this.mdScrollBounce(b); continue; }   // 5.10.10: first touch pops it up (the bounce); it is won on the way down
+        if (!b.mdScrollFree) { this.mdScrollBounce(b); if (this.mdFloatOn && this.mdFloatOn() && this.mdFloatHit) this.mdFloatHit(b); continue; }   // 5.10.10: first touch pops it up (the bounce); it is won on the way down. 5.11.2: Board 1 rise
+        if (FLOAT && FLOAT.on !== false && FLOAT.scrollCatchWins === false && this.mdFloatOn && this.mdFloatOn()) continue;   // 5.11.2: no one-catch win; a touch is a normal hit that floats it up again
         const band = (S.bounce && S.bounce.catchBand) || 120;
         if (!(b.body.velocity.y >= 0 && b.body.center.y >= gb.center.y - band)) continue;
       }

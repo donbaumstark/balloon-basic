@@ -27,6 +27,10 @@ export const BOARD1 = {
   startX: 120,           // the start (a pit or a pop puts him back here)
   popRestarts: true,     // 5.11.1: a balloon pop (or his pit fall) ends the run: "Popped! Starting over", then back to the start. false = the 5.11.0 behavior
   popMsgMs: 1000,        // how long the message shows
+  popOnObjects: false,   // 5.11.2: false = the balloon only pops on the ground (or down a pit); on top of a block, pipe, stair or the wall it sits, then slides off. true = 5.11.1 (any landing pops)
+  objectRestMs: 250,     // 5.11.2: how long it sits on an object top before it starts sliding off (ms)
+  objectSlide: 40,       // 5.11.2: slide-off speed on an object top (px/s)
+  objectEdge: 6,         // 5.11.2: how far past the object's edge its center goes before it drops off (px)
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -47,7 +51,7 @@ const TUNE = [
 ];
 const KEY = 'balloon3.board1.v1';
 const DEF = { ...BOARD1 };
-try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; } catch (e) {}
 const QS = new URLSearchParams(location.search);
 for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
 const AUTO = QS.get('auto');   // test only: auto=1 runs and keeps it up; auto=run runs and never hits; auto=stand stands still
@@ -148,6 +152,12 @@ class Board1 extends Phaser.Scene {
   spawn() { const gx = this.guy.body.center.x; this.b = { x: gx, y: this.topY(), vx: 0, vy: 0, mode: 'fall', t: 0, swayT: 0, lastHit: -1e9, alive: true }; }
   onGround() { const b = this.guy.body; return b.blocked.down || b.touching.down; }
   solidTopUnder(x, y0, y1) { for (const [sx, sy, w] of SOLIDS) if (x >= sx && x <= sx + w && sy >= y0 && sy <= y1) return sy; return null; }
+  solidTopHit(x, y0, y1) { let best = null; for (const r of SOLIDS) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; return best; }   // 5.11.2: the highest solid top crossed, as the rect
+  groundUnder(x) { for (let i = 0; i < 4; i++) { const [sx, , w] = SOLIDS[i]; if (x >= sx && x <= sx + w) return true; } return false; }   // 5.11.2: is there ground (not a pit) under x
+  landOnObject(b, rct, now) {   // 5.11.2: sit on the object top; after objectRestMs slide toward the nearer edge (or the edge away from a wall) and drop off
+    const [sx, sy, w] = rct; b.y = sy - C.radius; b.vy = 0; b.vx = 0;
+    if (b.mode !== 'rest') { b.mode = 'rest'; b.restAt = now; b.restOn = rct; const dl = b.x - sx, dr = sx + w - b.x; b.slideDir = this.solidAt(sx - 2, sy + 4) && !this.solidAt(sx + w + 2, sy + 4) ? 1 : this.solidAt(sx + w + 2, sy + 4) && !this.solidAt(sx - 2, sy + 4) ? -1 : (dl <= dr ? -1 : 1); }
+  }
   solidAt(x, y) { return SOLIDS.some(([sx, sy, w, h]) => x >= sx && x <= sx + w && y >= sy && y <= sy + h); }
   update(time, dms) {
     const dt = Math.min(0.05, dms / 1000); this.frames++;
@@ -195,7 +205,7 @@ class Board1 extends Phaser.Scene {
     if (near && now - b.lastHit > C.hitCooldownMs && b.vy > -200) {
       b.lastHit = now; this.hits++; this.swingAt = now; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xffffff });
       const rise = Math.max(C.minRise, b.y - top);
-      b.vy = -Math.sqrt(2 * C.riseG * rise); b.mode = 'rise';
+      b.vy = -Math.sqrt(2 * C.riseG * rise); b.mode = 'rise'; b.restOn = null;
       const tp = pts.reduce((m, p) => (Math.hypot(b.x - p[0], b.y - p[1]) < Math.hypot(b.x - m[0], b.y - m[1]) ? p : m), pts[0]);   // the hand or head that touched it
       const off = Math.abs(b.x - tp[0]) > 4 ? Math.sign(b.x - tp[0]) : 0, side = Math.abs(tp[0] - gb.center.x) > gb.halfWidth + 6;   // a touch from a hand out to the side pushes it away; a touch from below (under the balloon) only carries his motion
       b.vx = gb.velocity.x * C.carry + (side ? off * C.hitPushPx : 0);   // 5.11.1: carry his motion, plus a nudge away from the side he touched
@@ -212,8 +222,27 @@ class Board1 extends Phaser.Scene {
     b.x += (b.vx + swayV) * dt;
     const v = this.view(), lo = v.x0 + r + 4, hi = v.x0 + v.w - r - 4;   // 5.11.1: the view edges are soft walls: clamp, drop the outward speed, keep falling
     if (b.x < lo) { b.x = lo; if (b.vx < 0) b.vx = 0; } else if (b.x > hi) { b.x = hi; if (b.vx > 0) b.vx = 0; }
-    // a landing pops it: ground, a block top, a pipe, a stair, or down a pit
-    if (b.vy > 0 && (this.solidTopUnder(b.x, prevBottom - 1, b.y + r) != null || b.y - r > C.worldH)) this.pop(now);
+    // 5.11.2: down a pit pops it. On the ground it pops. On top of an object (block, pipe, stair, wall) it only pops if popOnObjects is on; otherwise it sits and slides off.
+    if (b.mode === 'rest' && !C.popOnObjects) {
+      const o = b.restOn;
+      if (!o || b.y + r < o[1] - 1) { b.mode = 'fall'; }
+      else {
+        b.y = o[1] - r;
+        if (now - b.restAt >= C.objectRestMs) b.x += b.slideDir * C.objectSlide * dt;
+        const off = b.slideDir < 0 ? b.x < o[0] - C.objectEdge : b.x > o[0] + o[2] + C.objectEdge;
+        if (off) { b.mode = 'fall'; b.restOn = null; if (!this.groundUnder(b.x) && b.y - r > C.worldH) this.pop(now); }
+        else { const nx = this.solidTopHit(b.x, b.y + r - 1, b.y + r + 1); if (nx && nx !== o && nx[1] <= o[1]) { if (nx[1] >= G - 0.5 && nx[1] === G) this.pop(now); else b.restOn = nx; } }
+      }
+      return;
+    }
+    if (b.y - r > C.worldH) { this.pop(now); return; }
+    if (b.vy > 0) {
+      const hitR = this.solidTopHit(b.x, prevBottom - 1, b.y + r);
+      if (hitR) {
+        if (C.popOnObjects || hitR[1] >= G - 0.5) this.pop(now);
+        else this.landOnObject(b, hitR, now);
+      }
+    }
   }
   pop(now) {
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });

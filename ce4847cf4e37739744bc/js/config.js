@@ -961,6 +961,27 @@ export const AIRPODS = {
 // 5.10.16 (Don, Dec 8): "Balloons shouldn't bounce on ground. That's the point of the game." A balloon that touches the floor never bounces back up.
 // rebound false (default): a floor touch is the normal pop/miss (Work: the dock text, then it drops again from the top). rebound true restores the 5.10.15 floor rebounds exactly.
 export const FLOOR = { rebound: false };
+// 5.11.2: Board 1's balloon feel (Don approved it Dec 17) in My Day and the side scroller. Same numbers as BOARD1 in board1/board1.js.
+// on false = the 5.11.1 behavior. URL ?float=0 turns it off for one load.
+export const FLOAT = {
+  on: true,
+  riseG: FEEL.bounceG,   // a hit floats it up to the top, slowing at this rate (about 0.8 s up)
+  topPad: 18,            // px of sky left above the balloon at the top
+  fallSecs: 6,           // a soft fall from the top to the floor takes about this long
+  drag: 2.2,             // air drag (1/s): settles into the slow fall after the top
+  sway: 18,              // side-to-side sway while it drifts down (px)
+  swayHz: 0.45,          // sway speed (cycles per second)
+  follow: 0,             // auto-follow toward him (1/s); 0 = off, like Board 1
+  followMax: 240,        // fastest follow drift (px/s)
+  hitPushPx: 90,         // a hit from a hand out to the side nudges it away at this speed (px/s)
+  hDrag: 1.1,            // horizontal air drag (1/s)
+  carry: 0.35,           // share of his running speed a hit gives the balloon
+  minRise: 140,          // a hit near the top still lifts at least this much (px)
+  eventPace: false,      // false = every balloon falls at the Board 1 pace; true = each event keeps its own between-hits fall time (never faster than fallSecs)
+  dropInFloat: true,     // a new balloon dropping in from the top floats down at the same pace
+  scrollCatchWins: false, // side scroller: false = catching a falling balloon is just a hit that floats it up again (no one-catch win); it is won when its window / the left edge passes while it is still up
+  scrollFreePastEdge: true, // side scroller: a floating balloon the left edge passes while it is still up is won (not lost)
+};
 export const SCROLL = {
   autoscroll: true,       // 5.10.16: true = the camera follows the clock and the left wall pushes him (as always). false (or ?autoscroll=0) = the camera follows him, no moving wall, misses by the clock
   followDeadPx: 60,       // 5.10.16 (no auto-scroll): he can move this far either side of screen centre before the camera follows

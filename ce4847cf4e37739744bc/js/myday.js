@@ -1,7 +1,7 @@
 // 5.7.13 "My Day": a separate bonus board (open it with ?board=myday). One fixed room, the same guy and controls, a vertical
 // hour scale (0 h at the floor to 24 h at the top) and up to 16 balloons you add yourself. A balloon rises to its hour height
 // once hit, then falls slowly like on the boards. Saved in localStorage. Boards 1-10 never load this scene (see main.js).
-import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, FLOOR, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5ckj';
+import { WIDTH, HEIGHT, FLOOR_Y, WALL, GUY, PAY, FEEL, LUNCH, LIGHTS, CAT, SPARK, EARBUDS, SKIN_DEAN, FAKE_DAY, SPEED_MUL, AIRPODS, GLASSES, GEAR, SCROLL, FLOOR, FLOAT, WARDROBE, START, WHO, MORNING } from './config.js?v=20261201v5ckj';
 import { attachScroll, scrollFlagOn } from './scroll.js?v=20261201v5ckj';
 import { attachLaw } from './law.js?v=20261201v5ckj';
 import { attachStore } from './store.js?v=20261201v5ckj';
@@ -367,6 +367,64 @@ export function makeMyDayScene(GameScene) {
       return ok;
     }
 
+    // ---- 5.11.2: Board 1 balloon physics (FLOAT in config.js) ----
+    mdFloatOn() {
+      if (!FLOAT || FLOAT.on === false) return false;
+      try { const v = (new URLSearchParams(location.search).get('float') || '').toLowerCase(); if (v === '0' || v === 'off' || v === 'false') return false; } catch (e) { /* no query */ }
+      if (this.mdStoryOn && this.mdStoryOn()) return false;   // Dean's scripted story keeps its own motion
+      return true;
+    }
+    mdFloatTop(b) { return MYDAY_CEIL_Y + b.r + (FLOAT.topPad || 0) - 4; }
+    mdFloatHit(b) {
+      const bb = b.body, gb = this.guy && this.guy.body; if (!bb) return;
+      const top = this.mdFloatTop(b), rise = Math.max(FLOAT.minRise || 0, bb.center.y - top);
+      b.mdFl = b.mdFl || { t: 0 };
+      b.mdFl.mode = 'rise'; b.mdFl.t = 0; b.mdFlHitAt = this.time ? this.time.now : 0;
+      bb.setGravityY(0); bb.setVelocityY(-Math.sqrt(2 * FLOAT.riseG * rise));
+      b.peakY = null; b.mdFalling = false;
+      if (gb) {
+        const side = Math.abs(bb.center.x - gb.center.x) > gb.halfWidth + 6, off = Math.abs(bb.center.x - gb.center.x) > 4 ? Math.sign(bb.center.x - gb.center.x) : 0;   // a touch from a hand out to the side pushes it away; a touch from below only carries his motion
+        bb.setVelocityX(gb.velocity.x * (FLOAT.carry || 0) + (side ? off * (FLOAT.hitPushPx || 0) : 0));
+      }
+    }
+    mdFloatStep(dt) {
+      const F = FLOAT, gb = this.guy && this.guy.body, now = this.time ? this.time.now : 0;
+      const cam = this.cameras.main, scroll = !!(this.mdScrollOn && this.mdScrollOn());
+      const x0 = scroll ? cam.scrollX : 0, vw = scroll ? cam.width / cam.zoom : WIDTH;
+      for (const b of this.balloons) {
+        const bb = b.body; if (!bb) continue;
+        if (b.pinned || b.locked || b.mdLockRise || b.mdSlowFall || b.mdWorkPaused || b.drifting) continue;
+        if (scroll && b.mdScroll && !b.mdScrollFree) continue;   // a track balloon still hovers until its first touch
+        if (b.mdToday && b.mdToday.legs && b.mdLegFall) { /* Spark legs float too */ }
+        const dropIn = !!b.mdFalling;
+        if (dropIn && F.dropInFloat === false) continue;
+        const f = b.mdFl = b.mdFl || { mode: 'fall', t: 0 };
+        const top = this.mdFloatTop(b), r = b.r;
+        let vy = bb.velocity.y;
+        if (vy < -1 && f.mode !== 'rise' && now - (b.mdFlHitAt || -1e9) < 400) f.mode = 'rise';   // any other launch (rebound, bounce) rises like a hit
+        if (f.mode === 'rise') { vy += F.riseG * dt; if (vy >= 0 || bb.center.y <= top + 0.5) { vy = 0; f.mode = 'fall'; f.t = 0; } }
+        else {
+          let T = F.fallSecs;
+          if (F.eventPace && b.mdFeel && b.mdFeel.fallSecs > 0) T = Math.max(F.fallSecs, b.mdFeel.fallSecs);
+          const term = (FLOOR_Y - r - top) / Math.max(0.3, T);
+          vy += (term * F.drag - F.drag * vy) * dt; if (vy < 0) vy = 0; f.t += dt;
+        }
+        bb.setGravityY(0); bb.setVelocityY(vy);
+        if (b.phys && !(b.phys.vmax >= 1e5)) { b.mdFlVmax0 = b.phys.vmax; b.phys = { ...b.phys, vmax: 1e6 }; }   // 5.11.2: main.js caps a fall at phys.vmax before this step; lift that cap so the Board 1 fall speed is the one that counts
+        if (bb.center.y < top && vy < 0) { bb.y += top - bb.center.y; }
+        // horizontal: air drag, optional follow, sway while falling
+        let vx = bb.velocity.x;
+        vx -= vx * Math.min(1, F.hDrag * dt);
+        if (F.follow > 0 && gb) { const tvx = Math.max(-F.followMax, Math.min(F.followMax, (gb.center.x - bb.center.x) * F.follow)); vx += (tvx - vx) * Math.min(1, 2.5 * dt); }
+        bb.setVelocityX(vx); bb.setDragX(0);
+        const swayV = f.mode === 'fall' ? Math.cos(f.t * Math.PI * 2 * F.swayHz) * F.sway * Math.PI * 2 * F.swayHz * Math.min(1, f.t) : 0;
+        if (swayV) { bb.x += swayV * dt; if (typeof bb.updateCenter === 'function') bb.updateCenter(); }
+        const lo = x0 + r + 4 + (scroll && this.mdScrollAutoOn && this.mdScrollAutoOn() ? ((SCROLL.leftWall || 16)) : 0), hi = x0 + vw - r - 6;   // the view edges are soft walls
+        if (bb.center.x < lo) { bb.x += lo - bb.center.x; if (bb.velocity.x < 0) bb.setVelocityX(0); }
+        else if (bb.center.x > hi) { bb.x -= bb.center.x - hi; if (bb.velocity.x > 0) bb.setVelocityX(0); }
+      }
+    }
+
     // ---- the room: reuse the boards 1-4 room machinery (rise to a stop, soft bump, floor pop, touch reach) with one fixed screen ----
     roomOn() { return true; }
     roomSection() { return 0; }
@@ -442,6 +500,7 @@ export function makeMyDayScene(GameScene) {
         const G = bounceGOf(b.mdToday), v0 = Math.sqrt(2 * G * b.mdRise);
         b.body.setVelocityY(-v0); b.body.setGravityY(G);
         b.mdHitAt = time; b.mdBounces = (b.mdBounces || 0) + 1; b.mdLast = { rise: Math.round(b.mdRise), v0: Math.round(v0) };
+        if (this.mdFloatOn() && !b.mdLockRise && !b.mdWorkPaused) this.mdFloatHit(b);   // 5.11.2: Board 1 rise to the top, carry his speed, side-hand push
       }
       return hit;
     }
@@ -1260,11 +1319,13 @@ export function makeMyDayScene(GameScene) {
           b.body.setGravityY(0);
           if (d <= 3 || leftMin <= 0) this.mdFinishLockRise(b);
           else b.body.setVelocityY(-d / left);
-        } else if (b.mdFalling && !b.pinned) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || (DROP_V * podsMul)));
+        } else if (b.mdFalling && !b.pinned && !(this.mdFloatOn() && FLOAT.dropInFloat !== false)) b.body.setVelocityY(Math.max(b.body.velocity.y, b.mdDropV || (DROP_V * podsMul)));   // 5.11.2: with Board 1 float a drop-in floats down instead
         if (b.mdDrop) this.mdDropStep(b);   // 5.8.5
         // 5.7.18: a safe balloon (oneHit after its first touch, or Lights after its locked rise) auto-rebounds near the floor and never pops
         if (FLOOR.rebound === true && b.mdSafe && !b.mdLockRise && !b.pinned && b.body.velocity.y >= 0 && b.body.bottom >= FLOOR_Y - 22) this.mdRebound(b);   // 5.10.16: FLOOR.rebound false = no floor rebound
       }
+
+      if (this.mdFloatOn()) this.mdFloatStep(Math.min(0.05, (delta || 16.7) / 1000));   // 5.11.2: Board 1 balloon physics
 
       if (this.mdCompare && this.mdCompare.needStart) {   // 5.10.2: start Don's run outside mdTodayStep so the clock and items stay consistent
         const d = this.mdLastTodayData;
