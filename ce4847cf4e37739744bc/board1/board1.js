@@ -41,6 +41,22 @@ export const BOARD1 = {
   coinPopRise: 34,       // 5.11.3: how far the +1 floats up (px)
   coinChimeHz: 988,      // 5.11.3: coin chime first note (Hz); the second note is 1.5x
   coinVolume: 0.12,      // 5.11.3: coin chime volume (0-1)
+  walkersOn: true,       // 5.11.4: patrolling ground walkers on Board 1. false (or ?walkersOn=0) = 5.11.3, no walkers
+  walkerSpeed: 55,       // 5.11.4: walker patrol speed (px/s)
+  walkerW: 28,           // 5.11.4: walker width (px)
+  walkerH: 26,           // 5.11.4: walker height (px)
+  walkerStompBounce: 380,   // 5.11.4: upward speed he gets from stomping a walker (px/s)
+  walkerStompBand: 0.5,  // 5.11.4: a stomp needs his feet to come down onto the top part of the walker: within this share of its height below its top
+  walkerRestarts: true,  // 5.11.4: running into a walker's side trips him: "Tripped! Starting over" and the run restarts. false = a brief stumble instead
+  walkerKnockPx: 220,    // 5.11.4: stumble knockback speed away from the walker when walkerRestarts is off (px/s)
+  walkerStumbleMs: 350,  // 5.11.4: how long the stumble knockback holds, and walkers can't trip him again (ms)
+  walkerSkin: 'walker',  // 5.11.4: what a walker looks like: 'walker' now; 'stool' draws a wooden hallway step stool (reskin later)
+  walkerSquashMs: 260,   // 5.11.4: how long a stomped walker shows squashed before it is gone (ms)
+  walkerStepHz: 5,       // 5.11.4: foot wobble speed while it walks (steps per second)
+  walkerFxMs: 300,       // 5.11.4: how long the stomp pop effect shows (ms)
+  walkerThumpHz: 160,    // 5.11.4: stomp thump start pitch (Hz); it drops to half
+  walkerVolume: 0.18,    // 5.11.4: stomp thump volume (0-1)
+  walkerTripText: 'Tripped! Starting over',   // 5.11.4: message on a side trip
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -61,8 +77,9 @@ const TUNE = [
 ];
 const KEY = 'balloon3.board1.v1';
 const DEF = { ...BOARD1 };
-try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; if (typeof s.coinsOn === 'boolean') BOARD1.coinsOn = s.coinsOn; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; if (typeof s.coinsOn === 'boolean') BOARD1.coinsOn = s.coinsOn; if (typeof s.walkersOn === 'boolean') BOARD1.walkersOn = s.walkersOn; } catch (e) {}
 { const v = new URLSearchParams(location.search).get('coinSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.coinSkin = v; }   // 5.11.3: ?coinSkin=money
+{ const v = new URLSearchParams(location.search).get('walkerSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.walkerSkin = v; }   // 5.11.4: ?walkerSkin=stool
 const QS = new URLSearchParams(location.search);
 for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
 const AUTO = QS.get('auto');   // test only: auto=1 runs and keeps it up; auto=run runs and never hits; auto=stand stands still
@@ -97,6 +114,15 @@ const COINS = [
   [3240, 365], [3280, 400],                                // stairs down
   [3400, 440], [3460, 440], [3520, 440],                   // finish line
 ];
+// 5.11.4: walker start spots [x, dir]. Open ground stretches: between the start and pipe 1, between pipe 3 and pipe 4, after pit 2, before pit 3, before the stairs, after the stairs.
+const WALKERS = [
+  [560, -1], [690, 1],        // between the start and pipe 1 (spawn 120 is well clear)
+  [1560, -1],                 // between pipe 3 and pipe 4
+  [2120, -1],                 // after pit 2
+  [2450, 1],                  // before pit 3
+  [2790, 1],                  // after pit 3, before the stairs
+  [3450, -1],                 // after the stairs, before the end wall
+];
 const COLORS = { sky: 0x6fa8dc, ground: 0x7a5a3a, block: 0xb5763c, pipe: 0x3fa34d, stair: 0x8a6a4a, wall: 0x5a4a3a };
 const kindOf = (i) => i < 4 ? 'ground' : i < 8 ? 'block' : i < 12 ? 'pipe' : i === SOLIDS.length - 1 ? 'wall' : 'stair';
 
@@ -121,6 +147,8 @@ class Board1 extends Phaser.Scene {
     this.gg = this.add.graphics().setDepth(2);
     this.bg = this.add.graphics().setDepth(3);
     this.cg = this.add.graphics().setDepth(1);   // 5.11.3: coins
+    this.wg = this.add.graphics().setDepth(1);   // 5.11.4: walkers
+    this.resetWalkers();
     this.resetCoins();
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
@@ -209,7 +237,8 @@ class Board1 extends Phaser.Scene {
     if (AUTO && !kAxis && this.steer.id === null) { const a = this.autopilot(); want = (a.R ? 1 : 0) - (a.L ? 1 : 0); tv = want * C.run; AJ = a.J; }
     const ground = this.onGround(); if (ground) this.lastGround = now;
     if (this.hopping && ground && now - this.hopAt > 80) this.hopping = false;
-    if (this.hopping) body.setVelocityX(this.hopVx);
+    if (now < (this.stumbleUntil || 0)) body.setVelocityX(this.stumbleDir * C.walkerKnockPx);   // 5.11.4: stumble knockback holds for walkerStumbleMs
+    else if (this.hopping) body.setVelocityX(this.hopVx);
     else {
       const vx = body.velocity.x;   // walk: the My Day FEEL ramp (accel / decel / turn)
       const rate = want === 0 ? C.decel : (Math.sign(vx) && Math.sign(vx) !== want ? C.turn : C.accel);
@@ -227,6 +256,8 @@ class Board1 extends Phaser.Scene {
     }
     this.stepBalloon(dt, now);
     if (!this.ending) this.stepCoins(now);   // 5.11.3
+    this.stepWalkers(dt, now);   // 5.11.4
+    this.prevGuyBottom = body.bottom;
     this.draw(now);
   }
   stepBalloon(dt, now) {
@@ -332,19 +363,95 @@ class Board1 extends Phaser.Scene {
     for (const p of (this._oldPops || [])) if (!this.coinPops.includes(p) && p.txt) { p.txt.destroy(); }
     this._oldPops = [...this.coinPops];
   }
+  // 5.11.4 walkers
+  resetWalkers() { this.walkers = WALKERS.map(([x, dir]) => ({ x, dir, state: 'walk', squashAt: 0 })); this.walkerFx = []; }
+  walkerBlocked(leadX) {   // true if a walker's leading edge at leadX would step into a pit, off the level, or into a solid that stands on the ground (pipe, stair, wall)
+    if (leadX < 2 || leadX > C.levelW - 2) return true;
+    if (!this.groundUnder(leadX)) return true;
+    const top = G - C.walkerH;
+    for (let i = 4; i < SOLIDS.length; i++) { const [sx, sy, w, h] = SOLIDS[i]; if (leadX >= sx - 1 && leadX <= sx + w + 1 && sy < G - 1 && sy + h > top + 1) return true; }
+    return false;
+  }
+  stepWalkers(dt, now) {
+    if (!C.walkersOn) { this.drawWalkers(now); return; }
+    const hw = C.walkerW / 2;
+    if (!this.ending) for (const w of this.walkers) {
+      if (w.state !== 'walk') { if (w.state === 'squashed' && now - w.squashAt >= C.walkerSquashMs) w.state = 'gone'; continue; }
+      const nx = w.x + w.dir * C.walkerSpeed * dt;
+      if (this.walkerBlocked(nx + w.dir * hw)) w.dir = -w.dir; else w.x = nx;
+    }
+    if (!this.ending) this.hitWalkers(now);
+    this.drawWalkers(now);
+  }
+  hitWalkers(now) {
+    const gb = this.guy.body, hw = C.walkerW / 2, top = G - C.walkerH;
+    const prev = this.prevGuyBottom == null ? gb.bottom : this.prevGuyBottom;
+    for (const w of this.walkers) {
+      if (w.state !== 'walk') continue;
+      if (gb.right <= w.x - hw || gb.left >= w.x + hw || gb.bottom <= top || gb.top >= G) continue;
+      const stomp = gb.velocity.y > 0 && prev <= top + C.walkerH * C.walkerStompBand + 1 && gb.bottom <= G - 1;
+      if (stomp) {
+        w.state = 'squashed'; w.squashAt = now; this.stomps = (this.stomps || 0) + 1;
+        this.walkerFx.push({ x: w.x, y: top, t: now });
+        gb.setVelocityY(-C.walkerStompBounce); this.hopping = false;
+        if (getSettings().sound !== false) this.walkerThump();
+      } else if (now >= (this.stumbleUntil || 0)) {
+        if (C.walkerRestarts) { this.trips = (this.trips || 0) + 1; this.endRun(now, C.walkerTripText); return; }
+        const away = gb.center.x < w.x ? -1 : 1;   // stumble: knock him back away from the walker, no restart
+        this.stumbleUntil = now + C.walkerStumbleMs; this.stumbleDir = away; gb.setVelocityX(away * C.walkerKnockPx); this.hopping = false;
+      }
+    }
+  }
+  walkerThump() {   // 5.11.4: short low thump, generated (no audio file)
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(C.walkerThumpHz, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, C.walkerThumpHz / 2), t + 0.12);
+    g.gain.setValueAtTime(Math.max(0.0002, C.walkerVolume), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.16);
+  }
+  drawWalker(g, w, now) {   // 5.11.4 reskin hook: walkerSkin picks the look; patrol, stomp and trip stay the same
+    const hw = C.walkerW / 2, h = C.walkerH, sq = w.state === 'squashed', hh = sq ? h * 0.35 : h, top = G - hh;
+    const step = sq ? 0 : Math.sin(now / 1000 * Math.PI * 2 * C.walkerStepHz + w.x * 0.05);
+    if (C.walkerSkin === 'stool') {   // wooden hallway step stool
+      g.fillStyle(0xa9713c, 1).fillRoundedRect(w.x - hw, top, C.walkerW, Math.max(4, hh * 0.28), 2);
+      g.lineStyle(1.5, 0x6b4420, 1).strokeRoundedRect(w.x - hw, top, C.walkerW, Math.max(4, hh * 0.28), 2);
+      if (!sq) {
+        g.lineStyle(3, 0x8a5a2b, 1);
+        g.lineBetween(w.x - hw + 4, top + hh * 0.28, w.x - hw + 1 + step * 1.5, G);
+        g.lineBetween(w.x + hw - 4, top + hh * 0.28, w.x + hw - 1 - step * 1.5, G);
+        g.lineBetween(w.x - hw + 2, top + hh * 0.65, w.x + hw - 2, top + hh * 0.65);
+      }
+      return;
+    }
+    // little bumper critter: round block body, two eyes, two wobbling feet
+    if (!sq) { g.fillStyle(0x3b2a1e, 1); g.fillEllipse(w.x - hw * 0.5 + step * 2, G - 3, hw * 0.8, 6); g.fillEllipse(w.x + hw * 0.5 - step * 2, G - 3, hw * 0.8, 6); }
+    g.fillStyle(0xc2622d, 1).fillRoundedRect(w.x - hw, top, C.walkerW, hh - (sq ? 0 : 3), Math.min(9, hh / 2));
+    g.lineStyle(1.5, 0x6e3414, 1).strokeRoundedRect(w.x - hw, top, C.walkerW, hh - (sq ? 0 : 3), Math.min(9, hh / 2));
+    if (!sq) {
+      for (const s of [-1, 1]) { const ex = w.x + s * hw * 0.38 + w.dir * 1.5, ey = top + h * 0.38; g.fillStyle(0xffffff, 1).fillEllipse(ex, ey, 6, 8); g.fillStyle(0x1a1a1a, 1).fillCircle(ex + w.dir * 1.2, ey + 1, 2); }
+    } else { g.lineStyle(1.5, 0x1a1a1a, 1); for (const s of [-1, 1]) { const ex = w.x + s * hw * 0.38, ey = top + hh * 0.5; g.lineBetween(ex - 2, ey - 2, ex + 2, ey + 2); g.lineBetween(ex - 2, ey + 2, ex + 2, ey - 2); } }
+  }
+  drawWalkers(now) {
+    const g = this.wg; g.clear();
+    if (C.walkersOn) for (const w of this.walkers) if (w.state !== 'gone') this.drawWalker(g, w, now);
+    this.walkerFx = (this.walkerFx || []).filter((p) => now - p.t < C.walkerFxMs);
+    for (const p of this.walkerFx) { const k = (now - p.t) / C.walkerFxMs; g.lineStyle(2, 0xffe0b0, 1 - k); for (let i = 0; i < 5; i++) { const a = -Math.PI + i * Math.PI / 4; g.lineBetween(p.x + Math.cos(a) * (8 + k * 10), p.y + Math.sin(a) * (8 + k * 10), p.x + Math.cos(a) * (12 + k * 16), p.y + Math.sin(a) * (12 + k * 16)); } }
+  }
   pop(now) {
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });
     if (C.popRestarts) { this.endRun(now); return; }
     this.time.delayedCall(C.respawnMs, () => this.spawn());
   }
-  endRun(now) {   // 5.11.1: the run is over. Show the message, then reset him, the balloon and the camera to the start (run + 1)
+  endRun(now, text = 'Popped! Starting over') {   // 5.11.1: the run is over. Show the message, then reset him, the balloon and the camera to the start (run + 1)
     if (this.ending) return;
     this.ending = true; this.b.alive = false;
     this.saveBest();
-    this.msg = { text: 'Popped! Starting over', until: now + C.popMsgMs };
+    this.msg = { text, until: now + C.popMsgMs };   // 5.11.4: a walker trip passes 'Tripped! Starting over'
+
     this.time.delayedCall(C.popMsgMs, () => {
       this.ending = false; this.msg = null; this.run = (this.run || 1) + 1; this.dist = 0;
       this.resetCoins();   // 5.11.3: every coin comes back, the run counter goes to 0 (best coins stay)
+      this.resetWalkers(); this.stumbleUntil = 0;   // 5.11.4: every walker comes back to its start spot
       this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
       const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
       this.spawn();
@@ -392,7 +499,7 @@ class Board1 extends Phaser.Scene {
 
 // tune panel
 const tune = document.getElementById('tune');
-function saveTune() { const s = { popRestarts: !!C.popRestarts, coinsOn: !!C.coinsOn }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+function saveTune() { const s = { popRestarts: !!C.popRestarts, coinsOn: !!C.coinsOn, walkersOn: !!C.walkersOn }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
 function buildTune() {
   tune.innerHTML = '';
   for (const [k, label, lo, hi, step] of TUNE) {
@@ -409,6 +516,10 @@ function buildTune() {
   tc.querySelector('input').checked = !!C.coinsOn;
   tc.querySelector('input').addEventListener('change', (e) => { C.coinsOn = e.target.checked; saveTune(); });
   tune.appendChild(tc);
+  const tw = document.createElement('label'); tw.innerHTML = `Walkers <input type="checkbox" id="tWalkers" style="float:right">`;   // 5.11.4
+  tw.querySelector('input').checked = !!C.walkersOn;
+  tw.querySelector('input').addEventListener('change', (e) => { C.walkersOn = e.target.checked; saveTune(); });
+  tune.appendChild(tw);
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = '<button type="button" id="tReset">Reset</button><button type="button" id="tClose">Close</button>';
   tune.appendChild(row);
@@ -426,5 +537,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS,
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y }; },
 };
