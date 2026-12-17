@@ -31,6 +31,16 @@ export const BOARD1 = {
   objectRestMs: 250,     // 5.11.2: how long it sits on an object top before it starts sliding off (ms)
   objectSlide: 40,       // 5.11.2: slide-off speed on an object top (px/s)
   objectEdge: 6,         // 5.11.2: how far past the object's edge its center goes before it drops off (px)
+  coinsOn: true,         // 5.11.3: collectible coins on Board 1. false (or ?coinsOn=0) = 5.11.2, no coins
+  coinRadius: 11,        // 5.11.3: coin half-size (px)
+  coinReach: 6,          // 5.11.3: extra pickup reach around his body (px)
+  coinBobPx: 3,          // 5.11.3: how far a coin bobs up and down (px)
+  coinBobHz: 0.8,        // 5.11.3: coin bob speed (cycles per second)
+  coinSkin: 'coin',      // 5.11.3: what a coin looks like: 'coin' now; 'money' draws a green bill with a $ (reskin later)
+  coinPopMs: 600,        // 5.11.3: how long the +1 pickup pop shows (ms)
+  coinPopRise: 34,       // 5.11.3: how far the +1 floats up (px)
+  coinChimeHz: 988,      // 5.11.3: coin chime first note (Hz); the second note is 1.5x
+  coinVolume: 0.12,      // 5.11.3: coin chime volume (0-1)
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -51,7 +61,8 @@ const TUNE = [
 ];
 const KEY = 'balloon3.board1.v1';
 const DEF = { ...BOARD1 };
-try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of TUNE) if (typeof s[k] === 'number') BOARD1[k] = s[k]; if (typeof s.popRestarts === 'boolean') BOARD1.popRestarts = s.popRestarts; if (typeof s.popOnObjects === 'boolean') BOARD1.popOnObjects = s.popOnObjects; if (typeof s.coinsOn === 'boolean') BOARD1.coinsOn = s.coinsOn; } catch (e) {}
+{ const v = new URLSearchParams(location.search).get('coinSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.coinSkin = v; }   // 5.11.3: ?coinSkin=money
 const QS = new URLSearchParams(location.search);
 for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
 const AUTO = QS.get('auto');   // test only: auto=1 runs and keeps it up; auto=run runs and never hits; auto=stand stands still
@@ -66,6 +77,25 @@ const SOLIDS = [
   ...[1, 2, 3].map((i) => H(2860 + i * 40, 40, 36 * i)), H(2980, 240, 108),   // stairs up to a top platform (5.11.1: the 144 and 180 steps were too tall to jump back up)
   ...[2, 1].map((i, k) => H(3220 + k * 40, 40, 36 * i)),   // stairs down on the right side, so he can climb back
   H(C.levelW - 40, 40, 360),   // the end wall (no win: this is a sandbox)
+];
+// 5.11.3: coin centers [x, y]. Starter line, arcs over the pipes and pits, rows above the floating blocks, up and down the stairs, a finish line.
+const COINS = [
+  [200, 440], [260, 440], [320, 440],                      // starter line
+  [450, 305], [480, 300], [510, 305],                      // over the first floating block
+  [720, 305],                                             // over the small block
+  [812, 370], [872, 340], [932, 370],                      // arc over pipe 1
+  [985, 340], [1042, 300], [1098, 345],                    // arc over pipe 2
+  [1125, 380], [1160, 355], [1195, 380],                   // arc over pit 1
+  [1295, 330], [1352, 285], [1410, 330],                   // arc over pipe 3
+  [1490, 295], [1520, 290], [1550, 295],                   // over the middle block
+  [1735, 330], [1792, 285], [1850, 330],                   // arc over pipe 4
+  [1925, 380], [1965, 350], [2005, 380],                   // arc over pit 2
+  [2220, 305], [2260, 305],                                // over the last block
+  [2625, 380], [2660, 350], [2695, 380],                   // arc over pit 3
+  [2920, 400], [2960, 365],                                // stairs up
+  [3040, 330], [3100, 325], [3160, 330],                   // top platform
+  [3240, 365], [3280, 400],                                // stairs down
+  [3400, 440], [3460, 440], [3520, 440],                   // finish line
 ];
 const COLORS = { sky: 0x6fa8dc, ground: 0x7a5a3a, block: 0xb5763c, pipe: 0x3fa34d, stair: 0x8a6a4a, wall: 0x5a4a3a };
 const kindOf = (i) => i < 4 ? 'ground' : i < 8 ? 'block' : i < 12 ? 'pipe' : i === SOLIDS.length - 1 ? 'wall' : 'stair';
@@ -90,6 +120,9 @@ class Board1 extends Phaser.Scene {
     this.physics.add.collider(this.guy, solids);
     this.gg = this.add.graphics().setDepth(2);
     this.bg = this.add.graphics().setDepth(3);
+    this.cg = this.add.graphics().setDepth(1);   // 5.11.3: coins
+    this.resetCoins();
+    this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
     this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.run = 1; this.dist = 0; this.ending = false; this.msg = null; try { this.best = +localStorage.getItem('balloon3.board1.best.v1') || 0; } catch (e) { this.best = 0; } this.pose = null; this.pops = [];
     const cam = this.cameras.main; cam.setBounds(0, 0, C.levelW, C.worldH); cam.startFollow(this.guy, true, 0.15, 0.15);
@@ -193,6 +226,7 @@ class Board1 extends Phaser.Scene {
       if (C.popRestarts) this.endRun(now); else body.reset(C.startX, G - GUY.height / 2);
     }
     this.stepBalloon(dt, now);
+    if (!this.ending) this.stepCoins(now);   // 5.11.3
     this.draw(now);
   }
   stepBalloon(dt, now) {
@@ -244,6 +278,60 @@ class Board1 extends Phaser.Scene {
       }
     }
   }
+  // 5.11.3 coins
+  resetCoins() { this.coins = COINS.map(([x, y]) => ({ x, y, got: false })); this.coinCount = 0; if (this.coinBest == null) { try { this.coinBest = +localStorage.getItem('balloon3.board1.coins.v1') || 0; } catch (e) { this.coinBest = 0; } } }
+  coinY(c, now) { return c.y + Math.sin(now / 1000 * Math.PI * 2 * C.coinBobHz + c.x * 0.01) * C.coinBobPx; }
+  stepCoins(now) {
+    if (!C.coinsOn) return;
+    const gb = this.guy.body, pad = C.coinRadius + C.coinReach;
+    for (const c of this.coins) {
+      if (c.got) continue;
+      const cy = this.coinY(c, now);
+      const dx = Math.max(gb.left - c.x, 0, c.x - gb.right), dy = Math.max(gb.top - cy, 0, cy - gb.bottom);   // distance from the coin center to his body box
+      if (Math.hypot(dx, dy) <= pad) this.collectCoin(c, cy, now);
+    }
+  }
+  collectCoin(c, cy, now) {
+    c.got = true; this.coinCount++;
+    if (this.coinCount > (this.coinBest || 0)) { this.coinBest = this.coinCount; try { localStorage.setItem('balloon3.board1.coins.v1', String(this.coinBest)); } catch (e) {} }
+    this.coinPops = this.coinPops || []; this.coinPops.push({ x: c.x, y: cy, t: now });
+    if (getSettings().sound !== false) this.coinChime();
+  }
+  unlockAudio() { try { if (!this.actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.actx = new AC(); } if (this.actx && this.actx.state === 'suspended') this.actx.resume(); } catch (e) { /* no audio */ } }
+  coinChime() {   // 5.11.3: two quick rising notes, generated (no audio file)
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, f = C.coinChimeHz;
+    [[f, 0, 0.07], [f * 1.5, 0.06, 0.2]].forEach(([hz, d, len]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.setValueAtTime(hz, t + d);
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, C.coinVolume), t + d + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+      o.connect(g).connect(ctx.destination); o.start(t + d); o.stop(t + d + len + 0.02);
+    });
+  }
+  drawCoin(g, x, y, r) {   // 5.11.3 reskin hook: coinSkin picks the look; placement and pickup stay the same
+    if (C.coinSkin === 'money') {
+      g.fillStyle(0x3f9d4f, 1).fillRoundedRect(x - r * 1.3, y - r * 0.75, r * 2.6, r * 1.5, 3);
+      g.lineStyle(1.5, 0xd9f2d0, 0.9).strokeRoundedRect(x - r * 1.05, y - r * 0.55, r * 2.1, r * 1.1, 2);
+      g.fillStyle(0xeafbe4, 1).fillCircle(x, y, r * 0.38);
+      return;
+    }
+    g.fillStyle(0xf2c230, 1).fillCircle(x, y, r);
+    g.lineStyle(2, 0xb8860b, 1).strokeCircle(x, y, r);
+    g.fillStyle(0xfff1a8, 1).fillEllipse(x - r * 0.15, y, r * 0.45, r * 1.2);
+    g.fillStyle(0xffffff, 0.7).fillCircle(x - r * 0.4, y - r * 0.4, r * 0.18);
+  }
+  drawCoins(now) {
+    const g = this.cg; g.clear();
+    if (C.coinsOn) for (const c of this.coins) if (!c.got) this.drawCoin(g, c.x, this.coinY(c, now), C.coinRadius);
+    this.coinPops = (this.coinPops || []).filter((p) => now - p.t < C.coinPopMs);
+    for (const p of this.coinPops) {
+      const k = (now - p.t) / C.coinPopMs, y = p.y - k * C.coinPopRise;
+      g.lineStyle(2, 0xfff1a8, 1 - k); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.lineBetween(p.x + Math.cos(a) * (C.coinRadius + k * 14), p.y + Math.sin(a) * (C.coinRadius + k * 14), p.x + Math.cos(a) * (C.coinRadius + 5 + k * 16), p.y + Math.sin(a) * (C.coinRadius + 5 + k * 16)); }
+      let t = p.txt; if (!t) { t = p.txt = this.add.text(0, 0, '+1', { font: '800 20px system-ui, sans-serif', color: '#ffffff', stroke: '#5a3d00', strokeThickness: 4 }).setOrigin(0.5).setDepth(5); }
+      t.setPosition(p.x, y).setAlpha(1 - k).setVisible(true);
+    }
+    for (const p of (this._oldPops || [])) if (!this.coinPops.includes(p) && p.txt) { p.txt.destroy(); }
+    this._oldPops = [...this.coinPops];
+  }
   pop(now) {
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });
     if (C.popRestarts) { this.endRun(now); return; }
@@ -256,6 +344,7 @@ class Board1 extends Phaser.Scene {
     this.msg = { text: 'Popped! Starting over', until: now + C.popMsgMs };
     this.time.delayedCall(C.popMsgMs, () => {
       this.ending = false; this.msg = null; this.run = (this.run || 1) + 1; this.dist = 0;
+      this.resetCoins();   // 5.11.3: every coin comes back, the run counter goes to 0 (best coins stay)
       this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
       const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
       this.spawn();
@@ -276,11 +365,12 @@ class Board1 extends Phaser.Scene {
       g.fillStyle(0xe53935, 1).fillTriangle(x, y + r - 2, x - 6, y + r + 8, x + 6, y + r + 8); g.fillCircle(x, y, r);
       g.fillStyle(0xffffff, 0.28).fillEllipse(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.65);
     }
+    this.drawCoins(now);
     const fx = this.fx; fx.clear();
     this.pops = this.pops.filter((p) => now - p.t < 350);
     for (const p of this.pops) { const k = (now - p.t) / 350; fx.lineStyle(3, p.c, 1 - k).strokeCircle(p.x, p.y, C.radius + k * (p.big ? 50 : 26)); }
     this.saveBest();
-    document.getElementById('hud').textContent = C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`;
+    document.getElementById('hud').textContent = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '');
     let msg = document.getElementById('msg');
     if (!msg) { msg = document.createElement('div'); msg.id = 'msg'; msg.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:4;padding:14px 22px;border-radius:14px;background:rgba(15,18,16,.85);border:2px solid #f2d36b;color:#f2d36b;font:700 22px system-ui,sans-serif;pointer-events:none'; document.getElementById('game').appendChild(msg); }
     msg.textContent = this.msg ? this.msg.text : ''; msg.style.display = this.msg ? 'block' : 'none';
@@ -302,7 +392,7 @@ class Board1 extends Phaser.Scene {
 
 // tune panel
 const tune = document.getElementById('tune');
-function saveTune() { const s = { popRestarts: !!C.popRestarts }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+function saveTune() { const s = { popRestarts: !!C.popRestarts, coinsOn: !!C.coinsOn }; for (const [kk] of TUNE) s[kk] = C[kk]; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
 function buildTune() {
   tune.innerHTML = '';
   for (const [k, label, lo, hi, step] of TUNE) {
@@ -315,6 +405,10 @@ function buildTune() {
   tg.querySelector('input').checked = !!C.popRestarts;
   tg.querySelector('input').addEventListener('change', (e) => { C.popRestarts = e.target.checked; saveTune(); });
   tune.appendChild(tg);
+  const tc = document.createElement('label'); tc.innerHTML = `Coins <input type="checkbox" id="tCoins" style="float:right">`;   // 5.11.3
+  tc.querySelector('input').checked = !!C.coinsOn;
+  tc.querySelector('input').addEventListener('change', (e) => { C.coinsOn = e.target.checked; saveTune(); });
+  tune.appendChild(tc);
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = '<button type="button" id="tReset">Reset</button><button type="button" id="tClose">Close</button>';
   tune.appendChild(row);
@@ -332,5 +426,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS,
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent }; },
 };
