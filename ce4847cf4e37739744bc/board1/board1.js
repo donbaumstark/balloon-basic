@@ -132,7 +132,33 @@ export const BOARD1 = {
   moverW: 96,            // 5.11.9: moving platform width (px)
   moverH: 18,            // 5.11.9: moving platform thickness (px)
   moverStandSlack: 6,    // 5.11.9: how far his feet may be from a mover top and still count as standing on it (px)
-  boardPickerStyle: 'select',   // 5.11.9: top-bar board picker: 'select' = one compact drop-down that scales to 100 boards; 'buttons' = the 5.11.8 number buttons
+  boardPickerStyle: 'select',
+  board4UnlockClearText: 'Board 4 Clear! Board 5 Unlocked!',   // 5.11.10: Board 4 win title on the first clear
+  board5ClearText: 'Board 5 Clear!',   // 5.11.10: Board 5 win title
+  board5WalkerMul: 1.35, // 5.11.10: Board 5 walkers patrol at walkerSpeed x this
+  board5LevelW: 4600,    // 5.11.10: Board 5 width (px)
+  board5FlagX: 4460,     // 5.11.10: Board 5 flag pole center x (before the end wall at 4560)
+  board5Sky: 0xb9b3d6,   // 5.11.10: Board 5 palette, a misty dawn / lavender-slate sky
+  board5Ground: 0x4f5568,
+  board5Block: 0x8f8aa8,
+  board5Pipe: 0x6f8f9c,
+  board5Stair: 0x6b6a80,
+  board5Wall: 0x43485a,
+  board5Mover: 0xd9a86c, // 5.11.10: Board 5 moving platform color (warm, easy to spot against the dawn)
+  board5Mist: 7,         // 5.11.10: soft mist bands drawn per screen width of Board 5 sky (0 = none)
+  board5Sun: 0xf6d9b8,   // 5.11.10: pale dawn sun color on Board 5
+  updraftsOn: true,      // 5.11.10: fan / vent updrafts (Board 5 only). false (or ?updraftsOn=0) hides them
+  updraftLift: 320,      // 5.11.10: upward push inside an updraft column (px/s^2)
+  updraftMaxVy: 155,     // 5.11.10: fastest upward speed an updraft gives the balloon (px/s); it never pushes faster than this
+  updraftColH: 280,      // 5.11.10: height of the rising air column above the vent (px)
+  updraftW: 76,          // 5.11.10: vent width (px)
+  updraftSlack: 6,       // 5.11.10: extra width on each side of the vent that still counts as inside the column (px)
+  updraftCenter: 1.6,    // 5.11.10: gentle pull toward the column center while inside (1/s)
+  updraftSway: 10,       // 5.11.10: gentle side-to-side sway inside the column (px/s)
+  updraftSwayHz: 0.6,    // 5.11.10: sway speed inside the column (cycles per second)
+  updraftRibbonHz: 0.55, // 5.11.10: how fast the air ribbons rise (cycles per second)
+  updraftRibbons: 3,     // 5.11.10: air ribbons per vent
+  updraftVentH: 10,      // 5.11.10: floor vent / fan unit height (px)   // 5.11.9: top-bar board picker: 'select' = one compact drop-down that scales to 100 boards; 'buttons' = the 5.11.8 number buttons
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -432,6 +458,109 @@ const MOVERS_B4 = [
 ];
 const COLORS_B4 = { sky: C.board4Sky, ground: C.board4Ground, block: C.board4Block, pipe: C.board4Pipe, stair: C.board4Stair, wall: C.board4Wall, mover: C.board4Mover };
 
+// 5.11.10 Board 5: a misty dawn / lavender-slate course, 4600 px wide. 4 pits (110 wide), 7 pipes (74-126), elevated platforms and floating blocks
+// (undersides above his head), stairs up to a top platform and back down, 2 crates, 6 balloon hazards on select non-moving tops,
+// 4 moving platforms (2 horizontal shuttles, 2 gentle vertical lifts), 4 floor vents with rising updrafts, and the finish flag before the end wall.
+const B5W = C.board5LevelW;
+const SOLIDS_B5 = [
+  [0, G, 1000, 200], [1110, G, 890, 200], [2110, G, 790, 200], [3010, G, 790, 200], [3910, G, B5W - 3910, 200],   // ground (4 pits: 1000, 2000, 2900, 3800; each 110 wide)
+  [250, G - 116, 120, 22], [420, G - 132, 120, 22],        // elevated platforms by the start (bottoms 94 and 110 above the ground, above his 84 px head)
+  [1160, G - 118, 90, 24], [1700, G - 128, 110, 24],       // floating blocks after pit 1
+  [2140, G - 116, 110, 22], [2560, G - 130, 120, 22],      // floating blocks after pit 2
+  H(640, 56, 74), H(1290, 60, 96), H(1840, 64, 122),       // pipes
+  H(2300, 58, 84), H(2720, 64, 126),                       // pipes
+  H(3960, 60, 100), H(4140, 64, 124),                      // pipes
+  H(3220, 40, 36), H(3260, 40, 72), H(3300, 40, 108),      // stairs up
+  H(3340, 180, 108),                                      // top platform
+  H(3520, 40, 72), H(3560, 40, 36),                       // stairs down
+  H(B5W - 40, 40, 360),                                   // end wall
+];
+const KIND_B5 = ['ground', 'ground', 'ground', 'ground', 'ground', 'block', 'block', 'block', 'block', 'block', 'block',
+  'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'stair', 'stair', 'stair', 'stair', 'stair', 'stair', 'wall'];
+// 5.11.10 Board 5 coins: starter line, over platforms and blocks, arcs over pipes and pits, along the moving platforms' paths, up the updraft columns, up and down the stairs, ground lines, finish line.
+const COINS_B5 = [
+  [170, 440], [205, 440], [238, 440],                      // starter line
+  [290, 320], [320, 316], [350, 320],                      // over platform 1
+  [450, 304], [480, 300], [510, 304],                      // over platform 2
+  [560, 440], [600, 440],                                  // ground before pipe 1
+  [612, 374], [668, 342], [724, 374],                      // arc over pipe 1
+  [760, 440], [800, 440], [880, 350], [880, 290],          // ground coins, and up the vent 1 column
+  [1025, 380], [1055, 350], [1085, 380],                   // arc over pit 1
+  [1180, 318], [1205, 314], [1230, 318],                   // over block 1
+  [1262, 352], [1320, 316], [1378, 352],                   // arc over pipe 2
+  [1370, 440], [1400, 440],                                // ground after pipe 2
+  [1450, 340], [1500, 330], [1550, 340],                   // along shuttle 1's path
+  [1470, 440], [1560, 440], [1610, 440],                   // ground under and after shuttle 1
+  [1660, 440],                                             // ground before block 2
+  [1725, 308], [1755, 304], [1785, 308],                   // over block 2
+  [1800, 440],                                             // ground before pipe 3
+  [1822, 322], [1872, 288], [1932, 326],                   // arc over pipe 3
+  [2025, 380], [2055, 350], [2085, 380],                   // arc over pit 2
+  [2110, 440],                                             // ground after pit 2
+  [2165, 320], [2195, 316], [2225, 320],                   // over block 3
+  [2272, 324], [2329, 332], [2372, 372],                   // arc over pipe 4
+  [2370, 440], [2400, 440],                                // ground after pipe 4
+  [2390, 276], [2420, 270], [2450, 276],                   // along lift 1's upper path
+  [2500, 440], [2530, 440],                                // ground before block 4
+  [2585, 306], [2620, 302], [2655, 306],                   // over block 4
+  [2640, 440], [2700, 440],                                // ground after block 4
+  [2692, 324], [2752, 286], [2812, 324],                   // arc over pipe 5
+  [2800, 440], [2840, 440], [2875, 440],                   // ground near pipe 5
+  [2820, 300], [2865, 294], [2890, 300],                   // along shuttle 2's path
+  [2925, 380], [2955, 350], [2985, 380],                   // arc over pit 3
+  [3110, 350], [3110, 290],                                // up the vent 2 column
+  [3150, 440], [3190, 440],                                // before the stairs
+  [3240, 402], [3280, 366], [3320, 330],                   // stairs up
+  [3370, 330], [3430, 325], [3490, 330],                   // top platform
+  [3540, 366], [3580, 402],                                // stairs down
+  [3646, 350], [3646, 290],                                // up the vent 3 column
+  [3680, 440],                                             // ground after vent 3
+  [3722, 276], [3752, 270], [3782, 276],                   // along lift 2's upper path
+  [3720, 440], [3760, 440],                                // ground before pit 4
+  [3825, 380], [3855, 350], [3885, 380],                   // arc over pit 4
+  [3920, 440],                                             // ground after pit 4
+  [3932, 350], [3990, 318], [4048, 350],                   // arc over pipe 6
+  [4060, 440], [4070, 400], [4100, 400],                   // between pipes 6 and 7
+  [4112, 326], [4172, 288], [4232, 326],                   // arc over pipe 7
+  [4250, 440], [4270, 350], [4270, 290],                   // ground, and up the vent 4 column
+  [4352, 322], [4392, 316], [4432, 322],                   // along shuttle 2's path
+  [4310, 440], [4400, 440], [4430, 440], [4470, 440],      // finish stretch
+  [4500, 440], [4530, 440],                                // after the flag
+];
+// 5.11.10 Board 5 walkers: 11, on open ground stretches, none near the start (startX 120), none on a vent.
+const WALKERS_B5 = [
+  [500, -1], [790, 1],          // start stretch, before and after pipe 1
+  [1430, -1], [1620, 1],        // after pit 1, before block 2
+  [2240, -1],                   // after pit 2, before pipe 4
+  [2500, -1],                   // after pipe 4, before block 4
+  [2870, 1],                    // after pipe 5, before pit 3
+  [3170, 1],                    // after vent 2, before the stairs
+  [3038, 1],                    // after pit 3, before vent 2
+
+  [4080, -1],                   // after pit 4, between pipes 6 and 7
+  [4500, 1],                    // after the flag, before the end wall
+];
+const CRATES_B5 = [940, 1960];   // 5.11.10: two crates on open flat stretches
+// 5.11.10 Board 5 hazards: [center x, surface top y]. On select non-moving platform / block tops, away from the spawn (120).
+const HAZARDS_B5 = [
+  [310, G - 116],    // platform 1
+  [480, G - 132],    // platform 2
+  [1205, G - 118],   // block 1
+  [1755, G - 128],   // block 2
+  [2195, G - 116],   // block 3
+  [3430, G - 108],   // stairs top platform
+];
+// 5.11.10 Board 5 moving platforms: 2 horizontal shuttles and 2 gentle vertical lifts, clear of pipes, blocks, pit edges and vents.
+const MOVERS_B5 = [
+  { kind: 'h', x: 1500, y: G - 124, ax: 50, ay: 0, period: 4.4, phase: 0 },     // shuttle 1: after pipe 2, before block 2
+  { kind: 'v', x: 2440, y: G - 146, ax: 0, ay: 28, period: 4.0, phase: 0 },     // lift 1: after pipe 4, before block 4
+  { kind: 'h', x: 4392, y: G - 124, ax: 12, ay: 0, period: 4.0, phase: 1.5 },   // shuttle 2: after vent 4, before the flag
+  { kind: 'v', x: 3752, y: G - 146, ax: 0, ay: 28, period: 4.0, phase: 1.5 },   // lift 2: after vent 3, before pit 4
+];
+// 5.11.10 Board 5 updrafts: vent center x on open ground. The rising column lifts the balloon; it never pops it.
+const UPDRAFTS_B5 = [880, 3110, 3646, 4270];
+const COLORS_B5 = { sky: C.board5Sky, ground: C.board5Ground, block: C.board5Block, pipe: C.board5Pipe, stair: C.board5Stair, wall: C.board5Wall, mover: C.board5Mover };
+
 // 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
   { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
@@ -442,6 +571,8 @@ const BOARDS = [
     keys: { best: 'balloon3.board3.best.v1', coins: 'balloon3.board3.coins.v1', wins: 'balloon3.board3.wins.v1' } },
   { n: 4, name: 'Board 4', levelW: B4W, flagX: C.board4FlagX, solids: SOLIDS_B4, coins: COINS_B4, walkers: WALKERS_B4, crates: CRATES_B4, hazards: HAZARDS_B4, movers: MOVERS_B4, colors: COLORS_B4, groundN: 5, kindOf: (i) => KIND_B4[i], walkerMul: C.board4WalkerMul, stars: true,
     keys: { best: 'balloon3.board4.best.v1', coins: 'balloon3.board4.coins.v1', wins: 'balloon3.board4.wins.v1' } },
+  { n: 5, name: 'Board 5', levelW: B5W, flagX: C.board5FlagX, solids: SOLIDS_B5, coins: COINS_B5, walkers: WALKERS_B5, crates: CRATES_B5, hazards: HAZARDS_B5, movers: MOVERS_B5, updrafts: UPDRAFTS_B5, colors: COLORS_B5, groundN: 5, kindOf: (i) => KIND_B5[i], walkerMul: C.board5WalkerMul, dawn: true,
+    keys: { best: 'balloon3.board5.best.v1', coins: 'balloon3.board5.coins.v1', wins: 'balloon3.board5.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
 function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
@@ -458,6 +589,7 @@ const SOLIDS = BD.solids, COINS = BD.coins, WALKERS = BD.walkers, COLORS = BD.co
 const LW = BD.levelW, FX = BD.flagX;   // current board width and flag x
 const HAZARDS = C.hazardsOn ? (BD.hazards || []) : [];   // 5.11.8
 const MOVERS = C.moversOn ? (BD.movers || []) : [];   // 5.11.9
+const UPDRAFTS = C.updraftsOn ? (BD.updrafts || []) : [];   // 5.11.10
 function lockText(n) { return n === 3 ? C.lockedHint3Text : n === 2 ? C.lockedHintText : 'Clear Board ' + (n - 1) + ' to unlock Board ' + n; }   // 5.11.8 (5.11.9: general form for Board 4 and up)
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
   const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
@@ -508,6 +640,8 @@ class Board1 extends Phaser.Scene {
     }
     this.placeMovers(0);
     this.physics.add.collider(this.guy, this.moverGroup);   // 5.11.9: movers are solid; he can stand on top
+    this.ug = this.add.graphics().setDepth(0);   // 5.11.10: floor vents / fans and their rising air, behind the guy
+    this.updrafts = UPDRAFTS.map((x) => ({ x, w: C.updraftW })); this.updraftT = 0; this.updraftOn = -1;
     this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
@@ -571,6 +705,12 @@ class Board1 extends Phaser.Scene {
       let seed = 9119; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
       const n = Math.round(C.board4Stars * LW / C.viewW);
       for (let i = 0; i < n; i++) { const x = rnd() * LW, y = rnd() * (G - 120), rr = 0.8 + rnd() * 1.4; this.sky.fillStyle(0xffffff, 0.35 + rnd() * 0.55).fillCircle(x, y, rr); }
+    }
+    if (BD.dawn) {   // 5.11.10: Board 5 misty dawn: a pale sun low on the left and soft mist bands (seeded, same every load)
+      this.sky.fillStyle(C.board5Sun, 0.55).fillCircle(150, G - 250, 46); this.sky.fillStyle(C.board5Sun, 0.22).fillCircle(150, G - 250, 72);
+      let seed = 5110; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const n = Math.round(C.board5Mist * LW / C.viewW);
+      for (let i = 0; i < n; i++) { const x = rnd() * LW, y = 60 + rnd() * (G - 200), w = 90 + rnd() * 120, h = 10 + rnd() * 12; this.sky.fillStyle(0xffffff, 0.16 + rnd() * 0.14).fillEllipse(x, y, w, h); }
     }
   }
   view() { const cam = this.cameras.main; const w = cam.width / cam.zoom; return { x0: cam.scrollX + (cam.width - w) / 2, w }; }
@@ -675,6 +815,7 @@ class Board1 extends Phaser.Scene {
       if (C.popRestarts) this.endRun(now); else body.reset(C.startX, G - GUY.height / 2);
     }
     this.stepMovers(dt);   // 5.11.9: move platforms and carry whoever stands or rests on them
+    this.stepUpdrafts(dt, now);   // 5.11.10
     this.stepBalloon(dt, now);
     if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
     this.stepFlag(now);   // 5.11.5
@@ -706,7 +847,17 @@ class Board1 extends Phaser.Scene {
     const prevBottom = b.y + r;
     if (b.mode === 'rise') { b.vy += C.riseG * dt; if (b.vy >= 0 || b.y <= top) { b.vy = 0; b.mode = 'fall'; b.t = 0; } }
     else { const term = (G - r - top) / Math.max(0.3, C.fallSecs); b.vy += (term * C.drag - C.drag * b.vy) * dt; b.t += dt; }
+    const up = this.updraftAt(b);   // 5.11.10: inside an updraft column?
+    if (up) {
+      if (b.mode === 'rest') { b.mode = 'fall'; b.restOn = null; }   // an updraft lifts it off an object top
+      if (b.vy > -C.updraftMaxVy) b.vy = Math.max(-C.updraftMaxVy, b.vy - C.updraftLift * dt);   // the lift never pushes it up faster than updraftMaxVy (a faster rise from a hit is left alone)
+    }
+    this.updraftOn = up ? this.updrafts.indexOf(up) : -1;
     b.y = Math.max(top, b.y + b.vy * dt);
+    if (up) {   // gentle centering toward the column, with a soft sway
+      b.vx += (up.x - b.x) * C.updraftCenter * dt;
+      b.x += Math.sin(this.updraftT * Math.PI * 2 * C.updraftSwayHz) * C.updraftSway * dt;
+    }
     // horizontal: 5.11.1 no auto-follow by default; horizontal air drag coasts it to a stop; plus a gentle sway on the way down. Only an optional follow dial pulls it toward him.
     b.vx -= b.vx * Math.min(1, C.hDrag * dt);
     if (C.follow > 0) { const tvx = clamp((gb.center.x - b.x) * C.follow, -C.followMax, C.followMax); b.vx += (tvx - b.vx) * Math.min(1, 2.5 * dt); }
@@ -733,7 +884,8 @@ class Board1 extends Phaser.Scene {
     if (b.vy > 0) {
       const hitR = this.solidTopHit(b.x, prevBottom - 1, b.y + r);
       if (hitR) {
-        if (C.popOnObjects || hitR[1] >= G - 0.5) this.pop(now);
+        if (hitR[1] >= G - 0.5 && this.ventUnder(b.x)) { b.y = hitR[1] - r - 1; b.vy = Math.min(b.vy, 0); b.mode = 'fall'; }   // 5.11.10: settling on a vent grate: lifted smoothly back up, never pops
+        else if (C.popOnObjects || hitR[1] >= G - 0.5) this.pop(now);
         else this.landOnObject(b, hitR, now);
       }
     }
@@ -906,6 +1058,55 @@ class Board1 extends Phaser.Scene {
       g.fillStyle(0x5a3a1a, 1); for (const [px, py] of [[5, 5], [w - 5, 5], [5, h - 5], [w - 5, h - 5]]) g.fillCircle(x + px, y + py, 1.8);
     }
   }
+  // 5.11.10 updrafts (Board 5). A floor vent / fan blows a rising air column that lifts the balloon smoothly; it never pops the balloon, and he walks over vents freely.
+  ventUnder(x) { return (this.updrafts || []).some((u) => Math.abs(x - u.x) <= u.w / 2 + C.updraftSlack); }
+  updraftAt(b) {
+    if (!this.updrafts || !this.updrafts.length || !b.alive || this.cleared) return null;
+    return this.updrafts.find((u) => Math.abs(b.x - u.x) <= u.w / 2 + C.updraftSlack && b.y >= G - C.updraftColH - C.radius && b.y <= G) || null;
+  }
+  resetUpdrafts() { this.updraftT = 0; this.updraftOn = -1; }   // 5.11.10
+  stepUpdrafts(dt, now) {
+    const g = this.ug; g.clear();
+    if (!this.updrafts.length) return;
+    if (!this.ending && !this.cleared) this.updraftT += dt;
+    for (const u of this.updrafts) this.drawUpdraft(g, u, this.updraftT);
+  }
+  drawUpdraft(g, u, t) {   // reskin hook: Classic = metallic floor grate vent with soft blue-white rising air ribbons; My World = household box fan with gentle white air ribbons
+    const w = u.w, x0 = u.x - w / 2, vh = C.updraftVentH, colH = C.updraftColH, my = C.theme === 'myworld';
+    const n = Math.max(1, Math.round(C.updraftRibbons)), base = my ? G - 46 : G - vh;
+    for (let k = 0; k < n; k++) {   // rising ribbons: short strokes that travel up the column and fade near the top
+      const ph = (t * C.updraftRibbonHz + k / n) % 1, yb = base - ph * colH, len = 26 + 10 * Math.sin(k * 2.1);
+      const a = 0.9 * Math.sin(Math.PI * Math.min(1, ph * 1.15));
+      const cx = u.x + (k - (n - 1) / 2) * (w / (n + 0.6)) + Math.sin((ph * 2 + k) * Math.PI * 2) * 4;
+      g.lineStyle(my ? 4 : 5, my ? 0xffffff : 0xdff3ff, Math.max(0, a) * (my ? 0.85 : 1));
+      g.beginPath(); g.moveTo(cx, yb); g.lineTo(cx + Math.sin(ph * 9 + k) * 3, yb - len); g.strokePath();
+      if (!my) { g.lineStyle(1.5, 0xffffff, Math.max(0, a) * 0.7); g.lineBetween(cx, yb - 4, cx, yb - len + 4); }
+    }
+    // faint column edges so the lift zone reads at a glance
+    g.fillStyle(my ? 0xffffff : 0xdff3ff, 0.10).fillRect(x0, base - colH, w, colH);
+    if (my) {   // household box fan standing on the floor
+      const fh = 46, fw = w * 0.8, fy = G - fh;
+      g.fillStyle(0x5b5e63, 1).fillRect(u.x - fw / 2 - 4, G - 5, fw + 8, 5);   // base
+      g.fillStyle(0xf1f1ee, 1).fillRoundedRect(u.x - fw / 2, fy, fw, fh - 4, 5);
+      g.lineStyle(2, 0x8d8f93, 1).strokeRoundedRect(u.x - fw / 2, fy, fw, fh - 4, 5);
+      const rr = fw * 0.36, cyf = fy + (fh - 4) / 2;
+      g.fillStyle(0xd6dbe0, 1).fillCircle(u.x, cyf, rr);
+      g.lineStyle(1.5, 0x6b6e73, 1).strokeCircle(u.x, cyf, rr);
+      const spin = t * 6;
+      g.lineStyle(3, 0x9aa3ab, 0.9);
+      for (let bld = 0; bld < 3; bld++) { const an = spin + bld * Math.PI * 2 / 3; g.lineBetween(u.x, cyf, u.x + Math.cos(an) * rr * 0.85, cyf + Math.sin(an) * rr * 0.85); }
+      g.fillStyle(0x44474b, 1).fillCircle(u.x, cyf, 3);
+      g.lineStyle(1, 0x8d8f93, 0.55); g.strokeCircle(u.x, cyf, rr * 0.55);
+      return;
+    }
+    // metallic floor grate vent, set into the ground line
+    g.fillStyle(0x5a616a, 1).fillRect(x0 - 3, G - vh, w + 6, vh);
+    g.fillStyle(0xb4bcc4, 1).fillRect(x0, G - vh + 2, w, vh - 3);
+    g.lineStyle(1.5, 0x33383e, 1).strokeRect(x0 - 3, G - vh, w + 6, vh);
+    g.lineStyle(1.5, 0x4a5058, 0.9);
+    for (let sx = x0 + 6; sx < x0 + w - 3; sx += 8) g.lineBetween(sx, G - vh + 3, sx, G - 2);   // grate slots
+  }
+
   // 5.11.8 balloon hazards (Board 3). A hazard pops the balloon on touch; regular object tops stay safe.
   hazardSkinNow() { const k = C.hazardSkin; return k === 'cactus' || k === 'spikes' ? k : (C.theme === 'myworld' ? 'cactus' : 'spikes'); }
   balloonHitsHazard(b) {
@@ -962,6 +1163,7 @@ class Board1 extends Phaser.Scene {
       this.resetWalkers(); this.stumbleUntil = 0;   // 5.11.4: every walker comes back to its start spot
       this.resetCrates();   // 5.11.7
       this.resetMovers();   // 5.11.9
+      this.resetUpdrafts();   // 5.11.10
       this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
       const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
       this.spawn();
@@ -1015,7 +1217,8 @@ class Board1 extends Phaser.Scene {
     const firstB1 = BD.n === 1 && this.clears === 1;   // 5.11.6
     const firstB2 = BD.n === 2 && this.clears === 1;   // 5.11.8
     const firstB3 = BD.n === 3 && this.clears === 1;   // 5.11.9
-    w.querySelector('#winTitle').textContent = BD.n === 4 ? C.board4ClearText : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    const firstB4 = BD.n === 4 && this.clears === 1;   // 5.11.10
+    w.querySelector('#winTitle').textContent = BD.n === 5 ? C.board5ClearText : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
     w.querySelector('#winNext').style.display = BD.n < BOARDS.length && boardUnlocked(BD.n + 1) ? '' : 'none';   // 5.11.9
     w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
@@ -1031,6 +1234,7 @@ class Board1 extends Phaser.Scene {
     this.resetCoins(); this.resetWalkers(); this.stumbleUntil = 0;
     this.resetCrates();   // 5.11.7
     this.resetMovers();   // 5.11.9
+    this.resetUpdrafts();   // 5.11.10
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
     const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
     this.spawn(); this.runStartAt = this.time.now;
@@ -1187,6 +1391,10 @@ function buildTune() {
   const tm = document.createElement('label'); tm.innerHTML = `Movers <input type="checkbox" id="tMovers" style="float:right">`;   // 5.11.9
   tm.querySelector('input').checked = !!C.moversOn;
   tm.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('moversOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  const tu = document.createElement('label'); tu.innerHTML = 'Updrafts <input type="checkbox" id="tUpdrafts" style="float:right">';   // 5.11.10
+  tu.querySelector('input').checked = !!C.updraftsOn;
+  tu.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('updraftsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tu);
   tune.appendChild(tm);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
@@ -1217,5 +1425,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(), unlocked4: () => board4Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
