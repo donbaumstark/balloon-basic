@@ -90,6 +90,12 @@ export const BOARD1 = {
   lockedHintText: 'Clear Board 1 to unlock Board 2',   // 5.11.6: note when tapping locked Board 2
   board1UnlockClearText: 'Board 1 Clear! Board 2 Unlocked!',   // 5.11.6: Board 1 win title on the first clear
   board2ClearText: 'Board 2 Clear!',   // 5.11.6: Board 2 win title
+  theme: 'classic',      // 5.11.7: 'classic' = coins, walkers and flag; 'myworld' = green bills, hallway step stools and the front door. Saved in balloon3.board1.theme.v1 when toggled in Tune; ?theme=myworld / ?theme=classic overrides for that load only
+  cratesOn: true,        // 5.11.7: pushable crate blocks (a portable step you can push forward or push back later). false (or ?cratesOn=0) = 5.11.6, no crates
+  crateSize: 42,         // 5.11.7: crate width and height (px)
+  cratePushSpeed: 110,   // 5.11.7: how fast a crate slides while he walks into its side (px/s)
+  crateStopAtPit: true,  // 5.11.7: a crate stops at pit edges (and level bounds) so it never falls into a pit
+  crateSideSlack: 4,     // 5.11.7: how close his side must be to a crate side to push it (px)
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -114,6 +120,16 @@ try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const [k] of
 { const v = new URLSearchParams(location.search).get('coinSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.coinSkin = v; }   // 5.11.3: ?coinSkin=money
 { const v = new URLSearchParams(location.search).get('flagSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.flagSkin = v; }   // 5.11.5: ?flagSkin=door
 { const v = new URLSearchParams(location.search).get('walkerSkin'); if (v && /^[a-z]+$/.test(v)) BOARD1.walkerSkin = v; }   // 5.11.4: ?walkerSkin=stool
+// 5.11.7 theme: saved preference, then ?theme= override (not saved), then apply skins unless an explicit ?coinSkin / ?walkerSkin / ?flagSkin is passed
+const THEME_KEY = 'balloon3.board1.theme.v1';
+const THEME_SKINS = { classic: { coinSkin: 'coin', walkerSkin: 'walker', flagSkin: 'flag' }, myworld: { coinSkin: 'money', walkerSkin: 'stool', flagSkin: 'door' } };
+try { const t = localStorage.getItem(THEME_KEY); if (t && THEME_SKINS[t]) BOARD1.theme = t; } catch (e) {}
+{ const v = new URLSearchParams(location.search).get('theme'); if (v && THEME_SKINS[v]) BOARD1.theme = v; }
+function applyTheme() {
+  const sk = THEME_SKINS[BOARD1.theme] || THEME_SKINS.classic, q = new URLSearchParams(location.search);
+  for (const k of Object.keys(sk)) { const v = q.get(k); BOARD1[k] = (v && /^[a-z]+$/.test(v)) ? v : sk[k]; }
+}
+applyTheme();
 const QS = new URLSearchParams(location.search);
 for (const k of Object.keys(BOARD1)) if (QS.has(k) && QS.get(k) !== '' && isFinite(+QS.get(k))) BOARD1[k] = typeof BOARD1[k] === 'boolean' ? +QS.get(k) !== 0 : +QS.get(k);
 const AUTO = QS.get('auto');   // test only: auto=1 runs and keeps it up; auto=run runs and never hits; auto=stand stands still
@@ -157,6 +173,7 @@ const WALKERS_B1 = [
   [2790, 1],                  // after pit 3, before the stairs
   [3450, -1],                 // after the stairs, before the end wall
 ];
+const CRATES_B1 = [440];   // 5.11.7: one pushable crate on the flat start stretch, before pipe 1 (840), clear of spawn (120) and the walkers (560, 690)
 const COLORS_B1 = { sky: 0x6fa8dc, ground: 0x7a5a3a, block: 0xb5763c, pipe: 0x3fa34d, stair: 0x8a6a4a, wall: 0x5a4a3a };
 const kindOf1 = (i, S) => i < 4 ? 'ground' : i < 8 ? 'block' : i < 12 ? 'pipe' : i === S.length - 1 ? 'wall' : 'stair';
 
@@ -212,13 +229,14 @@ const WALKERS_B2 = [
   [3045, -1],                   // after the stairs, before pipe 4
   [3540, 1],                  // after pit 4, between the last two pipes
 ];
+const CRATES_B2 = [1600, 3330];   // 5.11.7: two crates on open flat stretches: after pipe 3 (before pit 2 at 1680), and after pit 4 before pipe 5
 const COLORS_B2 = { sky: C.board2Sky, ground: C.board2Ground, block: C.board2Block, pipe: C.board2Pipe, stair: C.board2Stair, wall: C.board2Wall };
 
 // 5.11.6: data-driven boards. Adding Board 3 later is one more entry.
 const BOARDS = [
-  { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
+  { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
     keys: { best: 'balloon3.board1.best.v1', coins: 'balloon3.board1.coins.v1', wins: 'balloon3.board1.wins.v1' } },
-  { n: 2, name: 'Board 2', levelW: B2W, flagX: C.board2FlagX, solids: SOLIDS_B2, coins: COINS_B2, walkers: WALKERS_B2, colors: COLORS_B2, groundN: 5, kindOf: (i) => KIND_B2[i], walkerMul: C.board2WalkerMul,
+  { n: 2, name: 'Board 2', levelW: B2W, flagX: C.board2FlagX, solids: SOLIDS_B2, coins: COINS_B2, walkers: WALKERS_B2, crates: CRATES_B2, colors: COLORS_B2, groundN: 5, kindOf: (i) => KIND_B2[i], walkerMul: C.board2WalkerMul,
     keys: { best: 'balloon3.board2.best.v1', coins: 'balloon3.board2.coins.v1', wins: 'balloon3.board2.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
@@ -259,6 +277,14 @@ class Board1 extends Phaser.Scene {
     this.fg = this.add.graphics().setDepth(0);   // 5.11.5: flag pole, behind the guy
     this.resetWalkers();
     this.resetCoins();
+    this.kg = this.add.graphics().setDepth(1);   // 5.11.7: crates
+    this.crates = []; this.crateGroup = this.physics.add.staticGroup();
+    if (C.cratesOn) for (const x of (BD.crates || [])) {
+      const sz = C.crateSize, r = this.add.rectangle(x + sz / 2, G - sz / 2, sz, sz, 0, 0);
+      this.crateGroup.add(r);
+      this.crates.push({ x, startX: x, w: sz, h: sz, go: r, rect: [x, G - sz, sz, sz] });
+    }
+    this.physics.add.collider(this.guy, this.crateGroup);   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
     this.hits = 0; this.misses = 0; this.frames = 0; this.facing = 1; this.phase = 0; this.swingAt = -1e9; this.lastGround = 0; this.pitFalls = 0; this.run = 1; this.dist = 0; this.ending = false; this.cleared = false; this.flagDrop = 0; this.loadWins(); this.msg = null; try { this.best = +localStorage.getItem(BD.keys.best) || 0; } catch (e) { this.best = 0; } this.pose = null; this.pops = [];
@@ -323,13 +349,13 @@ class Board1 extends Phaser.Scene {
   spawn() { const gx = this.guy.body.center.x; this.b = { x: gx, y: this.topY(), vx: 0, vy: 0, mode: 'fall', t: 0, swayT: 0, lastHit: -1e9, alive: true }; }
   onGround() { const b = this.guy.body; return b.blocked.down || b.touching.down; }
   solidTopUnder(x, y0, y1) { for (const [sx, sy, w] of SOLIDS) if (x >= sx && x <= sx + w && sy >= y0 && sy <= y1) return sy; return null; }
-  solidTopHit(x, y0, y1) { let best = null; for (const r of SOLIDS) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; return best; }   // 5.11.2: the highest solid top crossed, as the rect
+  solidTopHit(x, y0, y1) { let best = null; for (const r of (C.cratesOn && this.crates ? this.crates.map((c) => c.rect) : [])) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; for (const r of SOLIDS) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; return best; }   // 5.11.2: the highest solid top crossed, as the rect
   groundUnder(x) { for (let i = 0; i < BD.groundN; i++) { const [sx, , w] = SOLIDS[i]; if (x >= sx && x <= sx + w) return true; } return false; }   // 5.11.2: is there ground (not a pit) under x
   landOnObject(b, rct, now) {   // 5.11.2: sit on the object top; after objectRestMs slide toward the nearer edge (or the edge away from a wall) and drop off
     const [sx, sy, w] = rct; b.y = sy - C.radius; b.vy = 0; b.vx = 0;
     if (b.mode !== 'rest') { b.mode = 'rest'; b.restAt = now; b.restOn = rct; const dl = b.x - sx, dr = sx + w - b.x; b.slideDir = this.solidAt(sx - 2, sy + 4) && !this.solidAt(sx + w + 2, sy + 4) ? 1 : this.solidAt(sx + w + 2, sy + 4) && !this.solidAt(sx - 2, sy + 4) ? -1 : (dl <= dr ? -1 : 1); }
   }
-  solidAt(x, y) { return SOLIDS.some(([sx, sy, w, h]) => x >= sx && x <= sx + w && y >= sy && y <= sy + h); }
+  solidAt(x, y) { return (C.cratesOn && this.crates ? this.crates : []).some((c) => x >= c.rect[0] && x <= c.rect[0] + c.rect[2] && y >= c.rect[1] && y <= c.rect[1] + c.rect[3]) || SOLIDS.some(([sx, sy, w, h]) => x >= sx && x <= sx + w && y >= sy && y <= sy + h); }
   update(time, dms) {
     const dt = Math.min(0.05, dms / 1000); this.frames++;
     const body = this.guy.body, now = this.time.now;
@@ -357,6 +383,7 @@ class Board1 extends Phaser.Scene {
     }
     this.runDir = this.hopping ? this.runDir : want;
     if (want) { this.facing = want; if (!this.hopping) this.lastFacing = want; }
+    this.wantDir = this.ending || this.cleared ? 0 : want;   // 5.11.7: steering direction, used to push crates
     if (AJ && !this.autoJumpHeld && ground) this.hop(want || this.lastFacing);   // test driver hops
     this.autoJumpHeld = AJ;
     if (Math.abs(body.velocity.x) > 8) this.phase += dt * Math.abs(body.velocity.x) / 22;
@@ -368,6 +395,7 @@ class Board1 extends Phaser.Scene {
     this.stepBalloon(dt, now);
     if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
     this.stepFlag(now);   // 5.11.5
+    this.stepCrates(dt, now);   // 5.11.7: push crates he is walking into
     this.stepWalkers(dt, now);   // 5.11.4
     this.prevGuyBottom = body.bottom;
     this.draw(now);
@@ -483,6 +511,7 @@ class Board1 extends Phaser.Scene {
   walkerBlocked(leadX) {   // true if a walker's leading edge at leadX would step into a pit, off the level, or into a solid that stands on the ground (pipe, stair, wall)
     if (leadX < 2 || leadX > LW - 2) return true;
     if (!this.groundUnder(leadX)) return true;
+    if (C.cratesOn && this.crates) for (const c of this.crates) if (leadX >= c.x - 1 && leadX <= c.x + c.w + 1) return true;   // 5.11.7: walkers turn at crates
     const top = G - C.walkerH;
     for (let i = BD.groundN; i < SOLIDS.length; i++) { const [sx, sy, w, h] = SOLIDS[i]; if (leadX >= sx - 1 && leadX <= sx + w + 1 && sy < G - 1 && sy + h > top + 1) return true; }
     return false;
@@ -552,6 +581,44 @@ class Board1 extends Phaser.Scene {
     this.walkerFx = (this.walkerFx || []).filter((p) => now - p.t < C.walkerFxMs);
     for (const p of this.walkerFx) { const k = (now - p.t) / C.walkerFxMs; g.lineStyle(2, 0xffe0b0, 1 - k); for (let i = 0; i < 5; i++) { const a = -Math.PI + i * Math.PI / 4; g.lineBetween(p.x + Math.cos(a) * (8 + k * 10), p.y + Math.sin(a) * (8 + k * 10), p.x + Math.cos(a) * (12 + k * 16), p.y + Math.sin(a) * (12 + k * 16)); } }
   }
+  // 5.11.7 pushable crates
+  syncCrate(c) { c.rect[0] = c.x; c.go.setPosition(c.x + c.w / 2, G - c.h / 2); c.go.body.updateFromGameObject(); }
+  resetCrates() { for (const c of this.crates || []) { c.x = c.startX; this.syncCrate(c); } }   // 5.11.7: every crate goes back to its start spot on a restart
+  crateBlocked(c, nx) {   // would the crate at left nx hit a pipe, stair, wall, another crate, a walker, or (crateStopAtPit) a pit edge or level bound
+    const r = nx + c.w;
+    if (C.crateStopAtPit && (nx < 0 || r > LW || !this.groundUnder(nx + 1) || !this.groundUnder(r - 1))) return true;
+    for (let i = BD.groundN; i < SOLIDS.length; i++) { const [sx, sy, w, h] = SOLIDS[i]; if (sy < G - 1 && sy + h > c.rect[1] + 1 && r > sx && nx < sx + w) return true; }
+    for (const o of this.crates) if (o !== c && r > o.x && nx < o.x + o.w) return true;
+    if (C.walkersOn) { const hw = C.walkerW / 2; for (const w of this.walkers || []) if (w.state === 'walk' && r > w.x - hw && nx < w.x + hw) return true; }
+    return false;
+  }
+  stepCrates(dt, now) {
+    if (!C.cratesOn || !this.crates.length) { this.kg.clear(); return; }
+    const gb = this.guy.body, dir = this.wantDir || 0, sl = C.crateSideSlack;
+    if (dir && !this.ending && !this.cleared) for (const c of this.crates) {
+      const side = dir > 0 ? (gb.right >= c.x - sl && gb.right <= c.x + sl + 2 && gb.left < c.x) : (gb.left <= c.x + c.w + sl && gb.left >= c.x + c.w - sl - 2 && gb.right > c.x + c.w);
+      if (!side || gb.bottom <= c.rect[1] + 2 || gb.top >= G - 2) continue;   // only a side touch pushes (standing on top does not)
+      let nx = c.x + dir * C.cratePushSpeed * dt;
+      if (this.crateBlocked(c, nx)) {   // creep up to the obstacle
+        let lo = c.x, hi = nx; for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (this.crateBlocked(c, m)) hi = m; else lo = m; }
+        nx = lo;
+      }
+      const moved = nx - c.x;
+      if (Math.abs(moved) > 0.001) { c.x = nx; this.syncCrate(c); gb.x += moved; gb.updateCenter(); }
+    }
+    this.drawCrates();
+  }
+  drawCrates() {
+    const g = this.kg; g.clear();
+    if (!C.cratesOn) return;
+    for (const c of this.crates) {
+      const { x, w, h } = c, y = G - h;
+      g.fillStyle(0xc89a5b, 1).fillRect(x, y, w, h);
+      g.lineStyle(3, 0x6e4a24, 1).strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+      g.lineStyle(2, 0x8a5e30, 1); g.lineBetween(x + 5, y + 5, x + w - 5, y + h - 5); g.lineBetween(x + w - 5, y + 5, x + 5, y + h - 5);
+      g.fillStyle(0x5a3a1a, 1); for (const [px, py] of [[5, 5], [w - 5, 5], [5, h - 5], [w - 5, h - 5]]) g.fillCircle(x + px, y + py, 1.8);
+    }
+  }
   pop(now) {
     if (this.cleared) return;   // 5.11.5: the balloon never pops on the win screen
     const b = this.b; b.alive = false; this.misses++; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xff6b6b, big: true });
@@ -568,6 +635,7 @@ class Board1 extends Phaser.Scene {
       this.ending = false; this.msg = null; this.run = (this.run || 1) + 1; this.dist = 0;
       this.resetCoins();   // 5.11.3: every coin comes back, the run counter goes to 0 (best coins stay)
       this.resetWalkers(); this.stumbleUntil = 0;   // 5.11.4: every walker comes back to its start spot
+      this.resetCrates();   // 5.11.7
       this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
       const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
       this.spawn();
@@ -633,6 +701,7 @@ class Board1 extends Phaser.Scene {
     this.cleared = false; this.flagDrop = 0; this.run = (this.run || 1) + 1; this.dist = 0; this.pops = [];
     const w = document.getElementById('win'); if (w) w.style.display = 'none';
     this.resetCoins(); this.resetWalkers(); this.stumbleUntil = 0;
+    this.resetCrates();   // 5.11.7
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
     const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
     this.spawn(); this.runStartAt = this.time.now;
@@ -771,6 +840,22 @@ function buildTune() {
   tf.querySelector('input').checked = !!C.flagOn;
   tf.querySelector('input').addEventListener('change', (e) => { C.flagOn = e.target.checked; saveTune(); });
   tune.appendChild(tf);
+  const tk = document.createElement('label'); tk.innerHTML = `Crates <input type="checkbox" id="tCrates" style="float:right">`;   // 5.11.7
+  tk.querySelector('input').checked = !!C.cratesOn;
+  tk.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('cratesOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tk);
+  const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
+  th.innerHTML = '<button type="button" id="tTheme"></button>';
+  const tb2 = th.querySelector('#tTheme');
+  const showTheme = () => { tb2.textContent = 'Theme: ' + (C.theme === 'myworld' ? 'My World' : 'Classic') + ' (tap to switch)'; tb2.dataset.theme = C.theme; };
+  showTheme();
+  tb2.onclick = () => {
+    C.theme = C.theme === 'myworld' ? 'classic' : 'myworld';
+    try { localStorage.setItem(THEME_KEY, C.theme); } catch (e) {}
+    const q = new URLSearchParams(location.search); q.delete('theme');   // the saved choice wins from here
+    location.search = q.toString() ? '?' + q.toString() : '';
+  };
+  tune.appendChild(th);
   const row = document.createElement('div'); row.className = 'row';
   row.innerHTML = '<button type="button" id="tReset">Reset</button><button type="button" id="tClose">Close</button>';
   tune.appendChild(row);
@@ -788,5 +873,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
