@@ -184,6 +184,33 @@ export const BOARD1 = {
   springCooldownMs: 250, // 5.11.11: shortest time between two guy launches from the same pad (ms)
   springBoingHz: 220,    // 5.11.11: spring boing start pitch (Hz); the guy gets a cheerful rising boing, the balloon a softer one
   springVolume: 0.18,    // 5.11.11: spring boing volume
+  board6UnlockClearText: 'Board 6 Clear! Board 7 Unlocked!',   // 5.11.12: Board 6 win title on the first clear
+  board7ClearText: 'Board 7 Clear!',   // 5.11.12: Board 7 win title
+  board7WalkerMul: 1.45, // 5.11.12: Board 7 walkers patrol at walkerSpeed x this
+  board7LevelW: 5000,    // 5.11.12: Board 7 width (px)
+  board7FlagX: 4860,     // 5.11.12: Board 7 flag pole center x (before the end wall at 4960)
+  board7Sky: 0xf2c48d,   // 5.11.12: Board 7 palette, a warm desert-canyon sky
+  board7Ground: 0xb5623a, // 5.11.12: terracotta ground
+  board7Block: 0xd9905a,
+  board7Pipe: 0xa8503a,
+  board7Stair: 0xc9784a,
+  board7Wall: 0x7e3b26,
+  board7Mover: 0x5f8f8a, // 5.11.12: Board 7 moving platform color (cool, easy to spot against the sandstone)
+  board7Mesas: 3,        // 5.11.12: distant mesas drawn per screen width of Board 7 sky (0 = none)
+  board7Mesa: 0xc9785a,  // 5.11.12: distant mesa silhouette color on Board 7
+  board7MesaFar: 0xdca27e, // 5.11.12: farther mesa silhouette color on Board 7
+  crumblesOn: true,      // 5.11.12: crumble / drop-away bridges (Board 7 only). false (or ?crumblesOn=0) hides them
+  crumbleWarnMs: 550,    // 5.11.12: how long a crumble bridge shakes after he steps on it before it drops away (ms)
+  crumbleRespawnMs: 2600, // 5.11.12: how long a dropped crumble bridge stays gone before it pops back (ms)
+  crumbleShakePx: 3,     // 5.11.12: horizontal tremor of a shaking crumble bridge (px)
+  crumbleShakeHz: 14,    // 5.11.12: tremor cycles per second while shaking
+  crumbleW: 96,          // 5.11.12: crumble bridge width (px)
+  crumbleH: 18,          // 5.11.12: crumble bridge thickness (px)
+  crumbleStandSlack: 6,  // 5.11.12: how close his feet must be to the bridge top to count as standing on it (px)
+  crumbleDropPx: 26,     // 5.11.12: how far the pieces fall while dropping away (px, visual only)
+  crumblePopMs: 180,     // 5.11.12: pop-back animation length when a bridge respawns (ms)
+  crumbleCreakHz: 95,    // 5.11.12: creak / rumble pitch while a bridge shakes (Hz)
+  crumbleVolume: 0.12,   // 5.11.12: creak / rumble volume
   jumpFit: 0.85,         // 5.11.1: the tallest obstacle he must clear stays under jump height (jump^2 / 2 gravity) x this, so every obstacle is passable both ways
 };
 const TUNE = [
@@ -696,6 +723,78 @@ const UPDRAFTS_B6 = [3180, 3734, 4700];
 const SPRINGS_B6 = [[770, G], [1960, G], [2960, G], [4340, G]];
 const COLORS_B6 = { sky: C.board6Sky, ground: C.board6Ground, block: C.board6Block, pipe: C.board6Pipe, stair: C.board6Stair, wall: C.board6Wall, mover: C.board6Mover };
 
+// 5.11.12 Board 7: a warm desert-canyon course (sandstone and terracotta) with distant mesa silhouettes, 5000 px wide. 4 pits (110 wide), 7 pipes (76-126),
+// elevated platforms and floating blocks (undersides above his head), 4 high bonus ledges reached from the spring pads, stairs up and back down,
+// 2 crates, 6 balloon hazards on select non-moving tops, 4 moving platforms (2 horizontal shuttles, 2 gentle vertical lifts), 3 floor vents with rising
+// updrafts, 4 spring pads, 4 crumble bridges, and the finish flag before the end wall.
+const B7W = C.board7LevelW;
+const SOLIDS_B7 = [
+  [0, G, 1050, 200], [1160, G, 940, 200], [2210, G, 990, 200], [3310, G, 890, 200], [4310, G, B7W - 4310, 200],
+  [240, G - 116, 110, 22], [400, G - 132, 110, 22],          // 5-6 elevated platforms by the start
+  [560, G - 255, 150, 20],                                    // 7 high bonus ledge 1 (spring 1 at 790)
+  [1200, G - 118, 90, 24], [1640, G - 128, 110, 24],          // 8-9 floating blocks
+  [1800, G - 258, 140, 20],                                   // 10 high bonus ledge 2 (spring 2 at 1990)
+  [2260, G - 116, 110, 22], [2580, G - 130, 120, 22],         // 11-12 floating blocks
+  [2960, G - 250, 150, 20],                                   // 13 high bonus ledge 3 (spring 3 at 2910)
+  H(670, 56, 76), H(1340, 60, 98), H(1520, 64, 124),          // 14-16 pipes
+  H(2360, 58, 86), H(2760, 64, 126),                          // 17-18 pipes
+  H(4370, 60, 100), H(4700, 64, 124),                         // 19-20 pipes
+  H(3500, 40, 36), H(3540, 40, 72), H(3580, 40, 108),         // 21-23 stairs up
+  H(3620, 180, 108),                                          // 24 stairs top platform
+  H(3800, 40, 72), H(3840, 40, 36),                           // 25-26 stairs down
+  [4460, G - 256, 130, 20],                                   // 27 high bonus ledge 4 (spring 4 at 4620)
+  H(B7W - 40, 40, 360),                                       // 28 end wall
+];
+const KIND_B7 = ['ground', 'ground', 'ground', 'ground', 'ground', 'block', 'block', 'block', 'block', 'block', 'block', 'block', 'block', 'block',
+  'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'stair', 'stair', 'stair', 'stair', 'stair', 'stair', 'block', 'wall'];
+// 5.11.12 Board 7 coins: starter line, over platforms and blocks, arcs over pipes and pits, above the crumble bridges, along the moving platforms'
+// paths, up the updraft columns, arcs above the spring pads and rows on the high bonus ledges, up and down the stairs, ground lines, finish line.
+const COINS_B7 = [
+  [170, 440], [204, 440], [238, 440], [280, 320], [300, 250], [305, 316], [330, 320], [340, 250],
+  [420, 230], [425, 304], [450, 300], [470, 230], [475, 304], [500, 400], [560, 440], [560, 400],
+  [600, 180], [600, 440], [635, 176], [638, 364], [640, 440], [670, 180], [698, 330], [730, 300],
+  [755, 250], [758, 364], [790, 215], [820, 260], [820, 400], [860, 440], [860, 400], [890, 440],
+  [1010, 400], [1040, 392], [1041, 306], [1105, 282], [1169, 306], [1175, 440], [1180, 400], [1210, 250],
+  [1220, 318], [1245, 314], [1250, 246], [1270, 318], [1290, 250], [1300, 440], [1300, 400], [1308, 352],
+  [1330, 440], [1370, 316], [1425, 296], [1455, 296], [1485, 296], [1488, 322], [1552, 290], [1600, 400],
+  [1610, 440], [1616, 322], [1650, 440], [1660, 240], [1665, 308], [1695, 304], [1700, 236], [1725, 308],
+  [1740, 240], [1760, 440], [1760, 400], [1800, 440], [1830, 170], [1860, 400], [1870, 166], [1900, 440],
+  [1910, 170], [1930, 290], [1940, 440], [1960, 240], [1980, 440], [1990, 215], [2020, 440], [2030, 260],
+  [2040, 380], [2060, 440], [2070, 350], [2155, 290], [2225, 340], [2280, 250], [2285, 320], [2315, 316],
+  [2320, 246], [2345, 320], [2360, 250], [2389, 330], [2440, 440], [2440, 330], [2480, 440], [2520, 440],
+  [2540, 400], [2560, 440], [2600, 240], [2605, 306], [2620, 400], [2640, 302], [2640, 236], [2660, 290],
+  [2675, 306], [2680, 240], [2728, 324], [2792, 286], [2840, 440], [2856, 324], [2860, 300], [2860, 440],
+  [2885, 250], [2890, 440], [2910, 215], [2940, 260], [2950, 440], [2990, 180], [3000, 400], [3035, 176],
+  [3060, 440], [3080, 180], [3080, 400], [3100, 440], [3130, 440], [3130, 380], [3150, 350], [3150, 290],
+  [3185, 340], [3255, 290], [3325, 340], [3330, 440], [3330, 400], [3420, 400], [3472, 402], [3500, 366],
+  [3536, 330], [3580, 300], [3640, 330], [3700, 260], [3710, 325], [3740, 256], [3770, 330], [3810, 366],
+  [3850, 402], [3900, 440], [3900, 400], [3940, 400], [3960, 440], [4000, 440], [4020, 400], [4040, 440],
+  [4084, 440], [4100, 350], [4100, 290], [4128, 440], [4160, 400], [4180, 440], [4185, 340], [4255, 290],
+  [4325, 340], [4330, 440], [4340, 400], [4400, 318], [4462, 350], [4490, 175], [4500, 400], [4510, 440],
+  [4525, 171], [4550, 440], [4560, 175], [4600, 400], [4620, 215], [4640, 440], [4650, 250], [4660, 400],
+  [4668, 322], [4680, 440], [4732, 290], [4780, 440], [4796, 322], [4820, 440], [4860, 400], [4880, 440],
+  [4900, 400], [4910, 440], [4940, 440],
+];
+// 5.11.12 Board 7 walkers: 12, on open ground stretches, none near the start, none on a vent, crate or spring pad.
+const WALKERS_B7 = [[540, -1], [1000, 1], [1420, -1], [1452, 1], [1700, 1], [2300, -1], [2500, 1], [2560, -1], [3330, 1], [3900, -1], [4930, 1], [4900, -1]];
+const CRATES_B7 = [930, 2230];   // 5.11.12: two crates on open flat stretches
+// 5.11.12 Board 7 hazards: [center x, surface top y]. On select non-moving platform / block tops.
+const HAZARDS_B7 = [[295, G - 116], [455, G - 132], [1245, G - 118], [1695, G - 128], [2315, G - 116], [3710, G - 108]];
+// 5.11.12 Board 7 moving platforms: 2 horizontal shuttles and 2 gentle vertical lifts, clear of pipes, blocks, pit edges, vents, springs and crumble bridges.
+const MOVERS_B7 = [
+  { kind: 'v', x: 2500, y: G - 146, ax: 0, ay: 28, period: 4.0, phase: 0 },
+  { kind: 'h', x: 3420, y: G - 124, ax: 20, ay: 0, period: 4.4, phase: 0 },
+  { kind: 'v', x: 3960, y: G - 146, ax: 0, ay: 28, period: 4.0, phase: 1.5 },
+  { kind: 'h', x: 4880, y: G - 124, ax: 30, ay: 0, period: 4.0, phase: 1.5 },
+];
+// 5.11.12 Board 7 updrafts: vent center x on open ground.
+const UPDRAFTS_B7 = [3150, 4100, 2660];
+// 5.11.12 Board 7 spring pads: [center x, surface top y]. On open ground, clear of pits, pipes, crates, hazards, movers, vents and crumble bridges.
+const SPRINGS_B7 = [[790, G], [1990, G], [2910, G], [4620, G]];
+// 5.11.12 Board 7 crumble bridges: [left x, top y], crumbleW x crumbleH. Elevated with undersides above his head: three span pits, one sits in an elevated gap between pipes.
+const CRUMBLES_B7 = [[1057, G - 120], [1412, G - 124], [2107, G - 120], [4207, G - 120]];
+const COLORS_B7 = { sky: C.board7Sky, ground: C.board7Ground, block: C.board7Block, pipe: C.board7Pipe, stair: C.board7Stair, wall: C.board7Wall, mover: C.board7Mover };
+
 // 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
   { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
@@ -710,6 +809,8 @@ const BOARDS = [
     keys: { best: 'balloon3.board5.best.v1', coins: 'balloon3.board5.coins.v1', wins: 'balloon3.board5.wins.v1' } },
   { n: 6, name: 'Board 6', levelW: B6W, flagX: C.board6FlagX, solids: SOLIDS_B6, coins: COINS_B6, walkers: WALKERS_B6, crates: CRATES_B6, hazards: HAZARDS_B6, movers: MOVERS_B6, updrafts: UPDRAFTS_B6, springs: SPRINGS_B6, colors: COLORS_B6, groundN: 5, kindOf: (i) => KIND_B6[i], walkerMul: C.board6WalkerMul, glade: true,   // 5.11.11
     keys: { best: 'balloon3.board6.best.v1', coins: 'balloon3.board6.coins.v1', wins: 'balloon3.board6.wins.v1' } },
+  { n: 7, name: 'Board 7', levelW: B7W, flagX: C.board7FlagX, solids: SOLIDS_B7, coins: COINS_B7, walkers: WALKERS_B7, crates: CRATES_B7, hazards: HAZARDS_B7, movers: MOVERS_B7, updrafts: UPDRAFTS_B7, springs: SPRINGS_B7, crumbles: CRUMBLES_B7, colors: COLORS_B7, groundN: 5, kindOf: (i) => KIND_B7[i], walkerMul: C.board7WalkerMul, canyon: true,   // 5.11.12
+    keys: { best: 'balloon3.board7.best.v1', coins: 'balloon3.board7.coins.v1', wins: 'balloon3.board7.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
 function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
@@ -728,6 +829,7 @@ const HAZARDS = C.hazardsOn ? (BD.hazards || []) : [];   // 5.11.8
 const MOVERS = C.moversOn ? (BD.movers || []) : [];   // 5.11.9
 const UPDRAFTS = C.updraftsOn ? (BD.updrafts || []) : [];   // 5.11.10
 const SPRINGS = C.springsOn ? (BD.springs || []) : [];   // 5.11.11
+const CRUMBLES = C.crumblesOn ? (BD.crumbles || []) : [];   // 5.11.12
 function lockText(n) { return n === 3 ? C.lockedHint3Text : n === 2 ? C.lockedHintText : 'Clear Board ' + (n - 1) + ' to unlock Board ' + n; }   // 5.11.8 (5.11.9: general form for Board 4 and up)
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
   const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
@@ -782,6 +884,15 @@ class Board1 extends Phaser.Scene {
     this.updrafts = UPDRAFTS.map((x) => ({ x, w: C.updraftW })); this.updraftT = 0; this.updraftOn = -1;
     this.sg = this.add.graphics().setDepth(1);   // 5.11.11: spring pads
     this.springs = SPRINGS.map(([x, top]) => ({ x, top, bounceAt: -1e9, lastLaunch: -1e9 })); this.springBounces = 0; this.springGuyLaunches = 0; this.springBalloonBounces = 0;
+    this.crg = this.add.graphics().setDepth(1);   // 5.11.12: crumble bridges
+    this.crumbles = []; this.crumbleGroup = this.physics.add.staticGroup();
+    for (const [x, top] of CRUMBLES) {
+      const w = C.crumbleW, h = C.crumbleH, r = this.add.rectangle(x + w / 2, top + h / 2, w, h, 0, 0);
+      this.crumbleGroup.add(r);
+      this.crumbles.push({ x, top, w, h, go: r, rect: [x, top, w, h], state: 'solid', at: 0, backAt: -1e9, drops: 0 });
+    }
+    this.physics.add.collider(this.guy, this.crumbleGroup);   // 5.11.12: solid or shaking bridges hold him; a gone bridge is disabled
+    this.crumbleDrops = 0;
     this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
@@ -846,6 +957,20 @@ class Board1 extends Phaser.Scene {
       const n = Math.round(C.board4Stars * LW / C.viewW);
       for (let i = 0; i < n; i++) { const x = rnd() * LW, y = rnd() * (G - 120), rr = 0.8 + rnd() * 1.4; this.sky.fillStyle(0xffffff, 0.35 + rnd() * 0.55).fillCircle(x, y, rr); }
     }
+    if (BD.canyon && C.board7Mesas > 0) {   // 5.11.12: Board 7 desert canyon: distant flat-topped mesa silhouettes along the ground line (seeded, same every load)
+      let seed = 5112; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      const n = Math.round(C.board7Mesas * LW / C.viewW);
+      for (let layer = 0; layer < 2; layer++) {
+        const cnt = layer ? n : Math.round(n * 0.8), base = G - (layer ? 0 : 10);
+        for (let i = 0; i < cnt; i++) {
+          const x = rnd() * LW, w = (layer ? 120 : 170) + rnd() * 90, h = (layer ? 60 : 95) + rnd() * 45, top = w * (0.62 + rnd() * 0.2), step = w * 0.08;
+          this.sky.fillStyle(layer ? C.board7Mesa : C.board7MesaFar, layer ? 0.42 : 0.3);
+          this.sky.fillPoints([{ x: x - w / 2, y: base }, { x: x - w / 2 + step, y: base - h * 0.55 }, { x: x - top / 2 - step, y: base - h * 0.62 }, { x: x - top / 2, y: base - h },
+            { x: x + top / 2, y: base - h }, { x: x + top / 2 + step, y: base - h * 0.62 }, { x: x + w / 2 - step, y: base - h * 0.55 }, { x: x + w / 2, y: base }], true);
+          if (layer && rnd() > 0.5) { const bx = x + w * 0.75, bw = 34 + rnd() * 20, bh = 40 + rnd() * 30; this.sky.fillPoints([{ x: bx - bw / 2, y: base }, { x: bx - bw * 0.36, y: base - bh }, { x: bx + bw * 0.36, y: base - bh }, { x: bx + bw / 2, y: base }], true); }   // a butte beside some mesas
+        }
+      }
+    }
     if (BD.glade && C.board6Pines > 0) {   // 5.11.11: Board 6 forest glade: rows of distant emerald pines along the ground line (seeded, same every load)
       let seed = 5111; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
       const n = Math.round(C.board6Pines * LW / C.viewW);
@@ -871,13 +996,13 @@ class Board1 extends Phaser.Scene {
   spawn() { const gx = this.guy.body.center.x; this.b = { x: gx, y: this.topY(), vx: 0, vy: 0, mode: 'fall', t: 0, swayT: 0, lastHit: -1e9, alive: true }; }
   onGround() { const b = this.guy.body; return b.blocked.down || b.touching.down; }
   solidTopUnder(x, y0, y1) { for (const [sx, sy, w] of SOLIDS) if (x >= sx && x <= sx + w && sy >= y0 && sy <= y1) return sy; return null; }
-  solidTopHit(x, y0, y1) { let best = null; for (const r of (C.cratesOn && this.crates ? this.crates.map((c) => c.rect) : []).concat(this.movers ? this.movers.map((m) => m.rect) : [])) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; for (const r of SOLIDS) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; return best; }   // 5.11.2: the highest solid top crossed, as the rect
+  solidTopHit(x, y0, y1) { let best = null; for (const r of (C.cratesOn && this.crates ? this.crates.map((c) => c.rect) : []).concat(this.movers ? this.movers.map((m) => m.rect) : []).concat(this.crumbleRects())) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; for (const r of SOLIDS) if (x >= r[0] && x <= r[0] + r[2] && r[1] >= y0 && r[1] <= y1 && (!best || r[1] < best[1])) best = r; return best; }   // 5.11.2: the highest solid top crossed, as the rect
   groundUnder(x) { for (let i = 0; i < BD.groundN; i++) { const [sx, , w] = SOLIDS[i]; if (x >= sx && x <= sx + w) return true; } return false; }   // 5.11.2: is there ground (not a pit) under x
   landOnObject(b, rct, now) {   // 5.11.2: sit on the object top; after objectRestMs slide toward the nearer edge (or the edge away from a wall) and drop off
     const [sx, sy, w] = rct; b.y = sy - C.radius; b.vy = 0; b.vx = 0;
     if (b.mode !== 'rest') { b.mode = 'rest'; b.restAt = now; b.restOn = rct; const dl = b.x - sx, dr = sx + w - b.x; b.slideDir = this.solidAt(sx - 2, sy + 4) && !this.solidAt(sx + w + 2, sy + 4) ? 1 : this.solidAt(sx + w + 2, sy + 4) && !this.solidAt(sx - 2, sy + 4) ? -1 : (dl <= dr ? -1 : 1); }
   }
-  solidAt(x, y) { return (this.movers || []).some((m) => x >= m.rect[0] && x <= m.rect[0] + m.rect[2] && y >= m.rect[1] && y <= m.rect[1] + m.rect[3]) || (C.cratesOn && this.crates ? this.crates : []).some((c) => x >= c.rect[0] && x <= c.rect[0] + c.rect[2] && y >= c.rect[1] && y <= c.rect[1] + c.rect[3]) || SOLIDS.some(([sx, sy, w, h]) => x >= sx && x <= sx + w && y >= sy && y <= sy + h); }
+  solidAt(x, y) { return this.crumbleRects().some((r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) || (this.movers || []).some((m) => x >= m.rect[0] && x <= m.rect[0] + m.rect[2] && y >= m.rect[1] && y <= m.rect[1] + m.rect[3]) || (C.cratesOn && this.crates ? this.crates : []).some((c) => x >= c.rect[0] && x <= c.rect[0] + c.rect[2] && y >= c.rect[1] && y <= c.rect[1] + c.rect[3]) || SOLIDS.some(([sx, sy, w, h]) => x >= sx && x <= sx + w && y >= sy && y <= sy + h); }
   // 5.11.9 moving platforms (Board 4). Smooth sine oscillation from the run clock; reset to the start phase on every restart.
   moverPos(m, t) {
     const d = m.d, a = (t * C.moverSpeedMul / Math.max(0.2, d.period)) * Math.PI * 2 + (d.phase || 0);
@@ -970,6 +1095,7 @@ class Board1 extends Phaser.Scene {
     this.stepMovers(dt);   // 5.11.9: move platforms and carry whoever stands or rests on them
     this.stepUpdrafts(dt, now);   // 5.11.10
     this.stepSprings(now);   // 5.11.11: spring pads launch him when he lands or steps on one
+    this.stepCrumbles(now);   // 5.11.12: crumble bridges shake, drop away and come back
     this.stepBalloon(dt, now);
     if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
     this.stepFlag(now);   // 5.11.5
@@ -1326,6 +1452,71 @@ class Board1 extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.45); g.fillRect(x0 + 6, top + 1.5, w - 12, 1.5);
   }
 
+  // 5.11.12 crumble / drop-away bridges (Board 7). States: solid -> shaking (he stands on it; crumbleWarnMs of tremor) -> gone (no collision for
+  // crumbleRespawnMs) -> solid. While solid or shaking the bridge holds him, and a balloon landing on it sits and slides off without popping (it is an
+  // object top, never the ground). While gone he and the balloon pass through. Reset to solid on every restart.
+  crumbleRects() { return (this.crumbles || []).filter((c) => c.state !== 'gone').map((c) => c.rect); }
+  setCrumbleSolid(c, on) { c.go.body.enable = !!on; }
+  resetCrumbles() {   // 5.11.12
+    for (const c of this.crumbles || []) { c.state = 'solid'; c.at = 0; c.backAt = -1e9; this.setCrumbleSolid(c, true); }
+    this.crumbleDrops = 0;
+  }
+  stepCrumbles(now) {
+    const g = this.crg; g.clear();
+    if (!this.crumbles || !this.crumbles.length) return;
+    const gb = this.guy.body, b = this.b, sl = C.crumbleStandSlack;
+    for (const c of this.crumbles) {
+      const [x, top, w] = c.rect;
+      if (c.state === 'solid' && !this.ending && !this.cleared) {
+        const on = gb.right > x + 2 && gb.left < x + w - 2 && Math.abs(gb.bottom - top) <= sl && gb.velocity.y >= -1 && (gb.blocked.down || gb.touching.down);
+        if (on) { c.state = 'shaking'; c.at = now; if (getSettings().sound !== false) this.crumbleCreak(); }
+      } else if (c.state === 'shaking' && now - c.at >= C.crumbleWarnMs) {
+        c.state = 'gone'; c.at = now; c.drops = (c.drops || 0) + 1; this.crumbleDrops = (this.crumbleDrops || 0) + 1; this.setCrumbleSolid(c, false);
+        if (b && b.alive && b.mode === 'rest' && b.restOn === c.rect) { b.mode = 'fall'; b.restOn = null; }   // a balloon sitting on it falls through
+      } else if (c.state === 'gone' && now - c.at >= C.crumbleRespawnMs) {
+        c.state = 'solid'; c.backAt = now; this.setCrumbleSolid(c, true);
+      }
+      this.drawCrumble(g, c, now);
+    }
+  }
+  crumbleCreak(soft) {   // 5.11.12: soft generated creak / rumble (no audio file)
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, len = Math.max(0.1, C.crumbleWarnMs / 1000), f = C.crumbleCreakHz;
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f * 1.3, t); o.frequency.linearRampToValueAtTime(f * 0.7, t + len);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t);
+    const v = Math.max(0.0002, C.crumbleVolume);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.05); g.gain.setValueAtTime(v, t + len * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(lp).connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.02);
+  }
+  drawCrumble(g, c, now) {   // reskin hook: Classic = cracked sandstone slab with dark fracture lines; My World = creaky wooden porch boards with visible plank seams
+    const [x0, top, w, h] = c.rect;
+    let dx = 0, dy = 0, alpha = 1;
+    if (c.state === 'shaking') dx = Math.round(Math.sin((now - c.at) / 1000 * Math.PI * 2 * C.crumbleShakeHz) * C.crumbleShakePx);
+    if (c.state === 'gone') { const k = Math.min(1, (now - c.at) / 220); if (k >= 1) return; dy = k * C.crumbleDropPx; alpha = 1 - k; }
+    else { const kb = (now - c.backAt) / Math.max(1, C.crumblePopMs); if (kb < 1) dy = -(1 - kb) * 6; }
+    const x = x0 + dx, y = top + dy, warn = c.state === 'shaking';
+    if (C.theme === 'myworld') {   // creaky wooden porch boards with plank seams
+      g.fillStyle(warn ? 0xb98a55 : 0xa9763f, alpha).fillRect(x, y, w, h);
+      g.lineStyle(2, 0x5a3a1c, 0.9 * alpha).strokeRect(x, y, w, h);
+      g.lineStyle(1.5, 0x5a3a1c, 0.7 * alpha);
+      for (let px = x + w / 4; px < x + w - 1; px += w / 4) g.lineBetween(px, y + 1, px, y + h - 1);   // plank seams
+      g.lineStyle(1, 0xd9b27c, 0.55 * alpha); for (let px = x + 4; px < x + w - 6; px += w / 4) g.lineBetween(px, y + h * 0.35, px + w / 4 - 8, y + h * 0.35);   // wood grain
+      g.fillStyle(0x3b2a1a, 0.8 * alpha); for (const nx of [x + 5, x + w - 5]) { g.fillCircle(nx, y + 4, 1.6); g.fillCircle(nx, y + h - 4, 1.6); }   // nail heads
+      if (warn) { g.lineStyle(2, 0x3b220f, 0.9); g.lineBetween(x + w * 0.5, y, x + w * 0.46, y + h * 0.5); g.lineBetween(x + w * 0.46, y + h * 0.5, x + w * 0.53, y + h); }
+      return;
+    }
+    // cracked sandstone slab with dark fracture lines
+    g.fillStyle(warn ? 0xe2a86a : 0xd39a62, alpha).fillRect(x, y, w, h);
+    g.lineStyle(2, 0x6e3d22, 0.85 * alpha).strokeRect(x, y, w, h);
+    g.fillStyle(0xf3cf9c, 0.55 * alpha); g.fillRect(x + 3, y + 2, w - 6, 2.5);   // sunlit top edge
+    g.lineStyle(warn ? 2.2 : 1.4, 0x4a2714, (warn ? 0.95 : 0.7) * alpha);
+    g.beginPath(); g.moveTo(x + w * 0.22, y + 1); g.lineTo(x + w * 0.27, y + h * 0.45); g.lineTo(x + w * 0.2, y + h - 1); g.strokePath();
+    g.beginPath(); g.moveTo(x + w * 0.55, y + 1); g.lineTo(x + w * 0.5, y + h * 0.4); g.lineTo(x + w * 0.58, y + h * 0.7); g.lineTo(x + w * 0.54, y + h - 1); g.strokePath();
+    g.beginPath(); g.moveTo(x + w * 0.8, y + 2); g.lineTo(x + w * 0.76, y + h * 0.55); g.lineTo(x + w * 0.82, y + h - 1); g.strokePath();
+    if (warn) { g.lineStyle(1.2, 0x4a2714, 0.8); g.beginPath(); g.moveTo(x + w * 0.27, y + h * 0.45); g.lineTo(x + w * 0.4, y + h * 0.6); g.strokePath(); g.beginPath(); g.moveTo(x + w * 0.5, y + h * 0.4); g.lineTo(x + w * 0.38, y + h * 0.25); g.strokePath(); }
+  }
+
   // 5.11.8 balloon hazards (Board 3). A hazard pops the balloon on touch; regular object tops stay safe.
   hazardSkinNow() { const k = C.hazardSkin; return k === 'cactus' || k === 'spikes' ? k : (C.theme === 'myworld' ? 'cactus' : 'spikes'); }
   balloonHitsHazard(b) {
@@ -1384,6 +1575,7 @@ class Board1 extends Phaser.Scene {
       this.resetMovers();   // 5.11.9
       this.resetUpdrafts();   // 5.11.10
       this.resetSprings();   // 5.11.11
+      this.resetCrumbles();   // 5.11.12
       this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
       const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
       this.spawn();
@@ -1439,7 +1631,8 @@ class Board1 extends Phaser.Scene {
     const firstB3 = BD.n === 3 && this.clears === 1;   // 5.11.9
     const firstB4 = BD.n === 4 && this.clears === 1;   // 5.11.10
     const firstB5 = BD.n === 5 && this.clears === 1;   // 5.11.11
-    w.querySelector('#winTitle').textContent = BD.n === 6 ? C.board6ClearText : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    const firstB6 = BD.n === 6 && this.clears === 1;   // 5.11.12
+    w.querySelector('#winTitle').textContent = BD.n === 7 ? C.board7ClearText : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
     w.querySelector('#winNext').style.display = BD.n < BOARDS.length && boardUnlocked(BD.n + 1) ? '' : 'none';   // 5.11.9
     w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
@@ -1457,6 +1650,7 @@ class Board1 extends Phaser.Scene {
     this.resetMovers();   // 5.11.9
     this.resetUpdrafts();   // 5.11.10
     this.resetSprings();   // 5.11.11
+    this.resetCrumbles();   // 5.11.12
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
     const cam = this.cameras.main; cam.stopFollow(); cam.setScroll(0, 0); cam.startFollow(this.guy, true, 0.15, 0.15);
     this.spawn(); this.runStartAt = this.time.now;
@@ -1621,6 +1815,10 @@ function buildTune() {
   tsp.querySelector('input').checked = !!C.springsOn;
   tsp.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('springsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
   tune.appendChild(tsp);
+  const tcr = document.createElement('label'); tcr.innerHTML = 'Crumbles <input type="checkbox" id="tCrumbles" style="float:right">';   // 5.11.12
+  tcr.querySelector('input').checked = !!C.crumblesOn;
+  tcr.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('crumblesOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tcr);
   tune.appendChild(tm);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
@@ -1651,5 +1849,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(), unlocked4: () => board4Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, unlocked6: boardUnlocked(6), cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), unlocked7: boardUnlocked(7), cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
