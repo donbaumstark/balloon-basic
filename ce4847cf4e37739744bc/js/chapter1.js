@@ -3,11 +3,11 @@
 // Bounds rule (Don, Dec 1 2026): balloons are the primary range gate. Every balloon is clamped
 // inside its board's zone; the guy has a hard stop at zone + hand reach; the camera never shows past it.
 // The 2.5 s per-touch time limit stays as the backstop.
-import { FLOOR_Y, GUY, WIDTH, HEIGHT, BALLOON_START } from './config.js?v=20261201v5cko';
-import { getSettings, isAdminView } from './settings.js?v=20261201v5cko';
-import { playPop, playChime } from './sound.js?v=20261201v5cko';
-import * as Rec from './recorder.js?v=20261201v5cko';
-import { hasPush, markPush, hasSteer, markSteer, hasBall, markBall, hasDive, markDive } from './progress.js?v=20261201v5cko';
+import { FLOOR_Y, GUY, WIDTH, HEIGHT, BALLOON_START } from './config.js?v=20261201v5ckp';
+import { getSettings, isAdminView } from './settings.js?v=20261201v5ckp';
+import { playPop, playChime } from './sound.js?v=20261201v5ckp';
+import * as Rec from './recorder.js?v=20261201v5ckp';
+import { hasPush, markPush, hasSteer, markSteer, hasBall, markBall, hasDive, markDive } from './progress.js?v=20261201v5ckp';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Horizontal hand reach from the guy's center to a balloon center he can still touch:
