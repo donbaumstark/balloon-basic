@@ -831,6 +831,57 @@ export const BOARD1 = {
   starSparkleMs: 560,    // 5.11.28: star sparkle lifetime (ms)
   starPopColor: '#7df9ff', // 5.11.28: coin popup text color while coins count double
   starBadgeIcon: '⭐', // 5.11.28: compact HUD countdown badge icon while coins count double
+  board23UnlockClearText: 'Board 23 Clear! Board 24 Unlocked!', // 5.11.29: first Board 23 win title
+  board24ClearText: 'Board 24 Clear!', // 5.11.29: Board 24 win title
+  board24WalkerMul: 2.3, // 5.11.29: Board 24 walkers patrol at walkerSpeed x this
+  board24LevelW: 8400,   // 5.11.29: Board 24 width (px)
+  board24FlagX: 8260,    // 5.11.29: Board 24 flag pole center x (140 px before levelW, 100 px before end wall at 8360)
+  board24CheckpointX: 2680, // 5.11.29: Board 24 mid-board checkpoint post x
+  board24KeyX: 1870,     // 5.11.29: Board 24 key x (above high bonus ledge 2)
+  board24KeyY: 192,      // 5.11.29: Board 24 key y (30 px above ledge 2 top at 222)
+  board24GateX: 7240,    // 5.11.29: Board 24 locked gate center x (on open ground)
+  board24Sky: 0x6cc4f0,  // 5.11.29: Board 24 emerald jungle / canopy ruins palette, sunlit rainforest sky
+  board24SkyTop: 0x4fb0e6, // 5.11.29: opaque upper sky band
+  board24Sun: 0xfff4b0,  // 5.11.29: sun color
+  board24SunX: 310,      // 5.11.29: sun center x within each screen width (px, repeats across the level)
+  board24SunY: 110,      // 5.11.29: sun center y (px)
+  board24SunR: 26,       // 5.11.29: sun radius (px)
+  board24CanopyFar: 0x2f8a4a, // 5.11.29: far canopy silhouette
+  board24CanopyNear: 0x1f6e38, // 5.11.29: nearer canopy silhouette
+  board24Ruin: 0x6f8f6a, // 5.11.29: mossy stone ruin pillars and arches in parallax
+  board24Vine: 0x3b7a2c, // 5.11.29: hanging vines
+  board24Ruins: 3,       // 5.11.29: mossy ruin groups per screen width (0 = none)
+  board24MySky: 0x8fd0c8, // 5.11.29: My World painted jungle-expedition board-game sky
+  board24MySkyTop: 0x6fbdb4, // 5.11.29: My World painted upper sky band
+  board24MyCanopy: 0x3f8f55, // 5.11.29: My World painted canopy
+  board24Ground: 0x5a7a3a, // 5.11.29: mossy jungle ground
+  board24Block: 0x6d8a52, // 5.11.29: carved mossy temple blocks
+  board24Pipe: 0x5f7f4a, // 5.11.29: mossy temple pipes
+  board24Stair: 0x667f4c, // 5.11.29: mossy temple steps
+  board24Wall: 0x4a6336, // 5.11.29: mossy temple end wall
+  board24Mover: 0x7a9460, // 5.11.29: floating mossy stone platforms
+  board24MossTrim: 0x3f9a3a, // 5.11.29: moss edge trim drawn around Board 24 solids
+  board24MossTrimAlpha: 0.6, // 5.11.29: moss edge trim opacity (0-1)
+  powerGlovesOn: true,   // 5.11.29: power-tap gloves (Board 24 only). false (or ?powerGlovesOn=0) removes them
+  powerGloveDurationMs: 9000, // 5.11.29: how long Power Tap lasts after collecting a glove (ms); another glove refreshes it
+  powerGloveReachMul: 1.55, // 5.11.29: his balloon-tap hit reach while Power Tap is active, as a multiple of normal
+  powerGloveLiftMul: 1.25, // 5.11.29: upward balloon lift from his tap while Power Tap is active, as a multiple of normal
+  powerGloveHitR: 22,    // 5.11.29: touch distance (px) for collecting a glove
+  powerGlovePickupR: 12, // 5.11.29: extra reach (px) added to powerGloveHitR for pickups
+  powerGlovePickupY: 446, // 5.11.29: glove center y on open ground (px)
+  powerGloveBobPx: 3,    // 5.11.29: glove bob amplitude (px)
+  powerGloveBobHz: 0.8,  // 5.11.29: glove bob frequency (Hz)
+  powerGlovePulseHz: 1.4, // 5.11.29: glove glow pulse frequency (Hz)
+  powerGloveToastText: 'Power Tap!', // 5.11.29: toast text on glove pickup
+  powerGloveToastMs: 1100, // 5.11.29: glove toast duration (ms)
+  powerGloveChimeHz: 659, // 5.11.29: glove pickup chime base frequency (Hz)
+  powerGloveVolume: 0.1, // 5.11.29: glove chime volume (0-1)
+  powerGloveSparkles: 16, // 5.11.29: sparkle burst particles on glove pickup
+  powerGloveSparkleMs: 560, // 5.11.29: glove sparkle lifetime (ms)
+  powerGloveBurstMs: 320, // 5.11.29: golden-emerald burst duration on a Power Tap balloon hit (ms)
+  powerGloveAuraColor: 0x3ddc84, // 5.11.29: emerald aura ring around his hands while Power Tap is active
+  powerGloveGoldColor: 0xffd23f, // 5.11.29: gold accent of the glove aura and tap burst
+  powerGloveBadgeIcon: '🥊', // 5.11.29: compact HUD countdown badge icon while Power Tap is active
   gateToastMs: 1200,     // 5.11.15: locked-gate toast duration (ms)
   gateToastCooldownMs: 1400, // 5.11.15: minimum time between locked-gate toasts (ms)
   gateChimeHz: 523,      // 5.11.15: gate open chime base frequency (Hz)
@@ -2011,6 +2062,37 @@ const COINS_B23 = COINS_B22.concat([
 const WALKERS_B23 = WALKERS_B22.concat([[8140, -1]]);   // 5.11.28 Board 23 walkers: 27, on open ground
 const COLORS_B23 = { sky: C.board23Sky, ground: C.board23Ground, block: C.board23Block, pipe: C.board23Pipe, stair: C.board23Stair, wall: C.board23Wall, mover: C.board23Mover };
 
+// 5.11.29 Board 24: emerald jungle / canopy ruins course (8400 px), all earlier mechanics (4 pits, 7 passable pipes, elevated platforms & floating blocks,
+// 4 high bonus ledges, stairs, 3 pushable crates, 6 balloon hazards, 4 moving platforms, 3 floor vents, 4 spring pads, 4 crumble bridges,
+// 3 crosswind zones, 1 mid-board checkpoint post, 1 key on high bonus ledge 2, 1 locked gate, 5 conveyor belts, 3 floor switches paired with retractable timed bridges,
+// 6 slippery ice patches, 6 bouncy pinball bumpers, 2 paired teleport portal sets, 5 floating boost rings, 4 low-gravity float zones, 3 collectible coin magnets,
+// 3 balloon shield bubbles, 3 time-slow hourglasses, 3 double-jump feathers, 3 speed-boost dash boots, 3 2x coin-doubler stars) plus 3 power-tap gloves.
+// 459 coins, 28 walkers at board24WalkerMul 2.3, flag at 8260 before end wall at 8360.
+const B24W = C.board24LevelW;
+const SOLIDS_B24 = SOLIDS_B23.map((r, i) => (i === 4 ? [r[0], r[1], B24W - r[0], r[3]] : i === SOLIDS_B23.length - 1 ? [B24W - 40, r[1], r[2], r[3]] : r.slice()));
+const KIND_B24 = KIND_B23;
+const POWER_GLOVES_B24 = [   // spaced 64+ px apart so one touch (guy reach 48 px, balloon reach 56 px) never grabs two gloves
+  { x: 8188, y: C.powerGlovePickupY },  // Glove 0: open ground in the emerald jungle stretch past Board 23's old end wall spot (8160)
+  { x: 8256, y: C.powerGlovePickupY },  // Glove 1: open ground before the flag (8260)
+  { x: 8324, y: C.powerGlovePickupY },  // Glove 2: open ground past the flag, before the end wall (8360)
+];
+const COINS_B24 = COINS_B23.concat([
+  // emerald jungle finish stretch (old end wall spot 8160, flag at 8260, end wall at 8360)
+  [8162, 400], [8190, 360], [8212, 320], [8260, 290], [8290, 360], [8326, 400], [8346, 360],
+  [8170, 270], [8224, 250], [8260, 230], [8302, 250], [8346, 270],
+  [8160, 190], [8212, 180], [8260, 170], [8314, 180], [8346, 190],
+]).filter(([x, y]) => {
+  if (Math.hypot(x - C.board24KeyX, y - C.board24KeyY) < C.keyHitR + C.coinRadius + 10) return false;
+  if (Math.abs(x - C.board24GateX) < C.gateW / 2 + C.coinRadius + 12 && y > G - C.gateH - C.coinRadius) return false;
+  for (const ft of FEATHERS_B21) if (Math.hypot(x - ft.x, y - ft.y) < C.featherHitR + C.coinRadius + 6) return false;
+  for (const bt of DASH_BOOTS_B22) if (Math.hypot(x - bt.x, y - bt.y) < C.dashHitR + C.coinRadius + 6) return false;
+  for (const st of STAR_DOUBLERS_B23) if (Math.hypot(x - st.x, y - st.y) < C.starHitR + C.coinRadius + 6) return false;
+  for (const gl of POWER_GLOVES_B24) if (Math.hypot(x - gl.x, y - gl.y) < C.powerGloveHitR + C.coinRadius + 6) return false;
+  return true;
+});   // 5.11.29: Board 23 coins plus the emerald jungle finish stretch; none overlapping key, gate, feathers, boots, stars or gloves
+const WALKERS_B24 = WALKERS_B23.concat([[8340, -1]]);   // 5.11.29 Board 24 walkers: 28, on open ground
+const COLORS_B24 = { sky: C.board24Sky, ground: C.board24Ground, block: C.board24Block, pipe: C.board24Pipe, stair: C.board24Stair, wall: C.board24Wall, mover: C.board24Mover };
+
 // 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
   { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
@@ -2059,6 +2141,8 @@ const BOARDS = [
     keys: { best: 'balloon3.board22.best.v1', coins: 'balloon3.board22.coins.v1', wins: 'balloon3.board22.wins.v1' } },
   { n: 23, name: 'Board 23', levelW: B23W, flagX: C.board23FlagX, solids: SOLIDS_B23, coins: COINS_B23, walkers: WALKERS_B23, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: [C.board23CheckpointX], keyItems: [[C.board23KeyX, C.board23KeyY]], gates: [C.board23GateX], conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B18, magnets: MAGNETS_B18, shields: SHIELDS_B19, hourglasses: HOURGLASSES_B20, feathers: FEATHERS_B21, dashBoots: DASH_BOOTS_B22, starDoublers: STAR_DOUBLERS_B23, colors: COLORS_B23, groundN: 5, kindOf: (i) => KIND_B23[i], walkerMul: C.board23WalkerMul, neon: true,   // 5.11.28
     keys: { best: 'balloon3.board23.best.v1', coins: 'balloon3.board23.coins.v1', wins: 'balloon3.board23.wins.v1' } },
+  { n: 24, name: 'Board 24', levelW: B24W, flagX: C.board24FlagX, solids: SOLIDS_B24, coins: COINS_B24, walkers: WALKERS_B24, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: [C.board24CheckpointX], keyItems: [[C.board24KeyX, C.board24KeyY]], gates: [C.board24GateX], conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B18, magnets: MAGNETS_B18, shields: SHIELDS_B19, hourglasses: HOURGLASSES_B20, feathers: FEATHERS_B21, dashBoots: DASH_BOOTS_B22, starDoublers: STAR_DOUBLERS_B23, powerGloves: POWER_GLOVES_B24, colors: COLORS_B24, groundN: 5, kindOf: (i) => KIND_B24[i], walkerMul: C.board24WalkerMul, jungle: true,   // 5.11.29
+    keys: { best: 'balloon3.board24.best.v1', coins: 'balloon3.board24.coins.v1', wins: 'balloon3.board24.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
 function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
@@ -2095,6 +2179,7 @@ const HOURGLASSES = C.hourglassesOn ? (BD.hourglasses || []) : [];   // 5.11.25
 const FEATHERS = C.feathersOn ? (BD.feathers || []) : [];   // 5.11.26
 const DASH_BOOTS = C.dashBootsOn ? (BD.dashBoots || []) : [];   // 5.11.27
 const STAR_DOUBLERS = C.starDoublersOn ? (BD.starDoublers || []) : [];   // 5.11.28
+const POWER_GLOVES = C.powerGlovesOn ? (BD.powerGloves || []) : [];   // 5.11.29
 function lockText(n) { return n === 3 ? C.lockedHint3Text : n === 2 ? C.lockedHintText : 'Clear Board ' + (n - 1) + ' to unlock Board ' + n; }   // 5.11.8 (5.11.9: general form for Board 4 and up)
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
   const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
@@ -2116,6 +2201,7 @@ class Board1 extends Phaser.Scene {
     this.lvl = this.add.graphics().setDepth(-1);
     SOLIDS.forEach(([x, y, w, h], i) => { this.lvl.fillStyle(COLORS[kindOf(i)], 1).fillRect(x, y, w, h); this.lvl.lineStyle(2, 0x000000, 0.25).strokeRect(x, y, w, h); });
     if (BD.neon) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.lineStyle(2, C.board23EdgeTrim, C.board23EdgeTrimAlpha).strokeRect(x + 2, y + 2, w - 4, h - 4); });   // 5.11.28: cyan edge trim on Board 23 slate blocks
+    if (BD.jungle) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.lineStyle(3, C.board24MossTrim, C.board24MossTrimAlpha).lineBetween(x + 2, y + 2, x + w - 2, y + 2); });   // 5.11.29: moss edge along the top of Board 24 temple blocks
     const g0 = this.add.rectangle(C.startX, G - GUY.height / 2, GUY.width, GUY.height, 0, 0);
     this.physics.add.existing(g0);
     this.guy = g0; this.guy.body.setCollideWorldBounds(true); this.guy.body.setGravityY(0);
@@ -2217,6 +2303,9 @@ class Board1 extends Phaser.Scene {
     this.sdg = this.add.graphics().setDepth(3);   // 5.11.28: 2x coin-doubler stars and sparkles
     this.starDoublers = STAR_DOUBLERS.map((m, i) => ({ idx: i, x: m.x, y: m.y, got: false }));
     this.starUntil = 0; this.starPickups = 0; this.starSparkles = [];   // 5.11.28
+    this.pgg = this.add.graphics().setDepth(3);   // 5.11.29: power-tap gloves, sparkles, hand aura and tap bursts
+    this.powerGloves = POWER_GLOVES.map((m, i) => ({ idx: i, x: m.x, y: m.y, got: false }));
+    this.powerGloveUntil = 0; this.powerGlovePickups = 0; this.powerGloveSparkles = []; this.powerGloveBursts = [];   // 5.11.29
     this.balloonShield = 0; this.shieldGraceUntil = 0; this.shieldPickups = 0; this.shieldSaves = 0; this.shieldSparkles = [];
     this.magnetUntil = 0; this.magnetPickups = 0; this.magnetPulled = 0; this.magnetSparkles = []; this.magnetPrevNow = null;
     this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
@@ -2321,6 +2410,39 @@ class Board1 extends Phaser.Scene {
         this.sky.fillStyle(C.board14Cloud, 0.92).fillCircle(cx, cy - 6, 23 + rnd() * 7);
         this.sky.fillStyle(C.board14Cloud, 0.88).fillCircle(cx + cw * 0.28, cy + 2, 17 + rnd() * 6);
       }
+    }
+    if (BD.jungle) {   // 5.11.29: Board 24 emerald jungle / canopy ruins: sunlit rainforest sky, sun, layered canopy silhouettes, hanging vines and mossy stone ruins in parallax (My World: painted jungle-expedition board-game look)
+      const my = C.theme === 'myworld', vw = 390;
+      this.sky.fillStyle(my ? C.board24MySkyTop : C.board24SkyTop, 1).fillRect(-2000, -2000, LW + 4000, 2110);
+      this.sky.fillStyle(my ? C.board24MySky : C.board24Sky, 1).fillRect(-2000, 110, LW + 4000, 420);
+      for (let sx = -vw; sx < LW + vw; sx += vw) {
+        const cx = sx + C.board24SunX, cy = C.board24SunY, r = C.board24SunR;
+        this.sky.fillStyle(C.board24Sun, 0.18).fillCircle(cx, cy, r * 2.1);
+        this.sky.fillStyle(C.board24Sun, 0.95).fillCircle(cx, cy, r);
+        if (my) this.sky.lineStyle(2, 0x2f6f5a, 0.6).strokeCircle(cx, cy, r);
+        this.sky.fillStyle(0xffffff, my ? 0.8 : 0.6);
+        for (const [ox, oy, cr] of [[-190, 40, 16], [-150, 36, 20], [-110, 42, 14], [120, 170, 14], [150, 166, 18]]) { this.sky.fillCircle(sx + cx + ox, cy + oy, cr); }
+      }
+      for (let x = -200; x < LW + 400; x += 46) { const k = Math.abs(Math.floor(x / 46)), h = 70 + (k * 29) % 50; this.sky.fillStyle(C.board24CanopyFar, my ? 0.9 : 0.8).fillCircle(x, G - 60 - h, 44 + (k % 3) * 8); }
+      this.sky.fillStyle(C.board24CanopyFar, my ? 0.9 : 0.85).fillRect(-2000, G - 90, LW + 4000, 120);
+      const nR = Math.max(0, Math.round(C.board24Ruins || 0));
+      for (let sx = -vw; sx < LW + vw && nR > 0; sx += vw / nR) {
+        const k = Math.abs(Math.floor(sx / (vw / nR))), x = sx + 30 + (k % 2) * 40, top = G - 190 - (k % 3) * 18;
+        this.sky.fillStyle(C.board24Ruin, my ? 0.95 : 0.85).fillRect(x, top, 22, G - top);
+        this.sky.fillRect(x + 70, top + 14, 22, G - top - 14);
+        this.sky.fillRect(x - 6, top - 12, 104, 16);   // lintel
+        this.sky.fillStyle(C.board24CanopyNear, 0.7).fillRect(x + 2, top + 6, 18, 8);
+        this.sky.fillStyle(C.board24CanopyNear, 0.6).fillRect(x + 72, top + 30, 18, 7);
+        if (my) this.sky.lineStyle(2, 0x2b4a2a, 0.7).strokeRect(x, top, 22, G - top);
+      }
+      for (let x = -200; x < LW + 400; x += 58) { const k = Math.abs(Math.floor(x / 58)), h = 50 + (k * 23) % 60; this.sky.fillStyle(my ? C.board24MyCanopy : C.board24CanopyNear, my ? 0.95 : 0.9).fillCircle(x + 20, G - 40 - h, 40 + (k % 3) * 7); }
+      this.sky.fillStyle(my ? C.board24MyCanopy : C.board24CanopyNear, my ? 0.95 : 0.9).fillRect(-2000, G - 70, LW + 4000, 100);
+      for (let x = -100; x < LW + 200; x += 73) {
+        const k = Math.abs(Math.floor(x / 73)), len = 40 + (k * 31) % 90, top = G - 120 - (k % 2) * 20;
+        this.sky.lineStyle(2.5, C.board24Vine, 0.85).lineBetween(x, top, x + ((k % 2) ? 6 : -6), top + len);
+        for (let ly = top + 12; ly < top + len; ly += 16) { this.sky.fillStyle(0x5cb04a, 0.9).fillEllipse(x + ((k % 2) ? 8 : -8), ly, 10, 5); }
+      }
+      return;
     }
     if (BD.neon) {   // 5.11.28: Board 23 neon skyline / midnight city: deep midnight indigo sky, moon, glowing cyan/magenta city towers with neon windows in parallax (My World: painted twilight board-game skyline)
       const my = C.theme === 'myworld', vw = 390;
@@ -2974,6 +3096,7 @@ class Board1 extends Phaser.Scene {
     this.stepFeathers(dt, now);   // 5.11.26: double-jump feathers
     this.stepDashBoots(dt, now);   // 5.11.27: speed-boost dash boots
     this.stepStarDoublers(dt, now);   // 5.11.28: 2x coin-doubler stars
+    this.stepPowerGloves(dt, now);   // 5.11.29: power-tap gloves
     this.stepMovers(dt);   // 5.11.9: move platforms and carry whoever stands or rests on them
     this.stepUpdrafts(dt, now);   // 5.11.10
     this.stepSprings(now);   // 5.11.11: spring pads launch him when he lands or steps on one
@@ -3009,11 +3132,13 @@ class Board1 extends Phaser.Scene {
     // hit: hands (last drawn pose) or head inside reach
     const pts = [[gb.center.x, gb.y + 16]];
     if (this.pose && this.pose.hand) for (const s of ['-1', '1']) { const h = this.pose.hand[s]; if (h) pts.push([h.x, h.y]); }
-    const near = pts.some(([px, py]) => Math.hypot(b.x - px, b.y - py) < r + C.reach);
+    const pwr = this.powerGloveActive(now);   // 5.11.29: Power Tap widens his balloon-tap reach
+    const near = pts.some(([px, py]) => Math.hypot(b.x - px, b.y - py) < r + C.reach * (pwr ? C.powerGloveReachMul : 1));
     if (near && now - b.lastHit > C.hitCooldownMs && b.vy > -200) {
       b.lastHit = now; this.hits++; this.swingAt = now; this.pops.push({ x: b.x, y: b.y, t: now, c: 0xffffff });
       const rise = Math.max(C.minRise, b.y - top);
-      b.vy = -Math.sqrt(2 * C.riseG * rise); b.mode = 'rise'; b.restOn = null; b.restConveyor = null; b.restIce = null;
+      b.vy = -Math.sqrt(2 * C.riseG * rise) * (pwr ? C.powerGloveLiftMul : 1); b.mode = 'rise'; b.restOn = null; b.restConveyor = null; b.restIce = null;   // 5.11.29: Power Tap adds extra upward lift
+      if (pwr) { this.powerGloveBursts = this.powerGloveBursts || []; this.powerGloveBursts.push({ x: b.x, y: b.y, t0: now }); }   // 5.11.29: golden-emerald burst on a Power Tap
       const tp = pts.reduce((m, p) => (Math.hypot(b.x - p[0], b.y - p[1]) < Math.hypot(b.x - m[0], b.y - m[1]) ? p : m), pts[0]);   // the hand or head that touched it
       const off = Math.abs(b.x - tp[0]) > 4 ? Math.sign(b.x - tp[0]) : 0, side = Math.abs(tp[0] - gb.center.x) > gb.halfWidth + 6;   // a touch from a hand out to the side pushes it away; a touch from below (under the balloon) only carries his motion
       b.vx = gb.velocity.x * C.carry + (side ? off * C.hitPushPx : 0);   // 5.11.1: carry his motion, plus a nudge away from the side he touched
@@ -4817,6 +4942,84 @@ class Board1 extends Phaser.Scene {
     if (!my) { g.lineStyle(1.5, 0xff4fd8, 0.35 + 0.3 * p).strokeCircle(x, y, 22 + 2 * p); }
   }
 
+  // 5.11.29 power-tap gloves (Board 24 only): touching a bobbing glowing glove starts Power Tap for powerGloveDurationMs, which widens
+  // his balloon-tap reach by powerGloveReachMul and adds extra upward lift by powerGloveLiftMul. A glove never pops the balloon.
+  powerGloveActive(now) { return !!C.powerGlovesOn && !!this.powerGloves && this.powerGloves.length > 0 && now < (this.powerGloveUntil || 0); }
+  powerGloveY(m, now) { return m.y + Math.sin(now / 1000 * Math.PI * 2 * C.powerGloveBobHz + m.idx * 1.3) * C.powerGloveBobPx; }
+  resetPowerGloves() { for (const m of this.powerGloves || []) m.got = false; this.powerGloveUntil = 0; this.powerGloveSparkles = []; this.powerGloveBursts = []; }
+  stepPowerGloves(dt, now) {
+    const g = this.pgg; g.clear();
+    if (!this.powerGloves) return;
+    const gb = this.guy.body, b = this.b, reach = C.powerGloveHitR + C.powerGlovePickupR;
+    if (!this.ending && !this.cleared) {
+      for (const m of this.powerGloves) {
+        if (m.got) continue;
+        const my = this.powerGloveY(m, now);
+        const dx = Math.max(gb.left - m.x, 0, m.x - gb.right), dy = Math.max(gb.top - my, 0, my - gb.bottom);
+        const guyTouch = Math.hypot(dx, dy) <= reach;
+        const balTouch = !!(b && b.alive) && Math.hypot(b.x - m.x, b.y - my) <= reach + C.radius;
+        if (guyTouch || balTouch) this.collectPowerGlove(m, my, now);
+      }
+    }
+    for (const m of this.powerGloves) if (!m.got) this.drawPowerGlove(g, m, now);
+    this.powerGloveSparkles = (this.powerGloveSparkles || []).filter((p) => now - p.t0 < C.powerGloveSparkleMs);
+    for (const p of this.powerGloveSparkles) {
+      const t = (now - p.t0) / Math.max(1, C.powerGloveSparkleMs);
+      g.fillStyle(p.hue ? C.powerGloveGoldColor : C.powerGloveAuraColor, 1 - t).fillCircle(p.x + p.vx * t, p.y + p.vy * t + 30 * t * t, 3.4 * (1 - t * 0.5));
+    }
+    if (this.powerGloveActive(now) && this.pose && this.pose.hand && !this.cleared) {   // crisp emerald-gold aura ring around his two working hands
+      const sx = this.pose.sx || 1, sy = this.pose.sy || 1, feet = gb.bottom;   // pose.hand is in body-local units; convert to world like drawKid does
+      for (const sd of ['-1', '1']) { const hl = this.pose.hand[sd]; if (!hl) continue;
+        const h = { x: gb.center.x + hl.x * sx, y: feet + (gb.top + hl.y - feet) * sy };
+        const p = 0.5 + 0.5 * Math.sin(now / 1000 * Math.PI * 2 * C.powerGlovePulseHz);
+        g.lineStyle(3, C.powerGloveAuraColor, 0.85).strokeCircle(h.x, h.y, 11 + p * 2);
+        g.lineStyle(1.5, C.powerGloveGoldColor, 0.9).strokeCircle(h.x, h.y, 15 + p * 2);
+      }
+    }
+    this.powerGloveBursts = (this.powerGloveBursts || []).filter((q) => now - q.t0 < C.powerGloveBurstMs);
+    for (const q of this.powerGloveBursts) {
+      const t = (now - q.t0) / Math.max(1, C.powerGloveBurstMs);
+      g.lineStyle(3, C.powerGloveAuraColor, 1 - t).strokeCircle(q.x, q.y, C.radius + 4 + t * 26);
+      g.lineStyle(2, C.powerGloveGoldColor, 1 - t).strokeCircle(q.x, q.y, C.radius + t * 16);
+    }
+  }
+  collectPowerGlove(m, my, now) {
+    m.got = true; this.powerGlovePickups = (this.powerGlovePickups || 0) + 1; this.powerGloveUntil = now + C.powerGloveDurationMs;   // refreshes the timer
+    this.msg = { text: C.powerGloveToastText, until: now + C.powerGloveToastMs };
+    const n = Math.max(0, Math.round(C.powerGloveSparkles));
+    for (let i = 0; i < n; i++) { const a = (i / Math.max(1, n)) * Math.PI * 2, sp = 40 + (i % 3) * 22; this.powerGloveSparkles.push({ x: m.x, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15, t0: now, hue: i % 2 }); }
+    if (getSettings().sound !== false) this.powerGloveChime();
+  }
+  powerGloveChime() {   // 5.11.29: punchy rising pickup chime, generated (no audio file)
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, f = C.powerGloveChimeHz;
+    [[1, 0, 0.1], [1.5, 0.06, 0.12], [2, 0.12, 0.22]].forEach(([mm, d, len]) => {
+      const o = ctx.createOscillator(), gg = ctx.createGain(); o.type = 'square'; o.frequency.setValueAtTime(f * mm, t + d);
+      gg.gain.setValueAtTime(0.0001, t + d); gg.gain.exponentialRampToValueAtTime(Math.max(0.0002, C.powerGloveVolume * 0.4), t + d + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+      o.connect(gg).connect(ctx.destination); o.start(t + d); o.stop(t + d + len + 0.02);
+    });
+  }
+  drawPowerGlove(g, m, now) {   // 5.11.29 reskin hook: Classic = glowing emerald-gold gauntlet pair with subtle pulse; My World = painted jungle power glove
+    const my = C.theme === 'myworld', t = now / 1000, p = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * C.powerGlovePulseHz + m.idx);
+    const body = my ? 0x2f8f4e : 0x1fbf6a, dark = my ? 0x257a40 : 0x159a55, line = my ? 0x2b4a2a : 0x0d5a30;
+    const one = (x, y, flip) => {
+      const tx = flip ? x - 8 : x + 8;
+      g.fillStyle(dark, 0.98).fillCircle(tx, y + 2, 4.2);                                   // thumb
+      g.lineStyle(1.4, line, 0.9).strokeCircle(tx, y + 2, 4.2);
+      g.fillStyle(body, 0.98).fillRoundedRect(x - 6.5, y - 9, 13, 14, 6);                   // padded fist
+      g.lineStyle(1.4, line, 0.9).strokeRoundedRect(x - 6.5, y - 9, 13, 14, 6);
+      g.lineStyle(1.2, line, 0.55).lineBetween(x - 4, y - 3, x + 4, y - 3);                 // knuckle seam
+      g.fillStyle(C.powerGloveGoldColor, 0.98).fillRoundedRect(x - 6, y + 4, 12, 6, 2);     // gold cuff
+      g.lineStyle(1.4, line, 0.9).strokeRoundedRect(x - 6, y + 4, 12, 6, 2);
+      g.fillStyle(0xffffff, 0.5 + 0.3 * p).fillCircle(x - 2.5, y - 5.5, 1.8);              // shine
+    };
+    const y0 = this.powerGloveY(m, now);
+    g.fillStyle(C.powerGloveAuraColor, 0.08 + 0.1 * p).fillCircle(m.x, y0, 27 + 3 * p);
+    g.fillStyle(C.powerGloveGoldColor, 0.1 + 0.1 * p).fillCircle(m.x, y0, 21 + 2 * p);
+    one(m.x - 8.5, y0, true); one(m.x + 8.5, y0, false);
+    if (!my) { g.lineStyle(1.5, C.powerGloveGoldColor, 0.35 + 0.3 * p).strokeCircle(m.x, y0, 23 + 2 * p); }
+  }
+
   resetLowGravZones() {   // 5.11.22: reset low-gravity float zone tracking on restart / Play Again
     this.guyLowGravOn = -1; this.balloonLowGravOn = -1; this.lastLowGravChimeAt = -1e9;
   }
@@ -5109,6 +5312,7 @@ class Board1 extends Phaser.Scene {
       this.resetFeathers();   // 5.11.26: feathers come back and any air jump clears
       this.resetDashBoots();   // 5.11.27: boots come back and any speed boost clears
       this.resetStarDoublers();   // 5.11.28: stars come back and any 2x coin timer clears
+      this.resetPowerGloves();   // 5.11.29: gloves come back and any Power Tap clears
       const cp = this.activeCheckpoint();   // 5.11.14: an active checkpoint moves the restart spot from the start to the post
       if (cp && C.checkpointKeepCoins) this.restoreCoins(keptCoins);
       this.resetKeysGates(cp);   // 5.11.15: reset gate and key (unless key was collected before the active checkpoint)
@@ -5179,7 +5383,7 @@ class Board1 extends Phaser.Scene {
     const firstB14 = BD.n === 14 && this.clears === 1;   // 5.11.20
     const firstB15 = BD.n === 15 && this.clears === 1;   // 5.11.21
     const firstB16 = BD.n === 16 && this.clears === 1;   // 5.11.22
-    w.querySelector('#winTitle').textContent = BD.n === 23 ? C.board23ClearText : BD.n === 22 ? (this.clears === 1 ? C.board22UnlockClearText : C.board22ClearText) : BD.n === 21 ? (this.clears === 1 ? C.board21UnlockClearText : C.board21ClearText) : BD.n === 20 ? (this.clears === 1 ? C.board20UnlockClearText : C.board20ClearText) : BD.n === 19 ? (this.clears === 1 ? C.board19UnlockClearText : C.board19ClearText) : BD.n === 18 ? (this.clears === 1 ? C.board18UnlockClearText : C.board18ClearText) : BD.n === 17 ? (this.clears === 1 ? C.board17UnlockClearText : C.board17ClearText) : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    w.querySelector('#winTitle').textContent = BD.n === 24 ? C.board24ClearText : BD.n === 23 ? (this.clears === 1 ? C.board23UnlockClearText : C.board23ClearText) : BD.n === 22 ? (this.clears === 1 ? C.board22UnlockClearText : C.board22ClearText) : BD.n === 21 ? (this.clears === 1 ? C.board21UnlockClearText : C.board21ClearText) : BD.n === 20 ? (this.clears === 1 ? C.board20UnlockClearText : C.board20ClearText) : BD.n === 19 ? (this.clears === 1 ? C.board19UnlockClearText : C.board19ClearText) : BD.n === 18 ? (this.clears === 1 ? C.board18UnlockClearText : C.board18ClearText) : BD.n === 17 ? (this.clears === 1 ? C.board17UnlockClearText : C.board17ClearText) : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
     w.querySelector('#winNext').style.display = BD.n < BOARDS.length && boardUnlocked(BD.n + 1) ? '' : 'none';   // 5.11.9
     w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
@@ -5222,6 +5426,8 @@ class Board1 extends Phaser.Scene {
     this.dashPickups = 0;
     this.resetStarDoublers();   // 5.11.28
     this.starPickups = 0;
+    this.resetPowerGloves();   // 5.11.29
+    this.powerGlovePickups = 0;
     this.resetCheckpoints();   // 5.11.14: Play Again starts a fresh run from x 0 with the checkpoint unactivated
     this.resetKeysGates(null);   // 5.11.15: Play Again always resets both key and locked gate
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
@@ -5282,7 +5488,7 @@ class Board1 extends Phaser.Scene {
     this.pops = this.pops.filter((p) => now - p.t < 350);
     for (const p of this.pops) { const k = (now - p.t) / 350; fx.lineStyle(3, p.c, 1 - k).strokeCircle(p.x, p.y, C.radius + k * (p.big ? 50 : 26)); }
     this.saveBest();
-    document.getElementById('hud').textContent = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '') + (this.hasKey ? ' 🔑' : '') + (this.magnetActive(now) ? ' ' + C.magnetBadgeIcon + Math.ceil((this.magnetUntil - now) / 1000) : '') + (this.balloonShield > 0 ? ' ' + C.shieldBadgeIcon : '') + (this.slowMoActive(now) ? ' ' + C.hourglassBadgeIcon + Math.ceil((this.slowMoUntil - now) / 1000) : '') + (this.featherActive(now) ? ' ' + C.featherBadgeIcon + Math.ceil((this.featherUntil - now) / 1000) : '') + (this.dashActive(now) ? ' ' + C.dashBadgeIcon + Math.ceil((this.dashUntil - now) / 1000) : '') + (this.starActive(now) ? ' ' + C.starBadgeIcon + Math.ceil((this.starUntil - now) / 1000) : '');   // 5.11.23: compact magnet countdown badge; 5.11.24: shield badge; 5.11.25: slow-motion countdown badge; 5.11.26: air-jump countdown badge
+    document.getElementById('hud').textContent = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '') + (this.hasKey ? ' 🔑' : '') + (this.magnetActive(now) ? ' ' + C.magnetBadgeIcon + Math.ceil((this.magnetUntil - now) / 1000) : '') + (this.balloonShield > 0 ? ' ' + C.shieldBadgeIcon : '') + (this.slowMoActive(now) ? ' ' + C.hourglassBadgeIcon + Math.ceil((this.slowMoUntil - now) / 1000) : '') + (this.featherActive(now) ? ' ' + C.featherBadgeIcon + Math.ceil((this.featherUntil - now) / 1000) : '') + (this.dashActive(now) ? ' ' + C.dashBadgeIcon + Math.ceil((this.dashUntil - now) / 1000) : '') + (this.starActive(now) ? ' ' + C.starBadgeIcon + Math.ceil((this.starUntil - now) / 1000) : '') + (this.powerGloveActive(now) ? ' ' + C.powerGloveBadgeIcon + Math.ceil((this.powerGloveUntil - now) / 1000) : '');   // 5.11.23: compact magnet countdown badge; 5.11.24: shield badge; 5.11.25: slow-motion countdown badge; 5.11.26: air-jump countdown badge
     if (this.msg && this.msg.until && now >= this.msg.until) this.msg = null;
     let msg = document.getElementById('msg');
     if (!msg) { msg = document.createElement('div'); msg.id = 'msg'; msg.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:4;padding:14px 22px;border-radius:14px;background:rgba(15,18,16,.85);border:2px solid #f2d36b;color:#f2d36b;font:700 22px system-ui,sans-serif;pointer-events:none'; document.getElementById('game').appendChild(msg); }
@@ -5466,6 +5672,11 @@ function buildTune() {
   tsd.querySelector('input').checked = !!C.starDoublersOn;
   tsd.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('starDoublersOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
   tune.appendChild(tsd);
+  const tpg = document.createElement('label'); tpg.className = 'r'; tpg.style.justifyContent = 'flex-start'; tpg.style.gap = '6px';   // 5.11.29: power-tap gloves toggle
+  tpg.innerHTML = '<input type="checkbox" style="width:auto"><span>Power Tap</span>';
+  tpg.querySelector('input').checked = !!C.powerGlovesOn;
+  tpg.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('powerGlovesOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tpg);
   tune.appendChild(tm);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
@@ -5496,5 +5707,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(), unlocked4: () => board4Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, unlocked18: boardUnlocked(18), unlocked19: boardUnlocked(19), unlocked20: boardUnlocked(20), unlocked21: boardUnlocked(21), unlocked22: boardUnlocked(22), unlocked23: boardUnlocked(23), starDoublers: s.starDoublers ? { on: !!C.starDoublersOn, active: s.starActive(s.time.now), leftMs: Math.max(0, Math.round((s.starUntil || 0) - s.time.now)), pickups: s.starPickups || 0, mul: s.starActive(s.time.now) ? C.starCoinMul : 1, list: s.starDoublers.map((m) => [m.x, m.y, !!m.got]) } : null, dashBoots: s.dashBoots ? { on: !!C.dashBootsOn, active: s.dashActive(s.time.now), leftMs: Math.max(0, Math.round((s.dashUntil || 0) - s.time.now)), pickups: s.dashPickups || 0, list: s.dashBoots.map((m) => [m.x, m.y, !!m.got]) } : null, feathers: s.feathers ? { on: !!C.feathersOn, active: s.featherActive(s.time.now), leftMs: Math.max(0, Math.round((s.featherUntil || 0) - s.time.now)), airUsed: !!s.airJumpUsed, pickups: s.featherPickups || 0, airJumps: s.airJumps || 0, onGround: s.onGround(), hopping: !!s.hopping, list: s.feathers.map((m) => [m.x, m.y, !!m.got]) } : null, hourglasses: s.hourglasses ? { on: !!C.hourglassesOn, active: s.slowMoActive(s.time.now), leftMs: Math.max(0, Math.round((s.slowMoUntil || 0) - s.time.now)), pickups: s.hourglassPickups || 0, list: s.hourglasses.map((m) => [m.x, m.y, !!m.got]) } : null, shields: s.shields ? { on: !!C.shieldsOn, shield: s.balloonShield || 0, graceMs: Math.max(0, Math.round((s.shieldGraceUntil || 0) - s.time.now)), pickups: s.shieldPickups || 0, saves: s.shieldSaves || 0, list: s.shields.map((m) => [m.x, m.y, !!m.got]) } : null, magnets: s.magnets ? { on: !!C.magnetsOn, active: s.magnetActive(s.time.now), leftMs: Math.max(0, Math.round((s.magnetUntil || 0) - s.time.now)), pickups: s.magnetPickups || 0, pulled: s.magnetPulled || 0, list: s.magnets.map((m) => [m.x, m.y, !!m.got]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, unlocked18: boardUnlocked(18), unlocked19: boardUnlocked(19), unlocked20: boardUnlocked(20), unlocked21: boardUnlocked(21), unlocked22: boardUnlocked(22), unlocked23: boardUnlocked(23), unlocked24: boardUnlocked(24), powerGloves: s.powerGloves ? { on: !!C.powerGlovesOn, active: s.powerGloveActive(s.time.now), leftMs: Math.max(0, Math.round((s.powerGloveUntil || 0) - s.time.now)), pickups: s.powerGlovePickups || 0, reachMul: s.powerGloveActive(s.time.now) ? C.powerGloveReachMul : 1, liftMul: s.powerGloveActive(s.time.now) ? C.powerGloveLiftMul : 1, list: s.powerGloves.map((m) => [m.x, m.y, !!m.got]) } : null, starDoublers: s.starDoublers ? { on: !!C.starDoublersOn, active: s.starActive(s.time.now), leftMs: Math.max(0, Math.round((s.starUntil || 0) - s.time.now)), pickups: s.starPickups || 0, mul: s.starActive(s.time.now) ? C.starCoinMul : 1, list: s.starDoublers.map((m) => [m.x, m.y, !!m.got]) } : null, dashBoots: s.dashBoots ? { on: !!C.dashBootsOn, active: s.dashActive(s.time.now), leftMs: Math.max(0, Math.round((s.dashUntil || 0) - s.time.now)), pickups: s.dashPickups || 0, list: s.dashBoots.map((m) => [m.x, m.y, !!m.got]) } : null, feathers: s.feathers ? { on: !!C.feathersOn, active: s.featherActive(s.time.now), leftMs: Math.max(0, Math.round((s.featherUntil || 0) - s.time.now)), airUsed: !!s.airJumpUsed, pickups: s.featherPickups || 0, airJumps: s.airJumps || 0, onGround: s.onGround(), hopping: !!s.hopping, list: s.feathers.map((m) => [m.x, m.y, !!m.got]) } : null, hourglasses: s.hourglasses ? { on: !!C.hourglassesOn, active: s.slowMoActive(s.time.now), leftMs: Math.max(0, Math.round((s.slowMoUntil || 0) - s.time.now)), pickups: s.hourglassPickups || 0, list: s.hourglasses.map((m) => [m.x, m.y, !!m.got]) } : null, shields: s.shields ? { on: !!C.shieldsOn, shield: s.balloonShield || 0, graceMs: Math.max(0, Math.round((s.shieldGraceUntil || 0) - s.time.now)), pickups: s.shieldPickups || 0, saves: s.shieldSaves || 0, list: s.shields.map((m) => [m.x, m.y, !!m.got]) } : null, magnets: s.magnets ? { on: !!C.magnetsOn, active: s.magnetActive(s.time.now), leftMs: Math.max(0, Math.round((s.magnetUntil || 0) - s.time.now)), pickups: s.magnetPickups || 0, pulled: s.magnetPulled || 0, list: s.magnets.map((m) => [m.x, m.y, !!m.got]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
