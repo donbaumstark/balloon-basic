@@ -531,6 +531,53 @@ export const BOARD1 = {
   lowGravChimeCooldownMs: 900, // 5.11.22: minimum ms between float-zone entry chimes
   lowGravBubbleCount: 10, // 5.11.22: rising shimmer-bubble particles per float zone
   lowGravBubbleSpeed: 42, // 5.11.22: shimmer-bubble rise speed inside each float zone (px/s)
+  board17UnlockClearText: 'Board 17 Clear! Board 18 Unlocked!', // 5.11.23: first Board 17 win title
+  board18ClearText: 'Board 18 Clear!', // 5.11.23: Board 18 win title
+  board18WalkerMul: 2.0, // 5.11.23: Board 18 walkers patrol at walkerSpeed x this
+  board18LevelW: 7200,   // 5.11.23: Board 18 width (px)
+  board18FlagX: 7060,    // 5.11.23: Board 18 flag pole center x (140 px before levelW, 100 px before end wall at 7160)
+  board18CheckpointX: 2680, // 5.11.23: Board 18 mid-board checkpoint post x
+  board18KeyX: 1870,     // 5.11.23: Board 18 key x (above high bonus ledge 2)
+  board18KeyY: 192,      // 5.11.23: Board 18 key y (30 px above ledge 2 top at 222)
+  board18GateX: 6840,    // 5.11.23: Board 18 locked gate center x (220 px before the flag, on open ground)
+  board18Sky: 0xf6b26b,  // 5.11.23: Board 18 sunlit savanna / golden steppe palette, warm golden-apricot sunset sky
+  board18SkyTop: 0xe08a4e, // 5.11.23: deeper apricot upper sky band
+  board18Sun: 0xfff0b0,  // 5.11.23: large glowing sun low on the horizon
+  board18SunGlow: 0xffd98a,
+  board18HorizonY: 262,    // 5.11.23: savanna horizon line y where mesas and acacia trees stand (in the open sky band above the platforms)
+  board18Horizon: 0xffc98a, // 5.11.23: warm horizon glow band color // 5.11.23: soft halo around the low sun
+  board18SunX: 250,      // 5.11.23: sun center x within each screen width (px, repeats across the level)
+  board18SunY: 236,      // 5.11.23: sun center y (px)
+  board18SunR: 46,       // 5.11.23: sun radius (px)
+  board18Mesa: 0xb5653a, // 5.11.23: distant flat-topped mesa silhouettes
+  board18Acacia: 0x6b3f22, // 5.11.23: distant acacia tree silhouettes
+  board18Acacias: 5,     // 5.11.23: acacia trees per screen width (0 = none)
+  board18Ground: 0xc2703a, // 5.11.23: terracotta-ochre ground
+  board18Block: 0xa8623a, // 5.11.23: sun-baked clay floating blocks
+  board18Pipe: 0x8a6a3c, // 5.11.23: weathered savanna stone pipes
+  board18Stair: 0xb07a48, // 5.11.23: ochre sandstone steps
+  board18Wall: 0x7a4526, // 5.11.23: savanna ridge end wall
+  board18Mover: 0xd39a55, // 5.11.23: dry-wood moving platforms
+  board18Dust: 18,       // 5.11.23: warm drifting dust motes (0 = none)
+  board18DustSpeed: 22,  // 5.11.23: dust mote drift speed (px/s)
+  board18DustColor: 0xffe2a8, // 5.11.23: dust mote tint
+  magnetsOn: true,       // 5.11.23: collectible coin magnets (Board 18 only). false (or ?magnetsOn=0) removes them
+  magnetRadius: 170,     // 5.11.23: coins within this distance (px) of the guy are pulled in while the magnet is active
+  magnetPullSpeed: 380,  // 5.11.23: speed (px/s) at which pulled coins move toward the guy
+  magnetDurationMs: 8000, // 5.11.23: how long (ms) the magnet field stays active after a pickup (another magnet refreshes it)
+  magnetHitR: 22,        // 5.11.23: touch distance (px) for collecting a magnet
+  magnetBobPx: 5,        // 5.11.23: magnet bob amplitude (px)
+  magnetBobHz: 0.8,      // 5.11.23: magnet bob frequency (Hz)
+  magnetPickupR: 12,     // 5.11.23: extra reach (px) added to magnetHitR for pickups
+  magnetCollectPad: 4,   // 5.11.23: extra distance (px) at which a pulled coin counts as collected
+  magnetToastText: 'Magnet!', // 5.11.23: toast text on magnet pickup
+  magnetToastMs: 1100,   // 5.11.23: magnet pickup toast duration (ms)
+  magnetChimeHz: 880,    // 5.11.23: bright magnetic chime base frequency (Hz)
+  magnetVolume: 0.1,     // 5.11.23: magnet pickup chime volume (0-1)
+  magnetSparkles: 14,    // 5.11.23: sparkle burst particles on magnet pickup
+  magnetSparkleMs: 520,  // 5.11.23: magnet sparkle lifetime (ms)
+  magnetRingR: 34,       // 5.11.23: radius (px) of the shimmering field ring drawn around the guy while active
+  magnetBadgeIcon: '🧲', // 5.11.23: compact HUD countdown badge icon while the magnet is active
   gateToastMs: 1200,     // 5.11.15: locked-gate toast duration (ms)
   gateToastCooldownMs: 1400, // 5.11.15: minimum time between locked-gate toasts (ms)
   gateChimeHz: 523,      // 5.11.15: gate open chime base frequency (Hz)
@@ -1537,6 +1584,40 @@ const PORTALS_B17 = PORTALS_B16;
 const BOOST_RINGS_B17 = BOOST_RINGS_B16;
 const COLORS_B17 = { sky: C.board17Sky, ground: C.board17Ground, block: C.board17Block, pipe: C.board17Pipe, stair: C.board17Stair, wall: C.board17Wall, mover: C.board17Mover };
 
+// 5.11.23 Board 18: sunlit savanna / golden steppe course (7200 px), all earlier mechanics (4 pits, 7 passable pipes, elevated platforms & floating blocks,
+// 4 high bonus ledges, stairs, 3 pushable crates, 6 balloon hazards, 4 moving platforms, 3 floor vents, 4 spring pads, 4 crumble bridges,
+// 3 crosswind zones, 1 mid-board checkpoint post, 1 key on high bonus ledge 2, 1 locked gate 220 px before the flag, 5 conveyor belts,
+// 3 floor switches paired with retractable timed bridges, 6 slippery ice patches, 6 bouncy pinball bumpers, 2 paired teleport portal sets,
+// 5 floating boost rings, 4 low-gravity float zones) plus 3 collectible coin magnets. 360+ coins, 22 walkers at board18WalkerMul 2.0, flag at 7060 before end wall at 7160.
+const B18W = C.board18LevelW;
+const SOLIDS_B18 = SOLIDS_B17.map((r, i) => (i === 4 ? [r[0], r[1], B18W - r[0], r[3]] : i === SOLIDS_B17.length - 1 ? [B18W - 40, r[1], r[2], r[3]] : r.slice()));
+const KIND_B18 = KIND_B17;
+const MAGNETS_B18 = [
+  { x: 1460, y: 448 },  // Magnet 0: open ground between Pipe 2 and Pipe 3, beside the coin run at 1425..1488
+  { x: 3040, y: 448 },  // Magnet 1: open ground past Boost Ring 2 (3060) and before Vent 1, beside coins at 3000..3115
+  { x: 6040, y: 448 },  // Magnet 2: open ground inside Float Zone 3, beside the coin cluster at 6000..6116
+];
+const COINS_B18 = COINS_B17.concat([
+  // coin clusters beside the 3 coin magnets
+  [1150, 400], [1218, 400], [1240, 440],
+  [2822, 400], [2902, 400], [2822, 356], [2902, 356],
+  [6072, 400], [6152, 400], [6072, 356],
+  // sunlit savanna finish stretch past the locked gate (gate at 6840, flag at 7060, end wall at 7160)
+  [6900, 440], [6928, 400], [6956, 440], [6984, 400], [7012, 440], [7060, 330], [7088, 400], [7116, 440], [7130, 400],
+  [6956, 356], [7012, 356], [7088, 356],
+]).filter(([x, y]) => {
+  if (Math.hypot(x - C.board18KeyX, y - C.board18KeyY) < C.keyHitR + C.coinRadius + 10) return false;
+  if (Math.abs(x - C.board18GateX) < C.gateW / 2 + C.coinRadius + 12 && y > G - C.gateH - C.coinRadius) return false;
+  for (const bm of BUMPERS_B17) if (Math.hypot(x - bm.x, y - bm.y) < C.bumperR + C.coinRadius + 10) return false;
+  for (const pt of PORTALS_B17) if (Math.hypot(x - pt.x, y - pt.y) < C.portalR + C.coinRadius + 10) return false;
+  for (const rg of BOOST_RINGS_B17) if (Math.hypot(x - rg.x, y - rg.y) < C.ringR + C.coinRadius + 10) return false;
+  for (const mg of MAGNETS_B18) if (Math.hypot(x - mg.x, y - mg.y) < C.magnetHitR + C.coinRadius + 6) return false;
+  return true;
+});   // 5.11.23: Board 17 coins plus magnet clusters and savanna finish stretch; none overlapping key, gate, bumpers, portals, boost rings or magnets
+const WALKERS_B18 = WALKERS_B17.concat([[6940, -1]]);   // 5.11.23 Board 18 walkers: 22, on open ground
+const LOW_GRAV_B18 = LOW_GRAV_B17;
+const COLORS_B18 = { sky: C.board18Sky, ground: C.board18Ground, block: C.board18Block, pipe: C.board18Pipe, stair: C.board18Stair, wall: C.board18Wall, mover: C.board18Mover };
+
 // 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
   { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
@@ -1573,6 +1654,8 @@ const BOARDS = [
     keys: { best: 'balloon3.board16.best.v1', coins: 'balloon3.board16.coins.v1', wins: 'balloon3.board16.wins.v1' } },
   { n: 17, name: 'Board 17', levelW: B17W, flagX: C.board17FlagX, solids: SOLIDS_B17, coins: COINS_B17, walkers: WALKERS_B17, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: CHECKPOINTS_B17, keyItems: KEYS_B17, gates: GATES_B17, conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B17, colors: COLORS_B17, groundN: 5, kindOf: (i) => KIND_B17[i], walkerMul: C.board17WalkerMul, coral: true,   // 5.11.22
     keys: { best: 'balloon3.board17.best.v1', coins: 'balloon3.board17.coins.v1', wins: 'balloon3.board17.wins.v1' } },
+  { n: 18, name: 'Board 18', levelW: B18W, flagX: C.board18FlagX, solids: SOLIDS_B18, coins: COINS_B18, walkers: WALKERS_B18, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: [C.board18CheckpointX], keyItems: [[C.board18KeyX, C.board18KeyY]], gates: [C.board18GateX], conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B18, magnets: MAGNETS_B18, colors: COLORS_B18, groundN: 5, kindOf: (i) => KIND_B18[i], walkerMul: C.board18WalkerMul, savanna: true,   // 5.11.23
+    keys: { best: 'balloon3.board18.best.v1', coins: 'balloon3.board18.coins.v1', wins: 'balloon3.board18.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
 function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
@@ -1603,6 +1686,7 @@ const BUMPERS = C.bumpersOn ? (BD.bumpers || []) : [];   // 5.11.19
 const PORTALS = C.portalsOn ? (BD.portals || []) : [];   // 5.11.20
 const BOOST_RINGS = C.ringsOn ? (BD.boostRings || []) : [];   // 5.11.21
 const LOW_GRAV_ZONES = C.lowGravZonesOn ? (BD.lowGravZones || []) : [];   // 5.11.22
+const MAGNETS = C.magnetsOn ? (BD.magnets || []) : [];   // 5.11.23
 function lockText(n) { return n === 3 ? C.lockedHint3Text : n === 2 ? C.lockedHintText : 'Clear Board ' + (n - 1) + ' to unlock Board ' + n; }   // 5.11.8 (5.11.9: general form for Board 4 and up)
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
   const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
@@ -1708,6 +1792,9 @@ class Board1 extends Phaser.Scene {
     this.lgg = this.add.graphics().setDepth(0.8);   // 5.11.22: low-gravity float zones
     this.lowGravZones = LOW_GRAV_ZONES.map((z, i) => ({ idx: i, x: z.x, w: z.w, bottom: z.bottom != null ? z.bottom : G, h: z.h != null ? z.h : C.lowGravH }));
     this.guyLowGravOn = -1; this.balloonLowGravOn = -1; this.lowGravGuyEntries = 0; this.lowGravBalloonEntries = 0; this.lastLowGravChimeAt = -1e9;
+    this.mgg = this.add.graphics().setDepth(2);   // 5.11.23: collectible coin magnets and the active field ring
+    this.magnets = MAGNETS.map((m, i) => ({ idx: i, x: m.x, y: m.y, got: false }));
+    this.magnetUntil = 0; this.magnetPickups = 0; this.magnetPulled = 0; this.magnetSparkles = []; this.magnetPrevNow = null;
     this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
@@ -1808,6 +1895,35 @@ class Board1 extends Phaser.Scene {
         this.sky.fillStyle(C.board14Cloud, 0.92).fillCircle(cx, cy - 6, 23 + rnd() * 7);
         this.sky.fillStyle(C.board14Cloud, 0.88).fillCircle(cx + cw * 0.28, cy + 2, 17 + rnd() * 6);
       }
+    }
+    if (BD.savanna) {   // 5.11.23: Board 18 sunlit savanna / golden steppe: warm golden-apricot sunset sky, low glowing sun, distant flat-topped mesas and acacia silhouettes
+      this.sky.fillStyle(C.board18SkyTop, 0.55).fillRect(-2000, -2000, LW + 4000, 2000 + C.board18HorizonY - 90);   // deeper apricot upper sky, down to just above the horizon
+      this.sky.fillStyle(C.board18Horizon, 0.35).fillRect(-2000, C.board18HorizonY - 90, LW + 4000, 90 + 400);   // warm horizon glow band
+      const vw = 390;
+      for (let sx = -vw; sx < LW + vw; sx += vw) {
+        const cx = sx + C.board18SunX, cy = C.board18SunY, r = C.board18SunR;
+        this.sky.fillStyle(C.board18SunGlow, 0.18).fillCircle(cx, cy, r * 2.1);
+        this.sky.fillStyle(C.board18SunGlow, 0.3).fillCircle(cx, cy, r * 1.5);
+        this.sky.fillStyle(C.board18Sun, 0.95).fillCircle(cx, cy, r);
+      }
+      for (let x = -160; x < LW + 320; x += 330) {   // flat-topped mesas
+        const mw = 150 + ((Math.abs(x) * 7) % 70), mh = 30 + ((Math.abs(x) * 5) % 22), top = C.board18HorizonY - mh;
+        this.sky.fillStyle(C.board18Mesa, 0.55).fillPoints([{ x, y: C.board18HorizonY + 4 }, { x: x + 22, y: top }, { x: x + mw - 22, y: top }, { x: x + mw, y: C.board18HorizonY + 4 }], true);
+        this.sky.fillStyle(C.board18Mesa, 0.35).fillRect(x + 30, top + 12, mw - 60, 4);
+      }
+      const nAc = Math.max(0, Math.round(C.board18Acacias || 0));
+      if (nAc > 0) {
+        const aStep = Math.max(60, Math.round(vw / nAc));
+        for (let x = -40; x < LW + 200; x += aStep) {   // acacia trees: slim trunk, forked limbs, flat umbrella canopy
+          const th = 44 + ((Math.abs(x) * 11) % 22), cw = 56 + ((Math.abs(x) * 3) % 24), ty = C.board18HorizonY - th;   // canopy sits in the open sky band above the platforms
+          this.sky.lineStyle(4, C.board18Acacia, 0.8).lineBetween(x, C.board18HorizonY + 4, x + 3, ty + 10);
+          this.sky.lineStyle(3, C.board18Acacia, 0.8).lineBetween(x + 3, ty + 22, x - cw * 0.32, ty + 4);
+          this.sky.lineStyle(3, C.board18Acacia, 0.8).lineBetween(x + 3, ty + 20, x + cw * 0.34, ty + 2);
+          this.sky.fillStyle(C.board18Acacia, 0.8).fillEllipse(x + 2, ty, cw, 16);
+          this.sky.fillStyle(C.board18Acacia, 0.8).fillEllipse(x + 2, ty - 5, cw * 0.7, 10);
+        }
+      }
+      return;
     }
     if (BD.coral) {   // 5.11.22: Board 17 sunken coral reef / deep ocean: sun-dappled turquoise-cobalt sky, slanting light rays, distant coral silhouettes and swaying kelp fronds
       this.sky.fillStyle(C.board17SkyTop, 0.72).fillRect(-2000, -2000, LW + 4000, 2170);
@@ -2260,6 +2376,7 @@ class Board1 extends Phaser.Scene {
     this.stepPortals(dt, now);   // 5.11.20: paired teleport portals warp guy and balloon without popping
     this.stepBoostRings(dt, now);   // 5.11.21: floating boost rings award bonus coins and speed-and-lift surge without popping balloon
     this.stepLowGravZones(dt, now);   // 5.11.22: low-gravity float zones draw rising bubble columns and soften gravity without popping the balloon
+    this.stepMagnets(dt, now);   // 5.11.23: collectible coin magnets pull nearby coins to the guy without popping the balloon
     if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
     this.stepFlag(now);   // 5.11.5
     this.stepCrates(dt, now);   // 5.11.7: push crates he is walking into
@@ -2919,6 +3036,15 @@ class Board1 extends Phaser.Scene {
   }
   stepSnow(now) {   // 5.11.15: optional light falling snow flecks on Board 10 (5.11.20: also warm rising ember flecks on Board 15)
     const g = this.sng; g.clear();
+    if (BD.savanna && C.board18Dust > 0) {
+      const v = this.view(), n = Math.min(80, Math.round(C.board18Dust)), t = now / 1000;
+      for (let i = 0; i < n; i++) {
+        const rx = (((i * 97.3 + t * C.board18DustSpeed * (0.6 + (i % 3) * 0.3)) % v.w) + v.w) % v.w;
+        const ry = 40 + (((i * 53.1 + Math.sin(t * 0.9 + i) * 10) % (G - 70)) + (G - 70)) % (G - 70);
+        g.fillStyle(C.board18DustColor, 0.55).fillCircle(v.x0 + rx, ry, 1.2 + (i % 3) * 0.6);
+      }
+      return;
+    }
     if (BD.coral && C.board17Bubbles > 0) {
       const v = this.view(), n = Math.min(80, Math.round(C.board17Bubbles)), t = now / 1000;
       for (let i = 0; i < n; i++) {
@@ -3569,6 +3695,93 @@ class Board1 extends Phaser.Scene {
       g.fillStyle(cAccent, 0.95).fillCircle(rx, ry, 2.4);
     }
   }
+  // 5.11.23 coin magnets (Board 18 only): touching a bobbing magnet with the guy or the balloon starts a timed magnetic field around the guy
+  // that pulls nearby uncollected coins straight to him. Magnets are not solid and never pop the balloon (ground-only pop rule).
+  magnetActive(now) { return !!C.magnetsOn && !!this.magnets && this.magnets.length > 0 && now < (this.magnetUntil || 0); }
+  magnetY(m, now) { return m.y + Math.sin(now / 1000 * Math.PI * 2 * C.magnetBobHz + m.idx) * C.magnetBobPx; }
+  resetMagnets() { for (const m of this.magnets || []) m.got = false; this.magnetUntil = 0; this.magnetSparkles = []; this.magnetPrevNow = null; }
+  stepMagnets(dt, now) {
+    const g = this.mgg; g.clear();
+    if (!this.magnets || !this.magnets.length) return;
+    const gb = this.guy.body, b = this.b, reach = C.magnetHitR + C.magnetPickupR;
+    if (!this.ending && !this.cleared) {
+      for (const m of this.magnets) {
+        if (m.got) continue;
+        const my = this.magnetY(m, now);
+        const dx = Math.max(gb.left - m.x, 0, m.x - gb.right), dy = Math.max(gb.top - my, 0, my - gb.bottom);
+        const guyTouch = Math.hypot(dx, dy) <= reach;
+        const balTouch = !!(b && b.alive) && Math.hypot(b.x - m.x, b.y - my) <= reach + C.radius;
+        if (guyTouch || balTouch) this.collectMagnet(m, my, now);
+      }
+      const pdt = this.magnetPrevNow == null ? 0 : Math.min(0.05, Math.max(0, (now - this.magnetPrevNow) / 1000));
+      if (this.magnetActive(now) && C.coinsOn) {
+        const gx = gb.center.x, gy = gb.center.y, pad = C.coinRadius + C.coinReach + C.magnetCollectPad;
+        for (const c of this.coins) {
+          if (c.got) continue;
+          const cy = this.coinY(c, now), vx = gx - c.x, vy = gy - cy, d = Math.hypot(vx, vy);
+          if (d > C.magnetRadius) continue;
+          const ddx = Math.max(gb.left - c.x, 0, c.x - gb.right), ddy = Math.max(gb.top - cy, 0, cy - gb.bottom);
+          if (Math.hypot(ddx, ddy) <= pad) { this.collectCoin(c, cy, now); continue; }
+          const step = Math.min(C.magnetPullSpeed * pdt, Math.max(0, d - 1));
+          if (d > 0.001) { c.x += vx / d * step; c.y += vy / d * step; }
+          this.magnetPulled++;
+        }
+      }
+    }
+    this.magnetPrevNow = now;
+    for (const m of this.magnets) if (!m.got) this.drawMagnet(g, m, now);
+    if (this.magnetActive(now)) {   // subtle shimmering field ring around the guy
+      const left = this.magnetUntil - now, fade = Math.min(1, left / Math.max(1, C.magnetFadeMs || 1));
+      const cx = gb.center.x, cy = gb.center.y, R = C.magnetRingR + Math.sin(now / 140) * 2.5, my = C.theme === 'myworld';
+      g.lineStyle(2, my ? 0xffd76a : 0x5cc8ff, 0.55 * fade).strokeEllipse(cx, cy, R * 2, R * 2.5);
+      g.lineStyle(1, my ? 0xfff1b8 : 0xb8ecff, 0.35 * fade).strokeEllipse(cx, cy, R * 2 + 9, R * 2.5 + 9);
+      for (let i = 0; i < 5; i++) { const a = now / 500 + i * Math.PI * 2 / 5; g.fillStyle(my ? 0xffe89a : 0x9fe3ff, 0.8 * fade).fillCircle(cx + Math.cos(a) * R, cy + Math.sin(a) * R * 1.25, 2.2); }
+    }
+    this.magnetSparkles = this.magnetSparkles.filter((p) => now - p.t0 < C.magnetSparkleMs);
+    for (const p of this.magnetSparkles) {
+      const t = (now - p.t0) / Math.max(1, C.magnetSparkleMs);
+      g.fillStyle(C.theme === 'myworld' ? 0xffdf7a : 0x8fdcff, 1 - t).fillCircle(p.x + p.vx * t, p.y + p.vy * t + 30 * t * t, 3.4 * (1 - t * 0.5));
+    }
+  }
+  collectMagnet(m, my, now) {
+    m.got = true; this.magnetPickups++; this.magnetUntil = now + C.magnetDurationMs;   // another magnet refreshes the timer
+    this.msg = { text: C.magnetToastText, until: now + C.magnetToastMs };
+    const n = Math.max(0, Math.round(C.magnetSparkles));
+    for (let i = 0; i < n; i++) { const a = (i / Math.max(1, n)) * Math.PI * 2, sp = 40 + (i % 3) * 22; this.magnetSparkles.push({ x: m.x, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 15, t0: now }); }
+    if (getSettings().sound !== false) this.magnetChime();
+  }
+  magnetChime() {   // 5.11.23: bright magnetic chime, generated (no audio file)
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, f = C.magnetChimeHz;
+    [[1, 0, 0.07], [1.5, 0.06, 0.07], [2, 0.12, 0.1], [2.5, 0.19, 0.22]].forEach(([mm, d, len]) => {
+      const o = ctx.createOscillator(), gg = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * mm, t + d);
+      gg.gain.setValueAtTime(0.0001, t + d); gg.gain.exponentialRampToValueAtTime(Math.max(0.0002, C.magnetVolume), t + d + 0.008); gg.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+      o.connect(gg).connect(ctx.destination); o.start(t + d); o.stop(t + d + len + 0.02);
+    });
+  }
+  drawMagnet(g, m, now) {   // 5.11.23 reskin hook: Classic = glowing red-and-silver horseshoe magnet with shimmering electric-blue field arcs; My World = bright painted toy fridge magnet with soft golden shimmer rings
+    const my = C.theme === 'myworld', x = m.x, y = this.magnetY(m, now), t = now / 1000;
+    if (!my) {
+      const sh = 0.35 + 0.25 * Math.sin(t * 5 + m.idx);
+      g.lineStyle(1.6, 0x5cc8ff, sh).beginPath().arc(x, y + 4, 19, Math.PI * 0.15, Math.PI * 0.85, false).strokePath();
+      g.lineStyle(1.4, 0x9fe3ff, sh * 0.8).beginPath().arc(x, y + 4, 24, Math.PI * 0.25, Math.PI * 0.75, false).strokePath();
+      g.fillStyle(0xff6b6b, 0.14).fillCircle(x, y, 20);
+      g.lineStyle(9, 0xc8262c, 1).beginPath().arc(x, y - 2, 10, Math.PI, Math.PI * 2, false).strokePath();
+      g.fillStyle(0xc8262c, 1).fillRect(x - 14.5, y - 2, 9, 12).fillRect(x + 5.5, y - 2, 9, 12);
+      g.lineStyle(2, 0xe8454b, 0.9).beginPath().arc(x, y - 2, 12.5, Math.PI * 1.1, Math.PI * 1.6, false).strokePath();
+      g.fillStyle(0xd9dde3, 1).fillRect(x - 14.5, y + 10, 9, 6).fillRect(x + 5.5, y + 10, 9, 6);
+      g.fillStyle(0xf4f6f8, 0.9).fillRect(x - 13.5, y + 11, 2.5, 4).fillRect(x + 6.5, y + 11, 2.5, 4);
+    } else {
+      const sh = 0.3 + 0.2 * Math.sin(t * 4 + m.idx);
+      g.lineStyle(2, 0xffd76a, sh).strokeCircle(x, y, 19);
+      g.lineStyle(1.4, 0xffe9a8, sh * 0.7).strokeCircle(x, y, 24);
+      g.fillStyle(0x3a2a1a, 0.18).fillRoundedRect(x - 12, y - 12, 27, 27, 5);
+      g.fillStyle(0xff5f8a, 1).fillRoundedRect(x - 13, y - 13, 26, 26, 5);
+      g.fillStyle(0xffd23f, 1).fillCircle(x, y, 8);
+      g.fillStyle(0x4fb3e8, 1).fillTriangle(x, y - 6, x - 5.5, y + 4, x + 5.5, y + 4);
+      g.fillStyle(0xffffff, 0.75).fillCircle(x - 8, y - 8, 2.4);
+    }
+  }
   resetLowGravZones() {   // 5.11.22: reset low-gravity float zone tracking on restart / Play Again
     this.guyLowGravOn = -1; this.balloonLowGravOn = -1; this.lastLowGravChimeAt = -1e9;
   }
@@ -3851,6 +4064,7 @@ class Board1 extends Phaser.Scene {
       this.resetPortals();   // 5.11.20
       this.resetBoostRings();   // 5.11.21
       this.resetLowGravZones();   // 5.11.22
+      this.resetMagnets();   // 5.11.23: magnets come back and the active magnet timer clears
       const cp = this.activeCheckpoint();   // 5.11.14: an active checkpoint moves the restart spot from the start to the post
       if (cp && C.checkpointKeepCoins) this.restoreCoins(keptCoins);
       this.resetKeysGates(cp);   // 5.11.15: reset gate and key (unless key was collected before the active checkpoint)
@@ -3921,7 +4135,7 @@ class Board1 extends Phaser.Scene {
     const firstB14 = BD.n === 14 && this.clears === 1;   // 5.11.20
     const firstB15 = BD.n === 15 && this.clears === 1;   // 5.11.21
     const firstB16 = BD.n === 16 && this.clears === 1;   // 5.11.22
-    w.querySelector('#winTitle').textContent = BD.n === 17 ? C.board17ClearText : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    w.querySelector('#winTitle').textContent = BD.n === 18 ? C.board18ClearText : BD.n === 17 ? (this.clears === 1 ? C.board17UnlockClearText : C.board17ClearText) : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
     w.querySelector('#winNext').style.display = BD.n < BOARDS.length && boardUnlocked(BD.n + 1) ? '' : 'none';   // 5.11.9
     w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
@@ -3952,6 +4166,8 @@ class Board1 extends Phaser.Scene {
     this.ringTriggers = 0; this.ringBalloonTriggers = 0; this.ringGuyTriggers = 0; this.ringBonusTotal = 0;
     this.resetLowGravZones();   // 5.11.22
     this.lowGravGuyEntries = 0; this.lowGravBalloonEntries = 0;
+    this.resetMagnets();   // 5.11.23
+    this.magnetPickups = 0; this.magnetPulled = 0;
     this.resetCheckpoints();   // 5.11.14: Play Again starts a fresh run from x 0 with the checkpoint unactivated
     this.resetKeysGates(null);   // 5.11.15: Play Again always resets both key and locked gate
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
@@ -4012,7 +4228,7 @@ class Board1 extends Phaser.Scene {
     this.pops = this.pops.filter((p) => now - p.t < 350);
     for (const p of this.pops) { const k = (now - p.t) / 350; fx.lineStyle(3, p.c, 1 - k).strokeCircle(p.x, p.y, C.radius + k * (p.big ? 50 : 26)); }
     this.saveBest();
-    document.getElementById('hud').textContent = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '') + (this.hasKey ? ' 🔑' : '');
+    document.getElementById('hud').textContent = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '') + (this.hasKey ? ' 🔑' : '') + (this.magnetActive(now) ? ' ' + C.magnetBadgeIcon + Math.ceil((this.magnetUntil - now) / 1000) : '');   // 5.11.23: compact magnet countdown badge
     if (this.msg && this.msg.until && now >= this.msg.until) this.msg = null;
     let msg = document.getElementById('msg');
     if (!msg) { msg = document.createElement('div'); msg.id = 'msg'; msg.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:4;padding:14px 22px;border-radius:14px;background:rgba(15,18,16,.85);border:2px solid #f2d36b;color:#f2d36b;font:700 22px system-ui,sans-serif;pointer-events:none'; document.getElementById('game').appendChild(msg); }
@@ -4166,6 +4382,11 @@ function buildTune() {
   tlg.querySelector('input').checked = !!C.lowGravZonesOn;
   tlg.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('lowGravZonesOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
   tune.appendChild(tlg);
+  const tmg = document.createElement('label'); tmg.className = 'r'; tmg.style.justifyContent = 'flex-start'; tmg.style.gap = '6px';   // 5.11.23: collectible coin magnets toggle
+  tmg.innerHTML = '<input type="checkbox" style="width:auto"><span>Magnets</span>';
+  tmg.querySelector('input').checked = !!C.magnetsOn;
+  tmg.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('magnetsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tmg);
   tune.appendChild(tm);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
@@ -4196,5 +4417,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(), unlocked4: () => board4Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, unlocked18: boardUnlocked(18), magnets: s.magnets ? { on: !!C.magnetsOn, active: s.magnetActive(s.time.now), leftMs: Math.max(0, Math.round((s.magnetUntil || 0) - s.time.now)), pickups: s.magnetPickups || 0, pulled: s.magnetPulled || 0, list: s.magnets.map((m) => [m.x, m.y, !!m.got]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
