@@ -1388,7 +1388,7 @@ export const BOARD1 = {
   templeGongsOn: true,   // 5.11.39: temple wind-chime gongs (Board 34 only). false (or ?templeGongsOn=0) removes them
   templeGongR: 20,       // 5.11.39: gong disc radius (px)
   templeGongHitR: 24,    // 5.11.39: trigger distance (px) between balloon center and gong center, plus half the balloon radius
-  templeGongWaveR: 170,  // 5.11.39: expanding golden soundwave stun radius (px)
+  templeGongWaveR: 220,  // 5.11.39: expanding golden soundwave stun radius (px) (5.11.40: 170 -> 220 so the higher center gong also reaches ground walkers)
   templeGongStunMs: 2500, // 5.11.39: nearby walkers within templeGongWaveR pause harmlessly (ms)
   templeGongLiftVy: -195, // 5.11.39: gentle upward balloon lift when ringing a gong (px/s, negative = up)
   templeGongCooldownMs: 3000, // 5.11.39: each gong re-arms after this (ms)
@@ -1406,6 +1406,64 @@ export const BOARD1 = {
   templeGongGold: 0xf6d878, // 5.11.39: gold highlight and soundwave ring
   templeGongVermilion: 0xc23a2b, // 5.11.39: vermilion hanging arch frame
   templeGongStunTint: 0xffe08a, // 5.11.39: soft golden ring marks over gong-stunned walkers
+  board34UnlockClearText: 'Board 34 Clear! Board 35 Unlocked!', // 5.11.40: first Board 34 win title
+  board35ClearText: 'Board 35 Clear!', // 5.11.40: Board 35 win title
+  board35WalkerMul: 2.85, // 5.11.40: Board 35 walkers patrol at walkerSpeed x this
+  board35LevelW: 10600,  // 5.11.40: Board 35 width (px)
+  board35FlagX: 10460,   // 5.11.40: Board 35 flag pole center x (140 px before levelW, 100 px before end wall at 10560)
+  board35CheckpointX: 2680, // 5.11.40: Board 35 mid-board checkpoint post x
+  board35KeyX: 1870,     // 5.11.40: Board 35 key x (above high bonus ledge 2)
+  board35KeyY: 192,      // 5.11.40: Board 35 key y (30 px above ledge 2 top at 222)
+  board35GateX: 7240,    // 5.11.40: Board 35 locked gate center x (on open ground)
+  board35SkyTop: 0x1b1a4a, // 5.11.40: Board 35 twilight indigo at the top
+  board35SkyLow: 0x0f4a52, // 5.11.40: Board 35 deep teal toward the horizon
+  board35HorizonGlow: 0x2f7d78, // 5.11.40: faint teal glow along the horizon
+  board35Star: 0xe8ecff, // 5.11.40: faint early stars
+  board35Moon: 0xf3ecc8, // 5.11.40: pale rising moon
+  board35CypressFar: 0x17304a, // 5.11.40: far cypress silhouettes
+  board35Cypress: 0x0b1d2b, // 5.11.40: near cypress silhouettes
+  board35Moss: 0x6f7f6a, // 5.11.40: hanging Spanish moss strands
+  board35Water: 0x0c3038, // 5.11.40: dark marsh water behind the boardwalk
+  board35WaterLine: 0x3f8a86, // 5.11.40: faint water shimmer lines
+  board35Firefly: 0xd6ff6a, // 5.11.40: golden-green firefly glow
+  board35FireflyCore: 0xf6ffc8, // 5.11.40: bright firefly core
+  board35MySkyTop: 0x2a2a66, // 5.11.40: My World painted indigo board-game sky top
+  board35MySkyLow: 0x1c6470, // 5.11.40: My World painted teal lower sky
+  board35MyCypress: 0x16324a, // 5.11.40: My World painted cypress silhouettes
+  board35Ground: 0x4a3424, // 5.11.40: dark marsh boardwalk planks
+  board35Block: 0x543c2a, // 5.11.40: dark plank blocks
+  board35Pipe: 0x3e2c1e, // 5.11.40: darker plank pipes
+  board35Stair: 0x503826, // 5.11.40: dark plank steps
+  board35Wall: 0x342418, // 5.11.40: dark plank end wall
+  board35Mover: 0x5a4030, // 5.11.40: dark plank floating platforms
+  board35PlankLine: 0x2a1c12, // 5.11.40: plank seams in the boardwalk
+  board35LanternTrim: 0xf2a23a, // 5.11.40: warm lantern-lit trim along Board 35 solids
+  board35LanternLight: 0xffd98a, // 5.11.40: warm lantern glow dots in the trim
+  board35TrimAlpha: 0.9, // 5.11.40: lantern trim opacity (0-1)
+  fireflyJarsOn: true,   // 5.11.40: firefly lantern jars (Board 35 only). false (or ?fireflyJarsOn=0) removes them
+  fireflySwarmMs: 6000,  // 5.11.40: released firefly swarm orbits the balloon for this long (ms)
+  fireflyCoinPullR: 150, // 5.11.40: while the swarm is active, uncollected coins within this distance of the balloon or the guy are pulled in (px)
+  fireflyLiftVy: -175,   // 5.11.40: gentle upward balloon nudge when a jar uncorks (px/s, negative = up)
+  fireflyCooldownMs: 3500, // 5.11.40: each jar re-arms after this (ms)
+  fireflyPullSpeed: 360, // 5.11.40: speed (px/s) at which swarm-pulled coins move toward the guy
+  fireflyCollectPad: 6,  // 5.11.40: extra reach (px) for a pulled coin to count as collected
+  fireflyJarW: 26,       // 5.11.40: lantern jar width (px)
+  fireflyJarH: 34,       // 5.11.40: lantern jar height (px)
+  fireflyJarHitR: 26,    // 5.11.40: trigger distance (px) between balloon center and jar center, plus half the balloon radius
+  fireflyJarX1: 10388,   // 5.11.40: jar 0 center x (px)
+  fireflyJarY1: 335,     // 5.11.40: jar 0 center y (px)
+  fireflyJarX2: 10456,   // 5.11.40: jar 1 center x (px)
+  fireflyJarY2: 300,     // 5.11.40: jar 1 center y (px)
+  fireflyJarX3: 10524,   // 5.11.40: jar 2 center x (px)
+  fireflyJarY3: 335,     // 5.11.40: jar 2 center y (px)
+  fireflySwarmN: 9,      // 5.11.40: fireflies drawn orbiting the balloon while the swarm is active
+  fireflySwarmOrbitR: 40, // 5.11.40: swarm orbit radius around the balloon (px)
+  fireflyHz: 880,        // 5.11.40: soft jar chime base frequency (Hz)
+  fireflyVolume: 0.07,   // 5.11.40: soft jar chime volume (0-1)
+  fireflyGlass: 0xbfe6e0, // 5.11.40: pale glass jar tint
+  fireflyCork: 0xa8743e, // 5.11.40: cork stopper
+  fireflyTwine: 0xe8c98a, // 5.11.40: twine around the jar neck and hanging cord
+  fireflyBadgeHtml: '<span class="ffb" style="display:inline-block;padding:0 4px;margin:0 1px;border-radius:7px;background:#1d3b2a;border:1.5px solid #d6ff6a;color:#f6ffc8;font-weight:700;line-height:15px"><svg width="11" height="11" viewBox="0 0 12 12" style="vertical-align:-1px" aria-hidden="true"><circle cx="4" cy="7" r="2.2" fill="#d6ff6a"/><circle cx="8.5" cy="4" r="1.6" fill="#f6ffc8"/><circle cx="9" cy="9" r="1.2" fill="#d6ff6a"/></svg></span>', // 5.11.40: small glowing firefly HUD pill while the swarm is active
   gateToastMs: 1200,     // 5.11.15: locked-gate toast duration (ms)
   gateToastCooldownMs: 1400, // 5.11.15: minimum time between locked-gate toasts (ms)
   gateChimeHz: 523,      // 5.11.15: gate open chime base frequency (Hz)
@@ -3003,6 +3061,55 @@ const COINS_B34 = COINS_B33.concat([
 const WALKERS_B34 = WALKERS_B33.concat([[10168, 1]]);   // 5.11.39 Board 34 walkers: 38, on open ground
 const COLORS_B34 = { sky: C.board34SkyLow, ground: C.board34Ground, block: C.board34Block, pipe: C.board34Pipe, stair: C.board34Stair, wall: C.board34Wall, mover: C.board34Mover };
 
+// 5.11.40 Board 35: glowing firefly bayou course (35/100 milestone), all earlier mechanics (4 pits, 7 passable pipes, elevated platforms & floating blocks,
+// 4 high bonus ledges, stairs, 3 pushable crates, 6 balloon hazards, 4 moving platforms, 3 floor vents, 4 spring pads, 4 crumble bridges,
+// 3 crosswind zones, 1 mid-board checkpoint post, 1 key on high bonus ledge 2, 1 locked gate, 5 conveyor belts, 3 floor switches paired with retractable timed bridges,
+// 6 slippery ice patches, 6 bouncy pinball bumpers, 2 paired teleport portal sets, 5 floating boost rings, 4 low-gravity float zones, 3 collectible coin magnets,
+// 3 balloon shield bubbles, 3 time-slow hourglasses, 3 double-jump feathers, 3 speed-boost dash boots, 3 2x coin-doubler stars, 3 power-tap gloves, 3 walker-freeze crystals,
+// 3 balloon tether orbs, 3 giant balloon berries, 3 balloon hover halos, 3 volcanic thermal vents, 3 aerial coral current rings, 3 cradle-and-toss apple baskets,
+// 3 moon-gravity lanterns, 3 hovering oasis carpets, 3 temple wind-chime gongs) plus 3 firefly lantern jars.
+// 646 coins, 39 walkers at board35WalkerMul 2.85, flag at 10460 before end wall at 10560.
+const B35W = C.board35LevelW;
+const SOLIDS_B35 = SOLIDS_B34.map((r, i) => (i === 4 ? [r[0], r[1], B35W - r[0], r[3]] : i === SOLIDS_B34.length - 1 ? [B35W - 40, r[1], r[2], r[3]] : r.slice()));
+const KIND_B35 = KIND_B34;
+const APPLE_BASKETS_B35 = APPLE_BASKETS_B34;   // 5.11.40: Board 31 apple baskets carry forward
+const MOON_LANTERNS_B35 = MOON_LANTERNS_B34;   // 5.11.40: Board 32 moon-gravity lanterns carry forward
+const MAGIC_CARPETS_B35 = MAGIC_CARPETS_B34;   // 5.11.40: Board 33 hovering oasis carpets carry forward
+const TEMPLE_GONGS_B35 = TEMPLE_GONGS_B34;     // 5.11.40: Board 34 temple wind-chime gongs carry forward
+const FIREFLY_JARS_B35 = [   // suspended glass lantern jars glowing with fireflies, hanging in mid-air in the bayou finish stretch
+  { x: C.fireflyJarX1, y: C.fireflyJarY1 },  // Jar 0
+  { x: C.fireflyJarX2, y: C.fireflyJarY2 },  // Jar 1
+  { x: C.fireflyJarX3, y: C.fireflyJarY3 },  // Jar 2
+];
+const COINS_B35 = COINS_B34.concat([
+  // firefly bayou finish stretch (old end wall spot 10360, flag at 10460, end wall at 10560)
+  [10366, 420], [10422, 420], [10490, 420], [10548, 420],
+  [10366, 220], [10420, 196], [10456, 180], [10494, 196], [10548, 220],
+  [10362, 150], [10412, 140], [10456, 136], [10502, 140], [10548, 150],
+  [10390, 250], [10456, 240], [10522, 250],
+].filter(([x, y]) => {
+  if (Math.hypot(x - C.board35KeyX, y - C.board35KeyY) < C.keyHitR + C.coinRadius + 10) return false;
+  if (Math.abs(x - C.board35GateX) < C.gateW / 2 + C.coinRadius + 12 && y > G - C.gateH - C.coinRadius) return false;
+  for (const ft of FEATHERS_B21) if (Math.hypot(x - ft.x, y - ft.y) < C.featherHitR + C.coinRadius + 6) return false;
+  for (const bt of DASH_BOOTS_B22) if (Math.hypot(x - bt.x, y - bt.y) < C.dashHitR + C.coinRadius + 6) return false;
+  for (const st of STAR_DOUBLERS_B23) if (Math.hypot(x - st.x, y - st.y) < C.starHitR + C.coinRadius + 6) return false;
+  for (const gl of POWER_GLOVES_B24) if (Math.hypot(x - gl.x, y - gl.y) < C.powerGloveHitR + C.coinRadius + 6) return false;
+  for (const fc of FREEZE_CRYSTALS_B25) if (Math.hypot(x - fc.x, y - fc.y) < C.freezeCrystalHitR + C.coinRadius + 6) return false;
+  for (const tb of TETHER_ORBS_B26) if (Math.hypot(x - tb.x, y - tb.y) < C.tetherOrbHitR + C.coinRadius + 6) return false;
+  for (const gb of GIANT_BERRIES_B27) if (Math.hypot(x - gb.x, y - gb.y) < C.giantBerryHitR + C.coinRadius + 6) return false;
+  for (const hh of HOVER_HALOS_B28) if (Math.hypot(x - hh.x, y - hh.y) < C.hoverHaloHitR + C.coinRadius + 6) return false;
+  for (const tv of THERMAL_VENTS_B29) if (Math.hypot(x - tv.x, y - tv.y) < C.thermalVentHitR + C.coinRadius + 6) return false;
+  for (const cr of CURRENT_RINGS_B30) if (Math.hypot(x - cr.x, y - cr.y) < C.currentRingR + C.coinRadius + 8) return false;
+  for (const bk of APPLE_BASKETS_B31) if (Math.hypot(x - bk.x, y - bk.y) < C.appleBasketW / 2 + C.coinRadius + 6) return false;
+  for (const ml of MOON_LANTERNS_B32) if (Math.hypot(x - ml.x, y - ml.y) < C.moonLanternPickupR + C.coinRadius + 8) return false;
+  for (const mc of MAGIC_CARPETS_B33) if (Math.abs(x - mc.baseX) < C.magicCarpetAmpX + C.magicCarpetW / 2 + C.coinRadius + 4 && Math.abs(y - mc.baseY) < C.magicCarpetH / 2 + C.magicCarpetBob + C.coinRadius + 6) return false;
+  for (const tg of TEMPLE_GONGS_B34) if (Math.hypot(x - tg.x, y - tg.y) < C.templeGongR + C.coinRadius + 8) return false;
+  for (const fj of FIREFLY_JARS_B35) if (Math.hypot(x - fj.x, y - fj.y) < C.fireflyJarH / 2 + C.coinRadius + 8) return false;
+  return true;
+}));   // 5.11.40: Board 34 coins plus the firefly bayou finish stretch; none overlapping key, gate, pickups, vents, rings, baskets, lanterns, carpets, gongs or jars
+const WALKERS_B35 = WALKERS_B34.concat([[10368, 1]]);   // 5.11.40 Board 35 walkers: 39, on open ground
+const COLORS_B35 = { sky: C.board35SkyLow, ground: C.board35Ground, block: C.board35Block, pipe: C.board35Pipe, stair: C.board35Stair, wall: C.board35Wall, mover: C.board35Mover };
+
 // 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
   { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
@@ -3077,6 +3184,9 @@ const BOARDS = [
 
   { n: 34, name: 'Board 34', levelW: B34W, flagX: C.board34FlagX, solids: SOLIDS_B34, coins: COINS_B34, walkers: WALKERS_B34, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: [C.board34CheckpointX], keyItems: [[C.board34KeyX, C.board34KeyY]], gates: [C.board34GateX], conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B18, magnets: MAGNETS_B18, shields: SHIELDS_B19, hourglasses: HOURGLASSES_B20, feathers: FEATHERS_B21, dashBoots: DASH_BOOTS_B22, starDoublers: STAR_DOUBLERS_B23, powerGloves: POWER_GLOVES_B24, freezeCrystals: FREEZE_CRYSTALS_B25, tetherOrbs: TETHER_ORBS_B26, giantBerries: GIANT_BERRIES_B27, hoverHalos: HOVER_HALOS_B28, thermalVents: THERMAL_VENTS_B29, currentRings: CURRENT_RINGS_B30, appleBaskets: APPLE_BASKETS_B34, moonLanterns: MOON_LANTERNS_B34, colors: COLORS_B34, groundN: 5, kindOf: (i) => KIND_B34[i], walkerMul: C.board34WalkerMul, bambooTemple: true, magicCarpets: MAGIC_CARPETS_B34, templeGongs: TEMPLE_GONGS_B34,   // 5.11.39
     keys: { best: 'balloon3.board34.best.v1', coins: 'balloon3.board34.coins.v1', wins: 'balloon3.board34.wins.v1' } },
+
+  { n: 35, name: 'Board 35', levelW: B35W, flagX: C.board35FlagX, solids: SOLIDS_B35, coins: COINS_B35, walkers: WALKERS_B35, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: [C.board35CheckpointX], keyItems: [[C.board35KeyX, C.board35KeyY]], gates: [C.board35GateX], conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B18, magnets: MAGNETS_B18, shields: SHIELDS_B19, hourglasses: HOURGLASSES_B20, feathers: FEATHERS_B21, dashBoots: DASH_BOOTS_B22, starDoublers: STAR_DOUBLERS_B23, powerGloves: POWER_GLOVES_B24, freezeCrystals: FREEZE_CRYSTALS_B25, tetherOrbs: TETHER_ORBS_B26, giantBerries: GIANT_BERRIES_B27, hoverHalos: HOVER_HALOS_B28, thermalVents: THERMAL_VENTS_B29, currentRings: CURRENT_RINGS_B30, appleBaskets: APPLE_BASKETS_B35, moonLanterns: MOON_LANTERNS_B35, colors: COLORS_B35, groundN: 5, kindOf: (i) => KIND_B35[i], walkerMul: C.board35WalkerMul, fireflyBayou: true, magicCarpets: MAGIC_CARPETS_B35, templeGongs: TEMPLE_GONGS_B35, fireflyJars: FIREFLY_JARS_B35,   // 5.11.40
+    keys: { best: 'balloon3.board35.best.v1', coins: 'balloon3.board35.coins.v1', wins: 'balloon3.board35.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
 function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
@@ -3124,6 +3234,7 @@ const APPLE_BASKETS = C.appleBasketsOn ? (BD.appleBaskets || []) : [];   // 5.11
 const MOON_LANTERNS = C.moonLanternsOn ? (BD.moonLanterns || []) : [];   // 5.11.37
 const MAGIC_CARPETS = C.magicCarpetsOn ? (BD.magicCarpets || []) : [];   // 5.11.38
 const TEMPLE_GONGS = C.templeGongsOn ? (BD.templeGongs || []) : [];   // 5.11.39
+const FIREFLY_JARS = C.fireflyJarsOn ? (BD.fireflyJars || []) : [];   // 5.11.40
 function lockText(n) { return n === 3 ? C.lockedHint3Text : n === 2 ? C.lockedHintText : 'Clear Board ' + (n - 1) + ' to unlock Board ' + n; }   // 5.11.8 (5.11.9: general form for Board 4 and up)
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
   const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
@@ -3154,6 +3265,7 @@ class Board1 extends Phaser.Scene {
     if (BD.reef) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.fillStyle(C.board30RimTrim, C.board30RimTrimAlpha).fillRect(x + 1, y, w - 2, 3); for (let vx = x + 10; vx < x + w - 6; vx += 24) this.lvl.fillStyle(C.board30CoralAccent, C.board30RimTrimAlpha * 0.8).fillCircle(vx, y + 7, 2); });   // 5.11.35: turquoise-coral rim line and small coral dots on Board 30 solids
     if (BD.orchard) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.fillStyle(C.board31LeafTrim, C.board31LeafTrimAlpha).fillRect(x + 1, y, w - 2, 3); for (let vx = x + 9; vx < x + w - 6; vx += 18) { this.lvl.fillStyle(vx % 36 < 18 ? C.board31LeafOrange : C.board31LeafCrimson, C.board31LeafTrimAlpha * 0.85).fillEllipse(vx, y + 7, 7, 4); } });   // 5.11.36: golden fallen-leaf trim and small autumn leaves on Board 31 solids
     if (BD.starlitObservatory) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.fillStyle(C.board32BrassTrim, C.board32BrassTrimAlpha).fillRect(x + 1, y, w - 2, 3); for (let vx = x + 10; vx < x + w - 6; vx += 22) this.lvl.fillStyle(C.board32BrassTrim, C.board32BrassTrimAlpha * 0.8).fillCircle(vx, y + 7, 1.8); });   // 5.11.37: warm brass rim trim and small brass rivets on Board 32 slate
+    if (BD.fireflyBayou) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.fillStyle(C.board35LanternTrim, C.board35TrimAlpha).fillRect(x + 1, y, w - 2, 3); for (let vx = x + 6; vx < x + w - 6; vx += 22) { this.lvl.fillStyle(C.board35PlankLine, 0.7).fillRect(vx, y + 6, 1.5, Math.max(0, h - 8)); } for (let vx = x + 12; vx < x + w - 6; vx += 44) { this.lvl.fillStyle(C.board35LanternLight, C.board35TrimAlpha).fillCircle(vx, y + 1.5, 2.2); } });   // 5.11.40: warm lantern-lit trim, plank seams and lantern glow dots on Board 35 dark boardwalk
     if (BD.bambooTemple) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.fillStyle(C.board34JadeTrim, C.board34TrimAlpha).fillRect(x + 1, y, w - 2, 3); for (let vx = x + 7; vx < x + w - 6; vx += 14) { this.lvl.fillStyle(C.board34JadeLight, C.board34TrimAlpha * 0.8).fillRect(vx, y + 5, 6, 5); } });   // 5.11.39: jade-tile trim and small light jade tiles on Board 34 pale stone
     if (BD.oasis) SOLIDS.forEach(([x, y, w, h]) => { this.lvl.fillStyle(C.board33Terracotta, C.board33TrimAlpha).fillRect(x + 1, y, w - 2, 3); for (let vx = x + 8, k = 0; vx < x + w - 6; vx += 12, k++) { this.lvl.fillStyle(k % 3 === 0 ? C.board33MosaicGold : k % 3 === 1 ? C.board33MosaicTeal : C.board33Terracotta, C.board33TrimAlpha * 0.9); this.lvl.fillPoints([{ x: vx, y: y + 4 }, { x: vx + 3, y: y + 7 }, { x: vx, y: y + 10 }, { x: vx - 3, y: y + 7 }], true); } });   // 5.11.38: terracotta mosaic trim with gold and turquoise diamond tiles on Board 33 sandstone
     const g0 = this.add.rectangle(C.startX, G - GUY.height / 2, GUY.width, GUY.height, 0, 0);
@@ -3290,6 +3402,9 @@ class Board1 extends Phaser.Scene {
     this.templeGongG = this.add.graphics().setDepth(1.5);   // 5.11.39: temple wind-chime gongs (own unique layer, in front of ground objects, behind the guy at depth 2)
     this.templeGongs = TEMPLE_GONGS.map((m, i) => ({ idx: i, x: m.x, y: m.y, cooldownUntil: -1e9, rungAt: -1e9 }));
     this.templeGongRings = 0;   // 5.11.39
+    this.fireflyJarG = this.add.graphics().setDepth(1.5);   // 5.11.40: firefly lantern jars and swarm (own unique layer, in front of ground objects, behind the guy at depth 2)
+    this.fireflyJars = FIREFLY_JARS.map((m, i) => ({ idx: i, x: m.x, y: m.y, cooldownUntil: -1e9, openedAt: -1e9 }));
+    this.fireflyJarOpens = 0; this.fireflySwarmUntil = 0; this.fireflyPulled = 0; this.fireflyPrevNow = null;   // 5.11.40
     this.balloonShield = 0; this.shieldGraceUntil = 0; this.shieldPickups = 0; this.shieldSaves = 0; this.shieldSparkles = [];
     this.magnetUntil = 0; this.magnetPickups = 0; this.magnetPulled = 0; this.magnetSparkles = []; this.magnetPrevNow = null;
     this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
@@ -3394,6 +3509,71 @@ class Board1 extends Phaser.Scene {
         this.sky.fillStyle(C.board14Cloud, 0.92).fillCircle(cx, cy - 6, 23 + rnd() * 7);
         this.sky.fillStyle(C.board14Cloud, 0.88).fillCircle(cx + cw * 0.28, cy + 2, 17 + rnd() * 6);
       }
+    }
+    if (BD.fireflyBayou) {   // 5.11.40: Board 35 glowing firefly bayou: twilight indigo-to-deep-teal sky, faint stars, pale rising moon, cypress tree silhouettes with hanging Spanish moss, dark marsh water, drifting golden-green firefly motes, dark boardwalk with warm lantern-lit trim (My World: painted board-game look)
+      const my = C.theme === 'myworld';
+      const top = my ? C.board35MySkyTop : C.board35SkyTop, low = my ? C.board35MySkyLow : C.board35SkyLow;
+      this.sky.fillStyle(top, 1).fillRect(-2000, -2000, LW + 4000, 2120);
+      const bands = 14;
+      for (let i = 0; i < bands; i++) {
+        const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.IntegerToColor(top), Phaser.Display.Color.IntegerToColor(low), bands, i);
+        this.sky.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1).fillRect(-2000, 60 + i * (G - 60) / bands, LW + 4000, (G - 60) / bands + 1);
+      }
+      for (let i = 0; i < 70; i++) {   // faint early stars
+        const sx = ((i * 173) % (LW + 300)) - 100, sy = 20 + ((i * 61) % 190);
+        this.sky.fillStyle(C.board35Star, 0.35 + 0.4 * ((i * 7) % 5) / 5).fillCircle(sx, sy, i % 3 === 0 ? 1.6 : 1.1);
+      }
+      this.sky.fillStyle(C.board35Moon, 0.18).fillCircle(330, 96, 40);
+      this.sky.fillStyle(C.board35Moon, 0.92).fillCircle(330, 96, 24);
+      this.sky.fillStyle(top, 0.0);
+      this.sky.fillStyle(C.board35HorizonGlow, 0.35).fillRect(-2000, G - 150, LW + 4000, 60);
+      const farC = my ? C.board35MyCypress : C.board35CypressFar, nearC = my ? C.board35MyCypress : C.board35Cypress;
+      const moss = (bx, by, len, sway) => {   // hanging Spanish moss: thin drooping strands
+        this.sky.lineStyle(1.3, C.board35Moss, 0.55);
+        for (let k = 0; k < 4; k++) {
+          const x0 = bx + k * 3 - 4, l = len * (0.6 + 0.4 * ((k * 3) % 4) / 3);
+          this.sky.lineBetween(x0, by, x0 + sway, by + l * 0.5);
+          this.sky.lineBetween(x0 + sway, by + l * 0.5, x0 + sway * 0.4, by + l);
+        }
+      };
+      const cypress = (cx, base, h, w, col, alpha, withMoss) => {   // cypress silhouette: flared trunk and layered drooping canopy
+        this.sky.fillStyle(col, alpha);
+        this.sky.fillTriangle(cx - w * 0.9, base, cx + w * 0.9, base, cx, base - h * 0.35);
+        this.sky.fillRect(cx - w * 0.22, base - h * 0.6, w * 0.44, h * 0.6);
+        for (let k = 0; k < 5; k++) {
+          const yy = base - h * (0.35 + k * 0.13), ww = w * (1.25 - k * 0.2);
+          this.sky.fillEllipse(cx, yy, ww * 2, h * 0.2);
+        }
+        this.sky.fillTriangle(cx - w * 0.35, base - h * 0.9, cx + w * 0.35, base - h * 0.9, cx, base - h);
+        if (withMoss) { moss(cx - w * 0.9, base - h * 0.5, h * 0.28, 3); moss(cx + w * 0.8, base - h * 0.46, h * 0.24, -3); moss(cx - w * 0.3, base - h * 0.62, h * 0.2, 2); }
+      };
+      for (let x = -80; x < LW + 300; x += 170) {   // far cypress line
+        const h = 190 + ((x * 5) % 60);
+        cypress(x, G - 60, h, 26, farC, 0.8, false);
+      }
+      // dark marsh water band behind the boardwalk
+      this.sky.fillStyle(C.board35Water, 1).fillRect(-2000, G - 62, LW + 4000, 42);
+      this.sky.lineStyle(1.2, C.board35WaterLine, 0.35);
+      for (let x = -60; x < LW + 200; x += 46) this.sky.lineBetween(x, G - 44 + ((x / 46) % 3) * 5, x + 22, G - 44 + ((x / 46) % 3) * 5);
+      for (let x = 40; x < LW + 300; x += 260) {   // near cypress trees with hanging moss, rooted at the water edge
+        const h = 270 + ((x * 3) % 70);
+        cypress(x, G - 58, h, 34, nearC, 1, true);
+        cypress(x + 70, G - 58, h * 0.7, 24, nearC, 1, true);
+      }
+      for (let i = 0; i < 260; i++) {   // drifting golden-green firefly motes with soft glow
+        const fx = ((i * 97) % (LW + 200)) - 100, fy = G - 230 + ((i * 53) % 190) - 10;
+        this.sky.fillStyle(C.board35Firefly, 0.16).fillCircle(fx, fy, 5.5);
+        this.sky.fillStyle(C.board35Firefly, 0.55).fillCircle(fx, fy, 2.6);
+        this.sky.fillStyle(C.board35FireflyCore, 0.95).fillCircle(fx, fy, 1.2);
+      }
+      // dark marsh boardwalk ground with plank seams and warm lantern-lit trim
+      this.sky.fillStyle(C.board35Ground, 1).fillRect(-2000, G - 22, LW + 4000, 22);
+      this.sky.fillStyle(C.board35PlankLine, 0.8);
+      for (let x = -40; x < LW + 200; x += 26) this.sky.fillRect(x, G - 19, 1.6, 19);
+      this.sky.fillStyle(C.board35PlankLine, 0.5).fillRect(-2000, G - 11, LW + 4000, 1.2);
+      this.sky.fillStyle(C.board35LanternTrim, 0.85).fillRect(-2000, G - 24, LW + 4000, 3);
+      for (let x = -20; x < LW + 200; x += 120) { this.sky.fillStyle(C.board35LanternLight, 0.25).fillCircle(x, G - 22, 9); this.sky.fillStyle(C.board35LanternLight, 0.95).fillCircle(x, G - 22, 2.6); }
+      return;
     }
     if (BD.bambooTemple) {   // 5.11.39: Board 34 bamboo cloud temple: soft jade-mist to pale-sky-blue gradient, layered misty mountain silhouettes, warm vermilion-and-gold pagoda roofs perched on the peaks, layered emerald bamboo stalks with leaf clusters, soft mist bands (My World: painted board-game look)
       const my = C.theme === 'myworld';
@@ -4533,6 +4713,7 @@ class Board1 extends Phaser.Scene {
     this.stepMoonLanterns(dt, now);   // 5.11.37: moon-gravity lanterns
     this.stepMagicCarpets(dt, now);   // 5.11.38: hovering oasis carpets
     this.stepTempleGongs(dt, now);   // 5.11.39: temple wind-chime gongs
+    this.stepFireflyJars(dt, now);   // 5.11.40: firefly lantern jars and coin-pulling swarm
     this.stepMovers(dt);   // 5.11.9: move platforms and carry whoever stands or rests on them
     this.stepUpdrafts(dt, now);   // 5.11.10
     this.stepSprings(now);   // 5.11.11: spring pads launch him when he lands or steps on one
@@ -4681,6 +4862,7 @@ class Board1 extends Phaser.Scene {
     if (this.checkAppleBasketCatch(b, now)) return;   // 5.11.36: an armed apple basket catches a descending balloon at its rim (never pops it)
     if (this.checkMagicCarpetBounce(b, now)) return;   // 5.11.38: a hovering oasis carpet bounces a descending balloon back up (never pops it)
     this.checkTempleGongs(b, now);   // 5.11.39: touching an armed temple gong rings it (lift + soundwave stun); gongs never pop the balloon
+    this.checkFireflyJars(b, now);   // 5.11.40: touching an armed firefly jar uncorks a coin-pulling swarm (lift); jars never pop the balloon
     this.checkCurrentRings(b, now);   // 5.11.35: passing through an armed current ring boosts the balloon forward and up (never pops it)
     if (b.vy > 0) {
       const hitR = this.solidTopHit(b.x, prevBottom - 1, b.y + r);
@@ -6418,6 +6600,105 @@ class Board1 extends Phaser.Scene {
     if (!my) { g.lineStyle(1.5, 0xff4fd8, 0.35 + 0.3 * p).strokeCircle(x, y, 22 + 2 * p); }
   }
 
+  // 5.11.40 firefly lantern jars (Board 35 only): 3 suspended glass lantern jars with corks and glowing fireflies, hanging in mid-air in the bayou finish stretch.
+  // The balloon touching an armed jar (dist <= fireflyJarHitR + balloon radius x 0.5) uncorks it: soft chime, gentle upward nudge (fireflyLiftVy), and a glowing
+  // firefly swarm that orbits the balloon for fireflySwarmMs. While the swarm is active, uncollected coins within fireflyCoinPullR of the balloon or the guy are
+  // pulled smoothly toward the guy and collected. Each jar re-arms after fireflyCooldownMs (dimmed while recharging). Jars never pop the balloon; bare ground pops normally.
+  fireflySwarmActive(now) { return !!C.fireflyJarsOn && !!this.fireflyJars && this.fireflyJars.length > 0 && now < (this.fireflySwarmUntil || 0); }
+  resetFireflyJars() { for (const j of this.fireflyJars || []) { j.cooldownUntil = -1e9; j.openedAt = -1e9; } this.fireflyJarOpens = 0; this.fireflySwarmUntil = 0; this.fireflyPulled = 0; this.fireflyPrevNow = null; }
+  checkFireflyJars(b, now) {
+    if (!C.fireflyJarsOn || !this.fireflyJars || !this.fireflyJars.length || !b || !b.alive || this.ending || this.cleared) return;
+    const R = C.radius * this.giantScale(now), reach = C.fireflyJarHitR + R * 0.5;
+    for (const j of this.fireflyJars) {
+      if (now < j.cooldownUntil) continue;
+      if (Math.hypot(b.x - j.x, b.y - j.y) > reach) continue;
+      j.cooldownUntil = now + C.fireflyCooldownMs; j.openedAt = now;
+      this.fireflyJarOpens = (this.fireflyJarOpens || 0) + 1;
+      this.fireflySwarmUntil = now + C.fireflySwarmMs;
+      b.vy = Math.min(b.vy, C.fireflyLiftVy); b.mode = 'fall'; b.restOn = null; b.restConveyor = null; b.restIce = null;
+      if (getSettings().sound !== false) this.fireflyChime();
+    }
+  }
+  fireflyChime() {   // 5.11.40: soft two-note chime, generated (no audio file)
+    try {
+      this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+      const t = ctx.currentTime, f = C.fireflyHz;
+      [[1, 0, 0.25], [1.5, 0.09, 0.4]].forEach(([mm, d, len]) => {
+        const o = ctx.createOscillator(), gg = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * mm, t + d);
+        gg.gain.setValueAtTime(0.0001, t + d); gg.gain.exponentialRampToValueAtTime(Math.max(0.0002, C.fireflyVolume), t + d + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+        o.connect(gg).connect(ctx.destination); o.start(t + d); o.stop(t + d + len + 0.02);
+      });
+    } catch (e) { /* sound is optional */ }
+  }
+  stepFireflyJars(dt, now) {
+    const g = this.fireflyJarG; if (!g) return; g.clear();
+    if (!this.fireflyJars || !this.fireflyJars.length) return;
+    const pdt = this.fireflyPrevNow == null ? 0 : Math.min(0.05, Math.max(0, (now - this.fireflyPrevNow) / 1000));
+    this.fireflyPrevNow = now;
+    const b = this.b, gb = this.guy.body;
+    if (this.fireflySwarmActive(now) && C.coinsOn && !this.ending && !this.cleared && b && b.alive) {
+      const gx = gb.center.x, gy = gb.center.y, pad = C.coinRadius + C.coinReach + C.fireflyCollectPad;
+      for (const c of this.coins) {
+        if (c.got) continue;
+        const cy = this.coinY(c, now);
+        if (Math.min(Math.hypot(c.x - b.x, cy - b.y), Math.hypot(c.x - gx, cy - gy)) > C.fireflyCoinPullR) continue;
+        const ddx = Math.max(gb.left - c.x, 0, c.x - gb.right), ddy = Math.max(gb.top - cy, 0, cy - gb.bottom);
+        if (Math.hypot(ddx, ddy) <= pad || Math.hypot(c.x - b.x, cy - b.y) <= C.coinRadius + C.radius * this.giantScale(now)) { this.collectCoin(c, cy, now); continue; }
+        const vx = gx - c.x, vy = gy - cy, d = Math.hypot(vx, vy);
+        const step = Math.min(C.fireflyPullSpeed * pdt, Math.max(0, d - 1));
+        if (d > 0.001) { c.x += vx / d * step; c.y += vy / d * step; }
+        this.fireflyPulled = (this.fireflyPulled || 0) + 1;
+      }
+    }
+    for (const j of this.fireflyJars) this.drawFireflyJar(g, j, now);
+    if (this.fireflySwarmActive(now) && b && b.alive) {   // glowing swarm orbiting the balloon
+      const left = this.fireflySwarmUntil - now, fade = Math.min(1, left / 600), R = C.radius * this.giantScale(now), orb = C.fireflySwarmOrbitR + R - 22;
+      for (let i = 0; i < C.fireflySwarmN; i++) {
+        const a = now / (520 + i * 37) * (i % 2 ? -1 : 1) + i * Math.PI * 2 / C.fireflySwarmN;
+        const rr = orb * (0.8 + 0.25 * Math.sin(now / 310 + i * 1.7));
+        const fx = b.x + Math.cos(a) * rr, fy = b.y + Math.sin(a) * rr * 0.8;
+        const tw = 0.55 + 0.45 * Math.sin(now / 90 + i * 2.3);
+        g.fillStyle(C.board35Firefly, 0.22 * fade * tw).fillCircle(fx, fy, 7);
+        g.fillStyle(C.board35Firefly, 0.8 * fade * tw).fillCircle(fx, fy, 3);
+        g.fillStyle(C.board35FireflyCore, 0.95 * fade).fillCircle(fx, fy, 1.4);
+      }
+    }
+  }
+  drawFireflyJar(g, m, now) {   // 5.11.40 reskin hook: Classic = glass lantern jar with cork, twine and glowing fireflies inside; My World = painted board-game jar
+    const my = C.theme === 'myworld', x = m.x, y = m.y, w = C.fireflyJarW, h = C.fireflyJarH;
+    const cooling = now < m.cooldownUntil, a = cooling ? 0.55 : 1;
+    const top = y - h / 2, bot = y + h / 2;
+    // hanging cord
+    g.lineStyle(1.4, C.fireflyTwine, 0.9 * a).lineBetween(x, top - 7, x, 0);
+    g.lineStyle(1.2, C.fireflyTwine, 0.8 * a).strokeEllipse(x, top - 6, 8, 5);
+    // glass body with rounded base
+    g.fillStyle(0x0e2a2e, 0.85 * a).fillRoundedRect(x - w / 2, top + 5, w, h - 5, 6);
+    g.fillStyle(C.fireflyGlass, 0.22 * a).fillRoundedRect(x - w / 2, top + 5, w, h - 5, 6);
+    // warm glow inside
+    const pulse = 0.6 + 0.4 * Math.sin(now / 260 + m.idx);
+    g.fillStyle(C.board35Firefly, (cooling ? 0.12 : 0.3) * pulse + 0.08).fillEllipse(x, y + 4, w - 4, h - 12);
+    if (!cooling) for (let k = 0; k < 3; k++) {   // fireflies drifting inside the jar
+      const fx = x + Math.sin(now / 430 + k * 2.1 + m.idx) * (w / 2 - 5), fy = y + 4 + Math.cos(now / 370 + k * 1.3 + m.idx) * (h / 2 - 9);
+      g.fillStyle(C.board35Firefly, 0.35).fillCircle(fx, fy, 4);
+      g.fillStyle(C.board35FireflyCore, 0.95).fillCircle(fx, fy, 1.6);
+    }
+    // glass highlight stripe
+    g.fillStyle(0xffffff, 0.35 * a).fillRoundedRect(x - w / 2 + 3, top + 9, 2.5, h - 16, 1.2);
+    g.lineStyle(1.5, my ? 0xd8f4ee : C.fireflyGlass, 0.8 * a).strokeRoundedRect(x - w / 2, top + 5, w, h - 5, 6);
+    // neck, twine and cork
+    g.fillStyle(C.fireflyGlass, 0.35 * a).fillRect(x - w * 0.28, top + 1, w * 0.56, 5);
+    g.fillStyle(C.fireflyCork, a).fillRoundedRect(x - w * 0.26, top - 6, w * 0.52, 8, 2);
+    g.lineStyle(1.6, C.fireflyTwine, 0.9 * a).lineBetween(x - w * 0.32, top + 4, x + w * 0.32, top + 4);
+    if (cooling) {   // dimmed jar with a refilling glow arc
+      const k = 1 - Math.max(0, m.cooldownUntil - now) / Math.max(1, C.fireflyCooldownMs);
+      g.lineStyle(2.2, C.board35Firefly, 0.9).beginPath().arc(x, y + 2, w / 2 + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, k), false).strokePath();
+    }
+    if (now - m.openedAt < 500) {   // uncorking puff of fireflies
+      const k = (now - m.openedAt) / 500;
+      for (let i = 0; i < 5; i++) { const a2 = -Math.PI / 2 + (i - 2) * 0.5; g.fillStyle(C.board35Firefly, 0.9 * (1 - k)).fillCircle(x + Math.cos(a2) * 30 * k, top - 6 + Math.sin(a2) * 30 * k, 2.4); }
+    }
+  }
+
   // 5.11.39 temple wind-chime gongs (Board 34 only): 3 suspended bronze-and-gold gongs in mid-air in the bamboo temple finish stretch.
   // The balloon touching an armed gong (dist <= templeGongHitR + balloon radius x 0.5) rings it: bell chime, expanding golden soundwave out to
   // templeGongWaveR over templeGongWaveMs, gentle upward lift (templeGongLiftVy), and walkers within templeGongWaveR pause harmlessly for templeGongStunMs.
@@ -7524,6 +7805,7 @@ class Board1 extends Phaser.Scene {
       this.resetMoonLanterns();   // 5.11.37: lanterns come back and any Moon Gravity clears
       this.resetMagicCarpets();   // 5.11.38
       this.resetTempleGongs();   // 5.11.39
+      this.resetFireflyJars();   // 5.11.40
       const cp = this.activeCheckpoint();   // 5.11.14: an active checkpoint moves the restart spot from the start to the post
       if (cp && C.checkpointKeepCoins) this.restoreCoins(keptCoins);
       this.resetKeysGates(cp);   // 5.11.15: reset gate and key (unless key was collected before the active checkpoint)
@@ -7594,7 +7876,7 @@ class Board1 extends Phaser.Scene {
     const firstB14 = BD.n === 14 && this.clears === 1;   // 5.11.20
     const firstB15 = BD.n === 15 && this.clears === 1;   // 5.11.21
     const firstB16 = BD.n === 16 && this.clears === 1;   // 5.11.22
-    w.querySelector('#winTitle').textContent = BD.n === 34 ? C.board34ClearText : BD.n === 33 ? (this.clears === 1 ? C.board33UnlockClearText : C.board33ClearText) : BD.n === 32 ? (this.clears === 1 ? C.board32UnlockClearText : C.board32ClearText) : BD.n === 31 ? (this.clears === 1 ? C.board31UnlockClearText : C.board31ClearText) : BD.n === 30 ? (this.clears === 1 ? C.board30UnlockClearText : C.board30ClearText) : BD.n === 29 ? (this.clears === 1 ? C.board29UnlockClearText : C.board29ClearText) : BD.n === 28 ? (this.clears === 1 ? C.board28UnlockClearText : C.board28ClearText) : BD.n === 27 ? (this.clears === 1 ? C.board27UnlockClearText : C.board27ClearText) : BD.n === 26 ? (this.clears === 1 ? C.board26UnlockClearText : C.board26ClearText) : BD.n === 25 ? (this.clears === 1 ? C.board25UnlockClearText : C.board25ClearText) : BD.n === 24 ? (this.clears === 1 ? C.board24UnlockClearText : C.board24ClearText) : BD.n === 23 ? (this.clears === 1 ? C.board23UnlockClearText : C.board23ClearText) : BD.n === 22 ? (this.clears === 1 ? C.board22UnlockClearText : C.board22ClearText) : BD.n === 21 ? (this.clears === 1 ? C.board21UnlockClearText : C.board21ClearText) : BD.n === 20 ? (this.clears === 1 ? C.board20UnlockClearText : C.board20ClearText) : BD.n === 19 ? (this.clears === 1 ? C.board19UnlockClearText : C.board19ClearText) : BD.n === 18 ? (this.clears === 1 ? C.board18UnlockClearText : C.board18ClearText) : BD.n === 17 ? (this.clears === 1 ? C.board17UnlockClearText : C.board17ClearText) : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    w.querySelector('#winTitle').textContent = BD.n === 35 ? C.board35ClearText : BD.n === 34 ? (this.clears === 1 ? C.board34UnlockClearText : C.board34ClearText) : BD.n === 33 ? (this.clears === 1 ? C.board33UnlockClearText : C.board33ClearText) : BD.n === 32 ? (this.clears === 1 ? C.board32UnlockClearText : C.board32ClearText) : BD.n === 31 ? (this.clears === 1 ? C.board31UnlockClearText : C.board31ClearText) : BD.n === 30 ? (this.clears === 1 ? C.board30UnlockClearText : C.board30ClearText) : BD.n === 29 ? (this.clears === 1 ? C.board29UnlockClearText : C.board29ClearText) : BD.n === 28 ? (this.clears === 1 ? C.board28UnlockClearText : C.board28ClearText) : BD.n === 27 ? (this.clears === 1 ? C.board27UnlockClearText : C.board27ClearText) : BD.n === 26 ? (this.clears === 1 ? C.board26UnlockClearText : C.board26ClearText) : BD.n === 25 ? (this.clears === 1 ? C.board25UnlockClearText : C.board25ClearText) : BD.n === 24 ? (this.clears === 1 ? C.board24UnlockClearText : C.board24ClearText) : BD.n === 23 ? (this.clears === 1 ? C.board23UnlockClearText : C.board23ClearText) : BD.n === 22 ? (this.clears === 1 ? C.board22UnlockClearText : C.board22ClearText) : BD.n === 21 ? (this.clears === 1 ? C.board21UnlockClearText : C.board21ClearText) : BD.n === 20 ? (this.clears === 1 ? C.board20UnlockClearText : C.board20ClearText) : BD.n === 19 ? (this.clears === 1 ? C.board19UnlockClearText : C.board19ClearText) : BD.n === 18 ? (this.clears === 1 ? C.board18UnlockClearText : C.board18ClearText) : BD.n === 17 ? (this.clears === 1 ? C.board17UnlockClearText : C.board17ClearText) : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
     w.querySelector('#winNext').style.display = BD.n < BOARDS.length && boardUnlocked(BD.n + 1) ? '' : 'none';   // 5.11.9
     w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
@@ -7652,6 +7934,7 @@ class Board1 extends Phaser.Scene {
     this.moonPickups = 0;
     this.resetMagicCarpets();   // 5.11.38
     this.resetTempleGongs();   // 5.11.39
+    this.resetFireflyJars();   // 5.11.40
     this.resetCheckpoints();   // 5.11.14: Play Again starts a fresh run from x 0 with the checkpoint unactivated
     this.resetKeysGates(null);   // 5.11.15: Play Again always resets both key and locked gate
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
@@ -7712,7 +7995,7 @@ class Board1 extends Phaser.Scene {
     this.pops = this.pops.filter((p) => now - p.t < 350);
     for (const p of this.pops) { const k = (now - p.t) / 350; fx.lineStyle(3, p.c, 1 - k).strokeCircle(p.x, p.y, C.radius + k * (p.big ? 50 : 26)); }
     this.saveBest();
-    document.getElementById('hud').innerHTML = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '') + (this.hasKey ? ' 🔑' : '') + (this.magnetActive(now) ? ' ' + C.magnetBadgeIcon + Math.ceil((this.magnetUntil - now) / 1000) : '') + (this.balloonShield > 0 ? ' ' + C.shieldBadgeIcon : '') + (this.slowMoActive(now) ? ' ' + C.hourglassBadgeIcon + Math.ceil((this.slowMoUntil - now) / 1000) : '') + (this.featherActive(now) ? ' ' + C.featherBadgeIcon + Math.ceil((this.featherUntil - now) / 1000) : '') + (this.dashActive(now) ? ' ' + C.dashBadgeIcon + Math.ceil((this.dashUntil - now) / 1000) : '') + (this.starActive(now) ? ' ' + C.starBadgeIcon + Math.ceil((this.starUntil - now) / 1000) : '') + (this.powerGloveActive(now) ? ' ' + C.powerGloveBadgeIcon + Math.ceil((this.powerGloveUntil - now) / 1000) : '') + (this.freezeActive(now) ? ' ' + C.freezeBadgeHtml + Math.ceil((this.freezeUntil - now) / 1000) : '') + (this.tetherActive(now) ? ' ' + C.tetherBadgeHtml + Math.ceil((this.tetherUntil - now) / 1000) : '') + (this.giantActive(now) ? ' ' + C.giantBadgeHtml + Math.ceil((this.giantUntil - now) / 1000) : '') + (this.hoverActive(now) ? ' ' + C.hoverBadgeHtml + Math.ceil((this.hoverUntil - now) / 1000) : '') + (this.moonActive(now) ? ' ' + C.moonBadgeHtml + Math.ceil((this.moonUntil - now) / 1000) : '');   // 5.11.23: compact magnet countdown badge; 5.11.24: shield badge; 5.11.25: slow-motion countdown badge; 5.11.26: air-jump countdown badge
+    document.getElementById('hud').innerHTML = (C.popRestarts ? `Run ${this.run} · Best ${this.best || 0}` : `Hits ${this.hits} · Misses ${this.misses}`) + (C.coinsOn ? ` · Coins ${this.coinCount}/${this.coins.length}` : '') + (this.hasKey ? ' 🔑' : '') + (this.magnetActive(now) ? ' ' + C.magnetBadgeIcon + Math.ceil((this.magnetUntil - now) / 1000) : '') + (this.balloonShield > 0 ? ' ' + C.shieldBadgeIcon : '') + (this.slowMoActive(now) ? ' ' + C.hourglassBadgeIcon + Math.ceil((this.slowMoUntil - now) / 1000) : '') + (this.featherActive(now) ? ' ' + C.featherBadgeIcon + Math.ceil((this.featherUntil - now) / 1000) : '') + (this.dashActive(now) ? ' ' + C.dashBadgeIcon + Math.ceil((this.dashUntil - now) / 1000) : '') + (this.starActive(now) ? ' ' + C.starBadgeIcon + Math.ceil((this.starUntil - now) / 1000) : '') + (this.powerGloveActive(now) ? ' ' + C.powerGloveBadgeIcon + Math.ceil((this.powerGloveUntil - now) / 1000) : '') + (this.freezeActive(now) ? ' ' + C.freezeBadgeHtml + Math.ceil((this.freezeUntil - now) / 1000) : '') + (this.tetherActive(now) ? ' ' + C.tetherBadgeHtml + Math.ceil((this.tetherUntil - now) / 1000) : '') + (this.giantActive(now) ? ' ' + C.giantBadgeHtml + Math.ceil((this.giantUntil - now) / 1000) : '') + (this.hoverActive(now) ? ' ' + C.hoverBadgeHtml + Math.ceil((this.hoverUntil - now) / 1000) : '') + (this.moonActive(now) ? ' ' + C.moonBadgeHtml + Math.ceil((this.moonUntil - now) / 1000) : '') + (this.fireflySwarmActive(now) ? ' ' + C.fireflyBadgeHtml + Math.ceil((this.fireflySwarmUntil - now) / 1000) : '');   // 5.11.23: compact magnet countdown badge; 5.11.24: shield badge; 5.11.25: slow-motion countdown badge; 5.11.26: air-jump countdown badge
     if (this.msg && this.msg.until && now >= this.msg.until) this.msg = null;
     let msg = document.getElementById('msg');
     if (!msg) { msg = document.createElement('div'); msg.id = 'msg'; msg.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:4;padding:14px 22px;border-radius:14px;background:rgba(15,18,16,.85);border:2px solid #f2d36b;color:#f2d36b;font:700 22px system-ui,sans-serif;pointer-events:none'; document.getElementById('game').appendChild(msg); }
@@ -7951,6 +8234,11 @@ function buildTune() {
   ttg.querySelector('input').checked = !!C.templeGongsOn;
   ttg.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('templeGongsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
   tune.appendChild(ttg);
+  const tfj = document.createElement('label'); tfj.className = 'r'; tfj.style.justifyContent = 'flex-start'; tfj.style.gap = '6px';   // 5.11.40: firefly lantern jars toggle
+  tfj.innerHTML = '<input type="checkbox" style="width:auto"><span>Firefly Jars</span>';
+  tfj.querySelector('input').checked = !!C.fireflyJarsOn;
+  tfj.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('fireflyJarsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tfj);
   tune.appendChild(tm);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
@@ -7981,5 +8269,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(), unlocked4: () => board4Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, unlocked18: boardUnlocked(18), unlocked19: boardUnlocked(19), unlocked20: boardUnlocked(20), unlocked21: boardUnlocked(21), unlocked22: boardUnlocked(22), unlocked23: boardUnlocked(23), unlocked24: boardUnlocked(24), unlocked25: boardUnlocked(25), unlocked26: boardUnlocked(26), unlocked27: boardUnlocked(27), unlocked28: boardUnlocked(28), tetherOrbs: s.tetherOrbs ? { on: !!C.tetherOrbsOn, active: s.tetherActive(s.time.now), leftMs: Math.max(0, Math.round((s.tetherUntil || 0) - s.time.now)), pickups: s.tetherPickups || 0, list: s.tetherOrbs.map((m) => [m.x, m.y, !!m.got]), balloon: s.b ? [Math.round(s.b.x * 10) / 10, Math.round(s.b.y * 10) / 10, Math.round(s.b.vx * 10) / 10, !!s.b.alive] : null } : null, freezeCrystals: s.freezeCrystals ? { on: !!C.freezeCrystalsOn, active: s.freezeActive(s.time.now), leftMs: Math.max(0, Math.round((s.freezeUntil || 0) - s.time.now)), pickups: s.freezePickups || 0, list: s.freezeCrystals.map((m) => [m.x, m.y, !!m.got]), walkers: (s.walkers || []).map((w) => [Math.round(w.x * 10) / 10, w.state]) } : null, powerGloves: s.powerGloves ? { on: !!C.powerGlovesOn, active: s.powerGloveActive(s.time.now), leftMs: Math.max(0, Math.round((s.powerGloveUntil || 0) - s.time.now)), pickups: s.powerGlovePickups || 0, reachMul: s.powerGloveActive(s.time.now) ? C.powerGloveReachMul : 1, liftMul: s.powerGloveActive(s.time.now) ? C.powerGloveLiftMul : 1, list: s.powerGloves.map((m) => [m.x, m.y, !!m.got]) } : null, starDoublers: s.starDoublers ? { on: !!C.starDoublersOn, active: s.starActive(s.time.now), leftMs: Math.max(0, Math.round((s.starUntil || 0) - s.time.now)), pickups: s.starPickups || 0, mul: s.starActive(s.time.now) ? C.starCoinMul : 1, list: s.starDoublers.map((m) => [m.x, m.y, !!m.got]) } : null, dashBoots: s.dashBoots ? { on: !!C.dashBootsOn, active: s.dashActive(s.time.now), leftMs: Math.max(0, Math.round((s.dashUntil || 0) - s.time.now)), pickups: s.dashPickups || 0, list: s.dashBoots.map((m) => [m.x, m.y, !!m.got]) } : null, feathers: s.feathers ? { on: !!C.feathersOn, active: s.featherActive(s.time.now), leftMs: Math.max(0, Math.round((s.featherUntil || 0) - s.time.now)), airUsed: !!s.airJumpUsed, pickups: s.featherPickups || 0, airJumps: s.airJumps || 0, onGround: s.onGround(), hopping: !!s.hopping, list: s.feathers.map((m) => [m.x, m.y, !!m.got]) } : null, hourglasses: s.hourglasses ? { on: !!C.hourglassesOn, active: s.slowMoActive(s.time.now), leftMs: Math.max(0, Math.round((s.slowMoUntil || 0) - s.time.now)), pickups: s.hourglassPickups || 0, list: s.hourglasses.map((m) => [m.x, m.y, !!m.got]) } : null, shields: s.shields ? { on: !!C.shieldsOn, shield: s.balloonShield || 0, graceMs: Math.max(0, Math.round((s.shieldGraceUntil || 0) - s.time.now)), pickups: s.shieldPickups || 0, saves: s.shieldSaves || 0, list: s.shields.map((m) => [m.x, m.y, !!m.got]) } : null, magnets: s.magnets ? { on: !!C.magnetsOn, active: s.magnetActive(s.time.now), leftMs: Math.max(0, Math.round((s.magnetUntil || 0) - s.time.now)), pickups: s.magnetPickups || 0, pulled: s.magnetPulled || 0, list: s.magnets.map((m) => [m.x, m.y, !!m.got]) } : null, giantBerries: s.giantBerries ? { on: !!C.giantBerriesOn, active: s.giantActive(s.time.now), leftMs: Math.max(0, Math.round((s.giantUntil || 0) - s.time.now)), pickups: s.giantPickups || 0, list: s.giantBerries.map((m) => [m.x, m.y, !!m.got]), scale: s.giantScale(s.time.now), fallMul: s.giantActive(s.time.now) ? C.giantBerryFallMul : 1 } : null, hoverHalos: s.hoverHalos ? { on: !!C.hoverHalosOn, active: s.hoverActive(s.time.now), leftMs: Math.max(0, Math.round((s.hoverUntil || 0) - s.time.now)), pickups: s.hoverPickups || 0, list: s.hoverHalos.map((m) => [m.x, m.y, !!m.got]), floorY: s.hoverFloorY() } : null, thermalVents: s.thermalVents ? { on: !!C.thermalVentsOn, list: s.thermalVents.map((m) => [m.x, m.y]), active: s.thermalVentOn == null ? -1 : s.thermalVentOn, halfW: C.thermalVentHalfW, height: C.thermalVentHeight, liftAccel: C.thermalVentLiftAccel, maxUpVy: C.thermalVentMaxUpVy } : null, unlocked29: boardUnlocked(29), currentRings: s.currentRings ? { on: !!C.currentRingsOn, list: s.currentRings.map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), boosts: s.currentRingBoosts || 0, r: C.currentRingR, hitR: C.currentRingHitR, boostVx: C.currentRingBoostVx, boostVy: C.currentRingBoostVy, cooldownMs: C.currentRingCooldownMs } : null, unlocked30: boardUnlocked(30), appleBaskets: s.appleBaskets ? { on: !!C.appleBasketsOn, list: s.appleBaskets.map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), catches: s.appleBasketCatches || 0, tosses: s.appleBasketTosses || 0, heldIndex: s.appleBasketHeld == null ? -1 : s.appleBasketHeld, holdMs: C.appleBasketHoldMs, tossVy: C.appleBasketTossVy, tapVy: C.appleBasketTapVy } : null, unlocked31: boardUnlocked(31), moonLanterns: s.moonLanterns ? { on: !!C.moonLanternsOn, list: s.moonLanterns.map((m) => [m.x, m.y, !!m.got]), active: s.moonActive(s.time.now), leftMs: Math.max(0, Math.round((s.moonUntil || 0) - s.time.now)), gravMul: C.moonLanternGravMul, jumpMul: C.moonLanternJumpMul, durationMs: C.moonLanternDurationMs } : null, unlocked32: boardUnlocked(32), magicCarpets: s.magicCarpets ? { on: !!C.magicCarpetsOn, list: s.magicCarpets.map((m) => [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, s.time.now < m.cooldownUntil]), bounces: s.magicCarpetBounces || 0, w: C.magicCarpetW, h: C.magicCarpetH, ampX: C.magicCarpetAmpX, speed: C.magicCarpetSpeed, bounceVy: C.magicCarpetBounceVy } : null, unlocked33: boardUnlocked(33), templeGongs: { on: !!C.templeGongsOn && !!BD.templeGongs, list: (s.templeGongs || []).map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), rings: s.templeGongRings || 0, stunnedWalkers: (s.walkers || []).filter((w) => w.state === 'walk' && s.gongStunned(w, s.time.now)).length, r: C.templeGongR, hitR: C.templeGongHitR, waveR: C.templeGongWaveR, stunMs: C.templeGongStunMs, liftVy: C.templeGongLiftVy, cooldownMs: C.templeGongCooldownMs }, unlocked34: boardUnlocked(34), cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, unlocked18: boardUnlocked(18), unlocked19: boardUnlocked(19), unlocked20: boardUnlocked(20), unlocked21: boardUnlocked(21), unlocked22: boardUnlocked(22), unlocked23: boardUnlocked(23), unlocked24: boardUnlocked(24), unlocked25: boardUnlocked(25), unlocked26: boardUnlocked(26), unlocked27: boardUnlocked(27), unlocked28: boardUnlocked(28), tetherOrbs: s.tetherOrbs ? { on: !!C.tetherOrbsOn, active: s.tetherActive(s.time.now), leftMs: Math.max(0, Math.round((s.tetherUntil || 0) - s.time.now)), pickups: s.tetherPickups || 0, list: s.tetherOrbs.map((m) => [m.x, m.y, !!m.got]), balloon: s.b ? [Math.round(s.b.x * 10) / 10, Math.round(s.b.y * 10) / 10, Math.round(s.b.vx * 10) / 10, !!s.b.alive] : null } : null, freezeCrystals: s.freezeCrystals ? { on: !!C.freezeCrystalsOn, active: s.freezeActive(s.time.now), leftMs: Math.max(0, Math.round((s.freezeUntil || 0) - s.time.now)), pickups: s.freezePickups || 0, list: s.freezeCrystals.map((m) => [m.x, m.y, !!m.got]), walkers: (s.walkers || []).map((w) => [Math.round(w.x * 10) / 10, w.state]) } : null, powerGloves: s.powerGloves ? { on: !!C.powerGlovesOn, active: s.powerGloveActive(s.time.now), leftMs: Math.max(0, Math.round((s.powerGloveUntil || 0) - s.time.now)), pickups: s.powerGlovePickups || 0, reachMul: s.powerGloveActive(s.time.now) ? C.powerGloveReachMul : 1, liftMul: s.powerGloveActive(s.time.now) ? C.powerGloveLiftMul : 1, list: s.powerGloves.map((m) => [m.x, m.y, !!m.got]) } : null, starDoublers: s.starDoublers ? { on: !!C.starDoublersOn, active: s.starActive(s.time.now), leftMs: Math.max(0, Math.round((s.starUntil || 0) - s.time.now)), pickups: s.starPickups || 0, mul: s.starActive(s.time.now) ? C.starCoinMul : 1, list: s.starDoublers.map((m) => [m.x, m.y, !!m.got]) } : null, dashBoots: s.dashBoots ? { on: !!C.dashBootsOn, active: s.dashActive(s.time.now), leftMs: Math.max(0, Math.round((s.dashUntil || 0) - s.time.now)), pickups: s.dashPickups || 0, list: s.dashBoots.map((m) => [m.x, m.y, !!m.got]) } : null, feathers: s.feathers ? { on: !!C.feathersOn, active: s.featherActive(s.time.now), leftMs: Math.max(0, Math.round((s.featherUntil || 0) - s.time.now)), airUsed: !!s.airJumpUsed, pickups: s.featherPickups || 0, airJumps: s.airJumps || 0, onGround: s.onGround(), hopping: !!s.hopping, list: s.feathers.map((m) => [m.x, m.y, !!m.got]) } : null, hourglasses: s.hourglasses ? { on: !!C.hourglassesOn, active: s.slowMoActive(s.time.now), leftMs: Math.max(0, Math.round((s.slowMoUntil || 0) - s.time.now)), pickups: s.hourglassPickups || 0, list: s.hourglasses.map((m) => [m.x, m.y, !!m.got]) } : null, shields: s.shields ? { on: !!C.shieldsOn, shield: s.balloonShield || 0, graceMs: Math.max(0, Math.round((s.shieldGraceUntil || 0) - s.time.now)), pickups: s.shieldPickups || 0, saves: s.shieldSaves || 0, list: s.shields.map((m) => [m.x, m.y, !!m.got]) } : null, magnets: s.magnets ? { on: !!C.magnetsOn, active: s.magnetActive(s.time.now), leftMs: Math.max(0, Math.round((s.magnetUntil || 0) - s.time.now)), pickups: s.magnetPickups || 0, pulled: s.magnetPulled || 0, list: s.magnets.map((m) => [m.x, m.y, !!m.got]) } : null, giantBerries: s.giantBerries ? { on: !!C.giantBerriesOn, active: s.giantActive(s.time.now), leftMs: Math.max(0, Math.round((s.giantUntil || 0) - s.time.now)), pickups: s.giantPickups || 0, list: s.giantBerries.map((m) => [m.x, m.y, !!m.got]), scale: s.giantScale(s.time.now), fallMul: s.giantActive(s.time.now) ? C.giantBerryFallMul : 1 } : null, hoverHalos: s.hoverHalos ? { on: !!C.hoverHalosOn, active: s.hoverActive(s.time.now), leftMs: Math.max(0, Math.round((s.hoverUntil || 0) - s.time.now)), pickups: s.hoverPickups || 0, list: s.hoverHalos.map((m) => [m.x, m.y, !!m.got]), floorY: s.hoverFloorY() } : null, thermalVents: s.thermalVents ? { on: !!C.thermalVentsOn, list: s.thermalVents.map((m) => [m.x, m.y]), active: s.thermalVentOn == null ? -1 : s.thermalVentOn, halfW: C.thermalVentHalfW, height: C.thermalVentHeight, liftAccel: C.thermalVentLiftAccel, maxUpVy: C.thermalVentMaxUpVy } : null, unlocked29: boardUnlocked(29), currentRings: s.currentRings ? { on: !!C.currentRingsOn, list: s.currentRings.map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), boosts: s.currentRingBoosts || 0, r: C.currentRingR, hitR: C.currentRingHitR, boostVx: C.currentRingBoostVx, boostVy: C.currentRingBoostVy, cooldownMs: C.currentRingCooldownMs } : null, unlocked30: boardUnlocked(30), appleBaskets: s.appleBaskets ? { on: !!C.appleBasketsOn, list: s.appleBaskets.map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), catches: s.appleBasketCatches || 0, tosses: s.appleBasketTosses || 0, heldIndex: s.appleBasketHeld == null ? -1 : s.appleBasketHeld, holdMs: C.appleBasketHoldMs, tossVy: C.appleBasketTossVy, tapVy: C.appleBasketTapVy } : null, unlocked31: boardUnlocked(31), moonLanterns: s.moonLanterns ? { on: !!C.moonLanternsOn, list: s.moonLanterns.map((m) => [m.x, m.y, !!m.got]), active: s.moonActive(s.time.now), leftMs: Math.max(0, Math.round((s.moonUntil || 0) - s.time.now)), gravMul: C.moonLanternGravMul, jumpMul: C.moonLanternJumpMul, durationMs: C.moonLanternDurationMs } : null, unlocked32: boardUnlocked(32), magicCarpets: s.magicCarpets ? { on: !!C.magicCarpetsOn, list: s.magicCarpets.map((m) => [Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, s.time.now < m.cooldownUntil]), bounces: s.magicCarpetBounces || 0, w: C.magicCarpetW, h: C.magicCarpetH, ampX: C.magicCarpetAmpX, speed: C.magicCarpetSpeed, bounceVy: C.magicCarpetBounceVy } : null, unlocked33: boardUnlocked(33), templeGongs: { on: !!C.templeGongsOn && !!BD.templeGongs, list: (s.templeGongs || []).map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), rings: s.templeGongRings || 0, stunnedWalkers: (s.walkers || []).filter((w) => w.state === 'walk' && s.gongStunned(w, s.time.now)).length, r: C.templeGongR, hitR: C.templeGongHitR, waveR: C.templeGongWaveR, stunMs: C.templeGongStunMs, liftVy: C.templeGongLiftVy, cooldownMs: C.templeGongCooldownMs }, unlocked34: boardUnlocked(34), fireflyJars: { on: !!C.fireflyJarsOn && !!BD.fireflyJars, list: (s.fireflyJars || []).map((m) => [m.x, m.y, s.time.now < m.cooldownUntil]), opens: s.fireflyJarOpens || 0, swarmActive: s.fireflySwarmActive(s.time.now), swarmLeftMs: Math.max(0, Math.round((s.fireflySwarmUntil || 0) - s.time.now)), pulled: s.fireflyPulled || 0, swarmMs: C.fireflySwarmMs, pullR: C.fireflyCoinPullR, liftVy: C.fireflyLiftVy, cooldownMs: C.fireflyCooldownMs }, fireflySwarmMs: Math.max(0, Math.round((s.fireflySwarmUntil || 0) - s.time.now)), unlocked35: boardUnlocked(35), cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
