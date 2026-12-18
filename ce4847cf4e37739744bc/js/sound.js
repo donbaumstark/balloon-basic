@@ -1,4 +1,4 @@
-import { AIRPODS } from './config.js?v=20261201v5cmh';
+import { AIRPODS } from './config.js?v=20261201v5cmi';
 // Soft pop per hit, generated with WebAudio (no asset file).
 let ctx = null;
 export let popCount = 0;
