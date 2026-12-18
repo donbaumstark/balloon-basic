@@ -496,6 +496,41 @@ export const BOARD1 = {
   ringChimeHz: 587,      // 5.11.21: arpeggio chime base frequency (Hz)
   ringVolume: 0.09,      // 5.11.21: arpeggio chime volume (0-1)
   ringPopupMs: 850,      // 5.11.21: floating bonus coin toast duration (ms)
+  board16UnlockClearText: 'Board 16 Clear! Board 17 Unlocked!', // 5.11.22: first Board 16 win title
+  board17ClearText: 'Board 17 Clear!', // 5.11.22: Board 17 win title
+  board17WalkerMul: 1.95, // 5.11.22: Board 17 walkers patrol at walkerSpeed x this
+  board17LevelW: 7000,   // 5.11.22: Board 17 width (px)
+  board17FlagX: 6860,    // 5.11.22: Board 17 flag pole center x (140 px before levelW, 100 px before end wall at 6960)
+  board17CheckpointX: 2680, // 5.11.22: Board 17 mid-board checkpoint post x
+  board17KeyX: 1870,     // 5.11.22: Board 17 key x (above high bonus ledge 2)
+  board17KeyY: 192,      // 5.11.22: Board 17 key y (30 px above ledge 2 top at 222)
+  board17GateX: 6640,    // 5.11.22: Board 17 locked gate center x (220 px before the flag, on open ground)
+  board17Sky: 0x0c4a6e,  // 5.11.22: Board 17 sunken coral reef / deep ocean palette, sun-dappled turquoise-cobalt underwater sky
+  board17SkyTop: 0x072c46, // 5.11.22: deeper cobalt upper ocean water band
+  board17RayColor: 0x7ce8f5, // 5.11.22: slanting sunlit underwater light rays
+  board17Coral: 0x165e75, // 5.11.22: distant coral reef ridge silhouettes
+  board17CoralAccent: 0xe86b7a, // 5.11.22: warm reef coral fan & branch accents
+  board17Kelp: 0x1b7a68, // 5.11.22: gently swaying distant kelp fronds
+  board17Ground: 0xc9b086, // 5.11.22: sandy sea-floor ground
+  board17Block: 0x7a6e82, // 5.11.22: coral-stone floating blocks
+  board17Pipe: 0x248277, // 5.11.22: teal coral-encrusted pipes
+  board17Stair: 0x8c8172, // 5.11.22: sunken limestone steps
+  board17Wall: 0x1c4b59, // 5.11.22: deep reef sanctuary end wall
+  board17Mover: 0xb88b5a, // 5.11.22: pearl-and-driftwood moving platforms
+  board17Rays: 7,        // 5.11.22: slanting sunlight rays per screen width (0 = none)
+  board17KelpFronds: 12, // 5.11.22: distant kelp fronds per screen width (0 = none)
+  board17Bubbles: 24,    // 5.11.22: rising ambient ocean air bubbles (0 = none)
+  board17BubbleSpeed: 28, // 5.11.22: ambient ocean air bubble rise speed (px/s)
+  board17BubbleColor: 0xbef6ff, // 5.11.22: ambient ocean air bubble tint
+  lowGravZonesOn: true,  // 5.11.22: low-gravity float zones (Board 17 only). false (or ?lowGravZonesOn=0) removes them
+  lowGravGuyMul: 0.42,   // 5.11.22: guy gravity multiplier inside a low-gravity float zone
+  lowGravBalloonMul: 0.35, // 5.11.22: balloon downward gravity multiplier inside a low-gravity float zone
+  lowGravH: 360,         // 5.11.22: vertical height of low-gravity column above ground/zone bottom (px)
+  lowGravChimeHz: 440,   // 5.11.22: soft chime base frequency on entering a float zone (Hz)
+  lowGravChimeVolume: 0.07, // 5.11.22: soft entry chime volume (0-1)
+  lowGravChimeCooldownMs: 900, // 5.11.22: minimum ms between float-zone entry chimes
+  lowGravBubbleCount: 10, // 5.11.22: rising shimmer-bubble particles per float zone
+  lowGravBubbleSpeed: 42, // 5.11.22: shimmer-bubble rise speed inside each float zone (px/s)
   gateToastMs: 1200,     // 5.11.15: locked-gate toast duration (ms)
   gateToastCooldownMs: 1400, // 5.11.15: minimum time between locked-gate toasts (ms)
   gateChimeHz: 523,      // 5.11.15: gate open chime base frequency (Hz)
@@ -1452,6 +1487,56 @@ const BUMPERS_B16 = BUMPERS_B15;
 const PORTALS_B16 = PORTALS_B15;
 const COLORS_B16 = { sky: C.board16Sky, ground: C.board16Ground, block: C.board16Block, pipe: C.board16Pipe, stair: C.board16Stair, wall: C.board16Wall, mover: C.board16Mover };
 
+// 5.11.22 Board 17: sunken coral reef / deep ocean course (7000 px), all earlier mechanics (4 pits, 7 passable pipes, elevated platforms & floating blocks,
+// 4 high bonus ledges, stairs, 3 pushable crates, 6 balloon hazards, 4 moving platforms, 3 floor vents, 4 spring pads, 4 crumble bridges,
+// 3 crosswind zones, 1 mid-board checkpoint post, 1 key on high bonus ledge 2, 1 locked gate 220 px before the flag, 5 conveyor belts,
+// 3 floor switches paired with retractable timed bridges, 6 slippery ice patches, 6 bouncy pinball bumpers, 2 paired teleport portal sets,
+// 5 floating boost rings) plus 4 low-gravity float zones over open ground and high coin arcs. 340+ coins, 21 walkers at board17WalkerMul 1.95, flag at 6860 before end wall at 6960.
+const B17W = C.board17LevelW;
+const SOLIDS_B17 = SOLIDS_B16.map((r, i) => (i === 4 ? [r[0], r[1], B17W - r[0], r[3]] : i === SOLIDS_B16.length - 1 ? [B17W - 40, r[1], r[2], r[3]] : r.slice()));
+const KIND_B17 = KIND_B16;
+const LOW_GRAV_B17 = [
+  { x: 830, w: 150 },   // Zone 0: early open-ground reef float column before Pit 1 (clear of Spring 1, Wind 0, Switch 1, Pit 1)
+  { x: 2430, w: 140 },  // Zone 1: mid-board reef float column between Pipe 4 and Checkpoint (clear of pipes, vents, winds, pits)
+  { x: 5900, w: 160 },  // Zone 2: late reef float column between Portal 3 and Boost Ring 4 (open sky, high coin arc)
+  { x: 6250, w: 170 },  // Zone 3: final reef float column between Boost Ring 4 and Locked Gate (6640)
+];
+const COINS_B17 = COINS_B16.concat([
+  // high coin arcs inside the 4 low-gravity float zones
+  [860, 275], [890, 232], [920, 232], [950, 275],
+  [2460, 250], [2500, 215], [2540, 250],
+  [5930, 270], [5960, 225], [6000, 225], [6030, 270],
+  [6285, 270], [6318, 222], [6352, 222], [6385, 270],
+  // sunken coral reef finish stretch past the locked gate (gate at 6640, flag at 6860, end wall at 6960)
+  [6700, 440], [6728, 400], [6756, 440], [6784, 400], [6812, 440], [6860, 330], [6888, 400], [6916, 440], [6930, 400],
+  [6756, 356], [6812, 356], [6888, 356],
+]).filter(([x, y]) => {
+  if (Math.hypot(x - C.board17KeyX, y - C.board17KeyY) < C.keyHitR + C.coinRadius + 10) return false;
+  if (Math.abs(x - C.board17GateX) < C.gateW / 2 + C.coinRadius + 12 && y > G - C.gateH - C.coinRadius) return false;
+  for (const bm of BUMPERS_B16) if (Math.hypot(x - bm.x, y - bm.y) < C.bumperR + C.coinRadius + 10) return false;
+  for (const pt of PORTALS_B16) if (Math.hypot(x - pt.x, y - pt.y) < C.portalR + C.coinRadius + 10) return false;
+  for (const rg of BOOST_RINGS_B16) if (Math.hypot(x - rg.x, y - rg.y) < C.ringR + C.coinRadius + 10) return false;
+  return true;
+});   // 5.11.22: Board 16 coins plus low-gravity high arcs and coral-reef finish stretch; none overlapping key, gate, bumpers, portals, or boost rings
+const WALKERS_B17 = WALKERS_B16.concat([[6740, -1]]);   // 5.11.22 Board 17 walkers: 21, on open ground, clear of boost rings, portals, switches, checkpoint, key and gate
+const CRATES_B17 = CRATES_B16;
+const HAZARDS_B17 = HAZARDS_B16;
+const MOVERS_B17 = MOVERS_B16;
+const UPDRAFTS_B17 = UPDRAFTS_B16;
+const SPRINGS_B17 = SPRINGS_B16;
+const CRUMBLES_B17 = CRUMBLES_B16;
+const WINDS_B17 = WINDS_B16;
+const CHECKPOINTS_B17 = [C.board17CheckpointX];
+const KEYS_B17 = [[C.board17KeyX, C.board17KeyY]];
+const GATES_B17 = [C.board17GateX];
+const CONVEYORS_B17 = CONVEYORS_B16;
+const SWITCHES_B17 = SWITCHES_B16;
+const ICE_B17 = ICE_B16;
+const BUMPERS_B17 = BUMPERS_B16;
+const PORTALS_B17 = PORTALS_B16;
+const BOOST_RINGS_B17 = BOOST_RINGS_B16;
+const COLORS_B17 = { sky: C.board17Sky, ground: C.board17Ground, block: C.board17Block, pipe: C.board17Pipe, stair: C.board17Stair, wall: C.board17Wall, mover: C.board17Mover };
+
 // 5.11.6: data-driven boards. 5.11.8: Board 3 added.
 const BOARDS = [
   { n: 1, name: 'Board 1', levelW: C.levelW, flagX: C.flagX, solids: SOLIDS_B1, coins: COINS_B1, walkers: WALKERS_B1, crates: CRATES_B1, hazards: [], colors: COLORS_B1, groundN: 4, kindOf: kindOf1, walkerMul: 1,
@@ -1486,6 +1571,8 @@ const BOARDS = [
     keys: { best: 'balloon3.board15.best.v1', coins: 'balloon3.board15.coins.v1', wins: 'balloon3.board15.wins.v1' } },
   { n: 16, name: 'Board 16', levelW: B16W, flagX: C.board16FlagX, solids: SOLIDS_B16, coins: COINS_B16, walkers: WALKERS_B16, crates: CRATES_B16, hazards: HAZARDS_B16, movers: MOVERS_B16, updrafts: UPDRAFTS_B16, springs: SPRINGS_B16, crumbles: CRUMBLES_B16, winds: WINDS_B16, checkpoints: CHECKPOINTS_B16, keyItems: KEYS_B16, gates: GATES_B16, conveyors: CONVEYORS_B16, switches: SWITCHES_B16, icePatches: ICE_B16, bumpers: BUMPERS_B16, portals: PORTALS_B16, boostRings: BOOST_RINGS_B16, colors: COLORS_B16, groundN: 5, kindOf: (i) => KIND_B16[i], walkerMul: C.board16WalkerMul, bamboo: true,   // 5.11.21
     keys: { best: 'balloon3.board16.best.v1', coins: 'balloon3.board16.coins.v1', wins: 'balloon3.board16.wins.v1' } },
+  { n: 17, name: 'Board 17', levelW: B17W, flagX: C.board17FlagX, solids: SOLIDS_B17, coins: COINS_B17, walkers: WALKERS_B17, crates: CRATES_B17, hazards: HAZARDS_B17, movers: MOVERS_B17, updrafts: UPDRAFTS_B17, springs: SPRINGS_B17, crumbles: CRUMBLES_B17, winds: WINDS_B17, checkpoints: CHECKPOINTS_B17, keyItems: KEYS_B17, gates: GATES_B17, conveyors: CONVEYORS_B17, switches: SWITCHES_B17, icePatches: ICE_B17, bumpers: BUMPERS_B17, portals: PORTALS_B17, boostRings: BOOST_RINGS_B17, lowGravZones: LOW_GRAV_B17, colors: COLORS_B17, groundN: 5, kindOf: (i) => KIND_B17[i], walkerMul: C.board17WalkerMul, coral: true,   // 5.11.22
+    keys: { best: 'balloon3.board17.best.v1', coins: 'balloon3.board17.coins.v1', wins: 'balloon3.board17.wins.v1' } },
 ];
 function board1Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board1.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }
 function board2Clears() { try { return +JSON.parse(localStorage.getItem('balloon3.board2.wins.v1') || '{}').clears || 0; } catch (e) { return 0; } }   // 5.11.8
@@ -1515,6 +1602,7 @@ const ICE_PATCHES = C.iceOn ? (BD.icePatches || []) : [];   // 5.11.18
 const BUMPERS = C.bumpersOn ? (BD.bumpers || []) : [];   // 5.11.19
 const PORTALS = C.portalsOn ? (BD.portals || []) : [];   // 5.11.20
 const BOOST_RINGS = C.ringsOn ? (BD.boostRings || []) : [];   // 5.11.21
+const LOW_GRAV_ZONES = C.lowGravZonesOn ? (BD.lowGravZones || []) : [];   // 5.11.22
 function lockText(n) { return n === 3 ? C.lockedHint3Text : n === 2 ? C.lockedHintText : 'Clear Board ' + (n - 1) + ' to unlock Board ' + n; }   // 5.11.8 (5.11.9: general form for Board 4 and up)
 function goBoard(n) {   // 5.11.6: switch boards by reloading the same page with ?board=n (keeps other URL options)
   const q = new URLSearchParams(location.search); if (n >= 2) q.set('board', String(n)); else q.delete('board');
@@ -1617,6 +1705,9 @@ class Board1 extends Phaser.Scene {
     this.brg = this.add.graphics().setDepth(2);   // 5.11.21: floating boost rings
     this.boostRings = BOOST_RINGS.map((rg, i) => ({ idx: i, x: rg.x, y: rg.y, dir: rg.dir < 0 ? -1 : 1, r: rg.r || C.ringR, cooldownUntil: -1e9, flashAt: -1e9, uses: 0 }));
     this.guyRingBoostUntil = 0; this.guyRingBoostDir = 1; this.balloonRingBoostUntil = 0; this.balloonRingBoostDir = 1; this.ringTriggers = 0; this.ringBalloonTriggers = 0; this.ringGuyTriggers = 0; this.ringBonusTotal = 0; this.ringSparkles = []; this.ringTrail = []; this.lastRingTrail = -1e9;
+    this.lgg = this.add.graphics().setDepth(0.8);   // 5.11.22: low-gravity float zones
+    this.lowGravZones = LOW_GRAV_ZONES.map((z, i) => ({ idx: i, x: z.x, w: z.w, bottom: z.bottom != null ? z.bottom : G, h: z.h != null ? z.h : C.lowGravH }));
+    this.guyLowGravOn = -1; this.balloonLowGravOn = -1; this.lowGravGuyEntries = 0; this.lowGravBalloonEntries = 0; this.lastLowGravChimeAt = -1e9;
     this.hazards = HAZARDS.map(([x, top]) => ({ x: x - C.hazardW / 2, y: top - C.hazardH, w: C.hazardW, h: C.hazardH, cx: x, top }));   // hitbox [x, y, w, h] sitting on the surface top   // 5.11.7: crates are solid: he can stand on top and is stopped by the sides (then pushes)
     this.input.on('pointerdown', () => this.unlockAudio());
     this.fx = this.add.graphics().setDepth(4);
@@ -1717,6 +1808,55 @@ class Board1 extends Phaser.Scene {
         this.sky.fillStyle(C.board14Cloud, 0.92).fillCircle(cx, cy - 6, 23 + rnd() * 7);
         this.sky.fillStyle(C.board14Cloud, 0.88).fillCircle(cx + cw * 0.28, cy + 2, 17 + rnd() * 6);
       }
+    }
+    if (BD.coral) {   // 5.11.22: Board 17 sunken coral reef / deep ocean: sun-dappled turquoise-cobalt sky, slanting light rays, distant coral silhouettes and swaying kelp fronds
+      this.sky.fillStyle(C.board17SkyTop, 0.72).fillRect(-2000, -2000, LW + 4000, 2170);
+      this.sky.fillStyle(0x126688, 0.34).fillRect(-2000, G - 190, LW + 4000, 190);
+      const nRays = Math.max(0, Math.round(C.board17Rays || 0));
+      if (nRays > 0) {
+        const step = Math.max(120, Math.round(520 / Math.max(1, nRays)));
+        for (let x = -220; x < LW + 440; x += step) {
+          const rw = 36 + ((Math.abs(x) * 7) % 34), slant = 95 + ((Math.abs(x) * 3) % 45);
+          this.sky.fillStyle(C.board17RayColor, 0.085);
+          this.sky.fillPoints([
+            { x, y: -120 }, { x: x + rw, y: -120 },
+            { x: x + rw + slant, y: G }, { x: x + slant - 12, y: G },
+          ], true);
+          this.sky.fillStyle(0xdffeff, 0.05);
+          this.sky.fillPoints([
+            { x: x + rw * 0.25, y: -120 }, { x: x + rw * 0.65, y: -120 },
+            { x: x + rw * 0.65 + slant, y: G }, { x: x + rw * 0.25 + slant, y: G },
+          ], true);
+        }
+      }
+      // distant layered coral reef silhouettes
+      for (let x = -120; x < LW + 320; x += 220) {
+        const mh = 54 + ((Math.abs(x) * 13) % 58), mw = 135 + ((Math.abs(x) * 5) % 60);
+        this.sky.fillStyle(C.board17Coral, 0.68).fillEllipse(x + mw * 0.5, G, mw, mh * 1.4);
+        const fx = x + 38 + ((Math.abs(x) * 3) % 45), fh = 34 + ((Math.abs(x) * 7) % 26);
+        this.sky.lineStyle(5, C.board17CoralAccent, 0.42);
+        this.sky.lineBetween(fx, G, fx, G - fh);
+        this.sky.lineBetween(fx, G - fh * 0.55, fx - 14, G - fh * 0.92);
+        this.sky.lineBetween(fx, G - fh * 0.65, fx + 15, G - fh * 0.98);
+        this.sky.fillStyle(C.board17CoralAccent, 0.38).fillCircle(fx - 14, G - fh * 0.92, 4.5).fillCircle(fx + 15, G - fh * 0.98, 4.5).fillCircle(fx, G - fh, 4.5);
+      }
+      // gently curving kelp fronds rising from the sea floor
+      const nKelp = Math.max(0, Math.round(C.board17KelpFronds || 0));
+      if (nKelp > 0) {
+        const kStep = Math.max(58, Math.round(480 / Math.max(1, nKelp)));
+        for (let x = -60; x < LW + 200; x += kStep) {
+          const kh = 105 + ((Math.abs(x) * 11) % 115);
+          this.sky.lineStyle(4, C.board17Kelp, 0.55);
+          let px = x, py = G;
+          for (let seg = 1; seg <= 6; seg++) {
+            const nx = x + Math.sin(seg * 0.95 + x * 0.03) * 11, ny = G - (kh * seg) / 6;
+            this.sky.lineBetween(px, py, nx, ny);
+            this.sky.fillStyle(C.board17Kelp, 0.48).fillEllipse(nx + (seg % 2 ? 7 : -7), ny, 13, 5);
+            px = nx; py = ny;
+          }
+        }
+      }
+      return;
     }
     if (BD.bamboo) {   // 5.11.21: Board 16 bamboo garden / lantern courtyard: misty jade-emerald twilight sky, layered pagodas, bamboo stalks, warm glowing paper lanterns (seeded, same every load)
       this.sky.fillStyle(C.board16SkyTop, 0.72).fillRect(-2000, -2000, LW + 4000, 2175);
@@ -2051,7 +2191,11 @@ class Board1 extends Phaser.Scene {
   update(time, dms) {
     const dt = Math.min(0.05, dms / 1000); this.frames++;
     const body = this.guy.body, now = this.time.now;
-    body.setGravityY(C.gravity - this.physics.world.gravity.y);
+    const lgGuy = this.lowGravAt(body.center.x, body.bottom);   // 5.11.22: inside a low-gravity float zone?
+    const prevGuyLg = this.guyLowGravOn;
+    this.guyLowGravOn = lgGuy ? lgGuy.idx : -1;
+    if (this.guyLowGravOn >= 0 && prevGuyLg < 0) { this.lowGravGuyEntries = (this.lowGravGuyEntries || 0) + 1; this.lowGravChime(now); }
+    body.setGravityY(C.gravity * (lgGuy ? C.lowGravGuyMul : 1) - this.physics.world.gravity.y);
     const S = getSettings();
     for (const [id, pr] of [...this.presses]) if (now - pr.t >= S.tapMs) this.promotePress(id);   // a press held past tapMs turns into a run
     const kAxis = (this.keys.right.isDown || this.keys.d.isDown ? 1 : 0) - (this.keys.left.isDown || this.keys.a.isDown ? 1 : 0);
@@ -2115,6 +2259,7 @@ class Board1 extends Phaser.Scene {
     this.stepBumpers(dt, now);   // 5.11.19: bouncy pinball bumpers ricochet balloon & guy without popping
     this.stepPortals(dt, now);   // 5.11.20: paired teleport portals warp guy and balloon without popping
     this.stepBoostRings(dt, now);   // 5.11.21: floating boost rings award bonus coins and speed-and-lift surge without popping balloon
+    this.stepLowGravZones(dt, now);   // 5.11.22: low-gravity float zones draw rising bubble columns and soften gravity without popping the balloon
     if (!this.ending && !this.cleared) this.stepCoins(now);   // 5.11.3 (5.11.5: paused on the win screen)
     this.stepFlag(now);   // 5.11.5
     this.stepCrates(dt, now);   // 5.11.7: push crates he is walking into
@@ -2143,8 +2288,12 @@ class Board1 extends Phaser.Scene {
     }
     // vertical: rise decelerates at riseG and stops at the top; then a light balloon falls with air drag toward a slow terminal speed
     const prevBottom = b.y + r;
+    const lgBal = this.lowGravAt(b.x, b.y);   // 5.11.22: balloon inside a low-gravity float zone? Softens downward gravity without ever popping it
+    const prevBalLg = this.balloonLowGravOn;
+    this.balloonLowGravOn = lgBal ? lgBal.idx : -1;
+    if (this.balloonLowGravOn >= 0 && prevBalLg < 0) { this.lowGravBalloonEntries = (this.lowGravBalloonEntries || 0) + 1; this.lowGravChime(now); }
     if (b.mode === 'rise') { b.vy += C.riseG * dt; if (b.vy >= 0 || b.y <= top) { b.vy = 0; b.mode = 'fall'; b.t = 0; } }
-    else { const term = (G - r - top) / Math.max(0.3, C.fallSecs); b.vy += (term * C.drag - C.drag * b.vy) * dt; b.t += dt; }
+    else { const term = ((G - r - top) / Math.max(0.3, C.fallSecs)) * (lgBal ? C.lowGravBalloonMul : 1); b.vy += (term * C.drag - C.drag * b.vy) * dt; b.t += dt; }
     const up = this.updraftAt(b);   // 5.11.10: inside an updraft column?
     if (up) {
       if (b.mode === 'rest') { b.mode = 'fall'; b.restOn = null; b.restConveyor = null; b.restIce = null; }   // an updraft lifts it off an object top
@@ -2770,6 +2919,17 @@ class Board1 extends Phaser.Scene {
   }
   stepSnow(now) {   // 5.11.15: optional light falling snow flecks on Board 10 (5.11.20: also warm rising ember flecks on Board 15)
     const g = this.sng; g.clear();
+    if (BD.coral && C.board17Bubbles > 0) {
+      const v = this.view(), n = Math.min(80, Math.round(C.board17Bubbles)), t = now / 1000;
+      for (let i = 0; i < n; i++) {
+        const rx = ((i * 107.3 + Math.sin(t * 1.15 + i * 1.8) * 14) % v.w + v.w) % v.w;
+        const ry = G - (((i * 59.7 + t * C.board17BubbleSpeed * (0.65 + (i % 3) * 0.25)) % (G - 30) + (G - 30)) % (G - 30));
+        const br = 2.2 + (i % 4) * 1.1;
+        g.lineStyle(1.1, C.board17BubbleColor, 0.55).strokeCircle(v.x0 + rx, ry, br);
+        g.fillStyle(0xffffff, 0.55).fillCircle(v.x0 + rx - br * 0.32, ry - br * 0.32, Math.max(0.8, br * 0.28));
+      }
+      return;
+    }
     if (BD.bamboo && C.board16Fireflies > 0) {
       const v = this.view(), n = Math.min(80, Math.round(C.board16Fireflies)), t = now / 1000;
       for (let i = 0; i < n; i++) {
@@ -3409,6 +3569,80 @@ class Board1 extends Phaser.Scene {
       g.fillStyle(cAccent, 0.95).fillCircle(rx, ry, 2.4);
     }
   }
+  resetLowGravZones() {   // 5.11.22: reset low-gravity float zone tracking on restart / Play Again
+    this.guyLowGravOn = -1; this.balloonLowGravOn = -1; this.lastLowGravChimeAt = -1e9;
+  }
+  lowGravAt(x, y) {   // 5.11.22: returns the low-gravity float zone containing (x, y), or null
+    if (!C.lowGravZonesOn || !this.lowGravZones || !this.lowGravZones.length) return null;
+    for (const z of this.lowGravZones) {
+      if (x >= z.x && x <= z.x + z.w && y <= z.bottom + 4 && y >= z.bottom - z.h) return z;
+    }
+    return null;
+  }
+  lowGravChime(now) {   // 5.11.22: soft bubble-shimmer chime on entering a low-gravity float zone (throttled)
+    if (now - (this.lastLowGravChimeAt || -1e9) < C.lowGravChimeCooldownMs) return;
+    this.lastLowGravChimeAt = now;
+    if (getSettings().sound === false) return;
+    this.unlockAudio(); const ctx = this.actx; if (!ctx) return;
+    const t = ctx.currentTime, f = C.lowGravChimeHz;
+    [[1, 0, 0.14], [1.334, 0.06, 0.18]].forEach(([m, d, len]) => {
+      const o = ctx.createOscillator(), gn = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(f * m, t + d);
+      gn.gain.setValueAtTime(0.0001, t + d);
+      gn.gain.exponentialRampToValueAtTime(Math.max(0.0002, C.lowGravChimeVolume), t + d + 0.02);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+      o.connect(gn).connect(ctx.destination); o.start(t + d); o.stop(t + d + len + 0.02);
+    });
+  }
+  stepLowGravZones(dt, now) {   // 5.11.22: draw glowing low-gravity bubble float columns
+    const g = this.lgg; g.clear();
+    if (!C.lowGravZonesOn || !this.lowGravZones || !this.lowGravZones.length) return;
+    for (const z of this.lowGravZones) this.drawLowGravZone(g, z, now);
+  }
+  drawLowGravZone(g, z, now) {   // 5.11.22 reskin hook: Classic = shimmering aquamarine underwater bubble column; My World = backyard soap-bubble cloud curtain
+    const my = C.theme === 'myworld', t = now / 1000, topY = z.bottom - z.h, active = this.guyLowGravOn === z.idx || this.balloonLowGravOn === z.idx;
+    if (!my) {
+      g.fillStyle(0x40e0d0, active ? 0.18 : 0.13).fillRect(z.x, topY, z.w, z.h);
+      g.fillStyle(0x9ffef4, active ? 0.13 : 0.08).fillRect(z.x + z.w * 0.18, topY, z.w * 0.64, z.h);
+      for (let i = 0; i < 4; i++) {
+        const lx = z.x + z.w * (0.16 + i * 0.22) + Math.sin(t * 2.2 + i * 1.4 + z.idx) * 3;
+        g.lineStyle(1.4, 0xbefeff, 0.28 + 0.12 * Math.sin(t * 3 + i)).lineBetween(lx, topY + 8, lx, z.bottom - 6);
+      }
+      g.fillStyle(0x1f8a8c, 0.9).fillRoundedRect(z.x + 6, z.bottom - 6, z.w - 12, 6, 3);
+      g.fillStyle(0x88fff6, 0.85).fillRect(z.x + 14, z.bottom - 5, z.w - 28, 2.5);
+      const cnt = Math.max(4, Math.round(C.lowGravBubbleCount || 10));
+      for (let i = 0; i < cnt; i++) {
+        const prog = ((i / cnt) + (t * C.lowGravBubbleSpeed) / Math.max(60, z.h)) % 1;
+        const bx = z.x + 14 + (((i * 37.3 + z.idx * 19) % Math.max(20, z.w - 28))) + Math.sin(t * 2.8 + i * 1.9) * 5;
+        const by = z.bottom - 10 - prog * (z.h - 22);
+        const br = 3.5 + (i % 4) * 1.4, alpha = Math.sin(prog * Math.PI) * 0.85;
+        g.fillStyle(0xb6ffff, alpha * 0.28).fillCircle(bx, by, br);
+        g.lineStyle(1.4, 0xdfffff, alpha).strokeCircle(bx, by, br);
+        g.fillStyle(0xffffff, alpha).fillCircle(bx - br * 0.34, by - br * 0.34, Math.max(1, br * 0.28));
+      }
+    } else {
+      const pastel = [0xffb8d9, 0xb8f3ff, 0xd8c2ff, 0xfff3b0, 0xb8ffd9];
+      g.fillStyle(0xe0d4ff, active ? 0.16 : 0.11).fillRect(z.x, topY, z.w, z.h);
+      g.fillStyle(0xffd6ec, active ? 0.12 : 0.08).fillRect(z.x + z.w * 0.15, topY, z.w * 0.7, z.h);
+      for (let i = 0; i < 3; i++) {
+        const lx = z.x + z.w * (0.22 + i * 0.28) + Math.sin(t * 1.8 + i * 2) * 4;
+        g.lineStyle(1.3, pastel[i % pastel.length], 0.35).lineBetween(lx, topY + 12, lx, z.bottom - 6);
+      }
+      g.fillStyle(0x52a7e0, 0.92).fillRoundedRect(z.x + 8, z.bottom - 7, z.w - 16, 7, 3);
+      g.fillStyle(0xffffff, 0.8).fillRect(z.x + 14, z.bottom - 6, z.w - 28, 2);
+      const cnt = Math.max(4, Math.round(C.lowGravBubbleCount || 10));
+      for (let i = 0; i < cnt; i++) {
+        const prog = ((i / cnt) + (t * C.lowGravBubbleSpeed) / Math.max(60, z.h)) % 1;
+        const bx = z.x + 14 + (((i * 41.1 + z.idx * 23) % Math.max(20, z.w - 28))) + Math.sin(t * 2.4 + i * 1.6) * 6;
+        const by = z.bottom - 10 - prog * (z.h - 22);
+        const br = 4.2 + (i % 4) * 1.6, alpha = Math.sin(prog * Math.PI) * 0.9;
+        const col = pastel[(i + z.idx) % pastel.length];
+        g.fillStyle(col, alpha * 0.24).fillCircle(bx, by, br);
+        g.lineStyle(1.6, col, alpha).strokeCircle(bx, by, br);
+        g.fillStyle(0xffffff, alpha).fillCircle(bx - br * 0.35, by - br * 0.35, Math.max(1.1, br * 0.3));
+      }
+    }
+  }
   resetBoostRings() {   // 5.11.21: reset boost ring cooldowns, boost timers, trail and sparkles on restart / Play Again
     this.guyRingBoostUntil = 0; this.balloonRingBoostUntil = 0;
     this.ringSparkles = []; this.ringTrail = []; this.lastRingTrail = -1e9;
@@ -3616,6 +3850,7 @@ class Board1 extends Phaser.Scene {
       this.resetBumpers();   // 5.11.19
       this.resetPortals();   // 5.11.20
       this.resetBoostRings();   // 5.11.21
+      this.resetLowGravZones();   // 5.11.22
       const cp = this.activeCheckpoint();   // 5.11.14: an active checkpoint moves the restart spot from the start to the post
       if (cp && C.checkpointKeepCoins) this.restoreCoins(keptCoins);
       this.resetKeysGates(cp);   // 5.11.15: reset gate and key (unless key was collected before the active checkpoint)
@@ -3685,7 +3920,8 @@ class Board1 extends Phaser.Scene {
     const firstB13 = BD.n === 13 && this.clears === 1;   // 5.11.19
     const firstB14 = BD.n === 14 && this.clears === 1;   // 5.11.20
     const firstB15 = BD.n === 15 && this.clears === 1;   // 5.11.21
-    w.querySelector('#winTitle').textContent = BD.n === 16 ? C.board16ClearText : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
+    const firstB16 = BD.n === 16 && this.clears === 1;   // 5.11.22
+    w.querySelector('#winTitle').textContent = BD.n === 17 ? C.board17ClearText : BD.n === 16 ? (firstB16 ? C.board16UnlockClearText : C.board16ClearText) : BD.n === 15 ? (firstB15 ? C.board15UnlockClearText : C.board15ClearText) : BD.n === 14 ? (firstB14 ? C.board14UnlockClearText : C.board14ClearText) : BD.n === 13 ? (firstB13 ? C.board13UnlockClearText : C.board13ClearText) : BD.n === 12 ? (firstB12 ? C.board12UnlockClearText : C.board12ClearText) : BD.n === 11 ? (firstB11 ? C.board11UnlockClearText : C.board11ClearText) : BD.n === 10 ? (firstB10 ? C.board10UnlockClearText : C.board10ClearText) : BD.n === 9 ? (firstB9 ? C.board9UnlockClearText : C.board9ClearText) : BD.n === 8 ? (firstB8 ? C.board8UnlockClearText : C.board8ClearText) : BD.n === 7 ? (firstB7 ? C.board7UnlockClearText : C.board7ClearText) : BD.n === 6 ? (firstB6 ? C.board6UnlockClearText : C.board6ClearText) : BD.n === 5 ? (firstB5 ? C.board5UnlockClearText : C.board5ClearText) : BD.n === 4 ? (firstB4 ? C.board4UnlockClearText : C.board4ClearText) : BD.n === 3 ? (firstB3 ? C.board3UnlockClearText : C.board3ClearText) : BD.n === 2 ? (firstB2 ? C.board2UnlockClearText : C.board2ClearText) : firstB1 ? C.board1UnlockClearText : C.flagClearText;
     w.querySelector('#winNext').style.display = BD.n < BOARDS.length && boardUnlocked(BD.n + 1) ? '' : 'none';   // 5.11.9
     w.querySelector('#winB1').style.display = BD.n >= 2 ? '' : 'none';
     updateSwitcher();
@@ -3714,6 +3950,8 @@ class Board1 extends Phaser.Scene {
     this.portalWarps = 0; this.portalGuyWarps = 0; this.portalBalloonWarps = 0; this.portalToasts = 0;
     this.resetBoostRings();   // 5.11.21
     this.ringTriggers = 0; this.ringBalloonTriggers = 0; this.ringGuyTriggers = 0; this.ringBonusTotal = 0;
+    this.resetLowGravZones();   // 5.11.22
+    this.lowGravGuyEntries = 0; this.lowGravBalloonEntries = 0;
     this.resetCheckpoints();   // 5.11.14: Play Again starts a fresh run from x 0 with the checkpoint unactivated
     this.resetKeysGates(null);   // 5.11.15: Play Again always resets both key and locked gate
     this.guy.body.reset(C.startX, G - GUY.height / 2); this.guy.body.setVelocity(0, 0);
@@ -3923,6 +4161,11 @@ function buildTune() {
   trg.querySelector('input').checked = !!C.ringsOn;
   trg.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('ringsOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
   tune.appendChild(trg);
+  const tlg = document.createElement('label'); tlg.className = 'r'; tlg.style.justifyContent = 'flex-start'; tlg.style.gap = '6px';   // 5.11.22: low-gravity float zones toggle
+  tlg.innerHTML = '<input type="checkbox" style="width:auto"><span>Float Zones</span>';
+  tlg.querySelector('input').checked = !!C.lowGravZonesOn;
+  tlg.querySelector('input').addEventListener('change', (e) => { const q = new URLSearchParams(location.search); q.set('lowGravZonesOn', e.target.checked ? '1' : '0'); location.search = '?' + q.toString(); });
+  tune.appendChild(tlg);
   tune.appendChild(tm);
   const th = document.createElement('div'); th.className = 'row'; th.style.margin = '0 0 8px';   // 5.11.7: one-tap theme toggle
   th.innerHTML = '<button type="button" id="tTheme"></button>';
@@ -3953,5 +4196,5 @@ const game = new Phaser.Game({
 });
 window.__board1 = {
   game, cfg: C, solids: SOLIDS, boards: BOARDS, board: BD.n, unlocked: () => board2Unlocked(), unlocked3: () => board3Unlocked(), unlocked4: () => board4Unlocked(),
-  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
+  state() { const s = game.scene.getScene('board1'); if (!s || !s.guy) return { frames: 0 }; const b = s.b; return { frames: s.frames, x: s.guy.body.center.x, y: s.guy.body.bottom, hits: s.hits, misses: s.misses, pitFalls: s.pitFalls, run: s.run, best: s.best, ending: !!s.ending, msg: s.msg ? s.msg.text : null, cam: s.cameras.main.scrollX, balloonVx: b ? b.vx : null, balloon: b ? { x: b.x, y: b.y, vy: b.vy, mode: b.mode, alive: b.alive } : null, view: s.view(), coins: s.coins ? { count: s.coinCount, total: s.coins.length, left: s.coins.filter((c) => !c.got).length, best: s.coinBest, list: s.coins.map((c) => [c.x, c.y, c.got ? 1 : 0]) } : null, hud: document.getElementById('hud').textContent, walkers: s.walkers ? { on: !!C.walkersOn, skin: C.walkerSkin, stomps: s.stomps || 0, trips: s.trips || 0, list: s.walkers.map((w) => [Math.round(w.x), w.dir, w.state]) } : null, guyVy: s.guy.body.velocity.y, flag: { on: !!C.flagOn, x: FX, skin: C.flagSkin, drop: s.flagDrop || 0 }, board: BD.n, unlocked: board2Unlocked(), unlocked3: board3Unlocked(), hazards: s.hazards ? { on: !!C.hazardsOn, skin: s.hazardSkinNow(), list: s.hazards.map((h) => [h.cx, h.top]) } : null, theme: C.theme, skins: { coin: C.coinSkin, walker: C.walkerSkin, flag: C.flagSkin }, crates: s.crates ? { on: !!C.cratesOn, list: s.crates.map((c) => [Math.round(c.x * 10) / 10, c.startX]) } : null, movers: s.movers ? { on: !!C.moversOn, t: Math.round(s.moverT * 1000) / 1000, ride: s.rideOn ? s.movers.indexOf(s.rideOn) : -1, list: s.movers.map((m) => [m.d.kind, Math.round(m.rect[0] * 10) / 10, Math.round(m.rect[1] * 10) / 10, m.w, m.h]) } : null, unlocked4: board4Unlocked(), unlocked5: boardUnlocked(5), updrafts: s.updrafts ? { on: !!C.updraftsOn, t: Math.round(s.updraftT * 1000) / 1000, active: s.updraftOn, list: s.updrafts.map((u) => u.x) } : null, springs: s.springs ? { on: !!C.springsOn, guyLaunches: s.springGuyLaunches || 0, balloonBounces: s.springBalloonBounces || 0, list: s.springs.map((sp) => [sp.x, sp.top, Math.max(0, Math.round(1 - (s.time.now - sp.bounceAt) / Math.max(1, C.springBounceMs)) * 100) / 100]) } : null, crumbles: s.crumbles ? { on: !!C.crumblesOn, drops: s.crumbleDrops || 0, list: s.crumbles.map((c) => [c.rect[0], c.rect[1], c.state, Math.round(s.time.now - c.at), !!c.go.body.enable]) } : null, unlocked6: boardUnlocked(6), winds: s.winds ? { on: !!C.windsOn, t: Math.round(s.windT * 1000) / 1000, active: s.windOn, list: s.winds.map((z) => [z.x, z.w, z.dir]) } : null, unlocked7: boardUnlocked(7), checkpoints: s.checkpoints ? { on: !!C.checkpointsOn, active: s.cpActive, activations: s.cpActivations || 0, respawns: s.cpRespawns || 0, keepCoins: !!C.checkpointKeepCoins, list: s.checkpoints.map((c) => [c.x, !!c.active]) } : null, coinsGot: s.coins ? s.coins.filter((c) => c.got).length : null, balloonAlive: !!(s.b && s.b.alive), keys: s.keyItems ? { on: !!C.keysOn, hasKey: !!s.hasKey, pickups: s.keyPickups || 0, keepAtCheckpoint: !!C.keyKeepAtCheckpoint, list: s.keyItems.map((k) => [k.x, k.y, !!k.got]) } : null, gates: s.gates ? { on: !!C.keysOn, opens: s.gateOpens || 0, blockedToasts: s.gateBlockedToasts || 0, list: s.gates.map((gt) => [gt.x, !!gt.open, !!gt.go.body.enable]) } : null, conveyors: s.conveyors ? { on: !!C.conveyorsOn, active: s.conveyorOn, t: Math.round(s.conveyorT * 1000) / 1000, list: s.conveyors.map((cv) => [cv.x, cv.y, cv.w, cv.dir, cv.speed]) } : null, switches: s.switches ? { on: !!C.switchesOn, activations: s.switchActivations || 0, list: s.switches.map((sw) => [sw.sx, sw.sy, sw.bx, sw.by, sw.bw, !!sw.open, !!sw.pressed, sw.open ? Math.max(0, Math.round(sw.openUntil - s.time.now)) : 0, !!sw.go.body.enable]) } : null, unlocked8: boardUnlocked(8), unlocked9: boardUnlocked(9), unlocked10: boardUnlocked(10), ice: s.icePatches ? { on: !!C.iceOn, active: s.iceOn, sparkles: (s.iceSparkles || []).length, list: s.icePatches.map((ic) => [ic.x, ic.y, ic.w]) } : null, guyVx: s.guy.body.velocity.x, unlocked11: boardUnlocked(11), unlocked12: boardUnlocked(12), unlocked13: boardUnlocked(13), unlocked14: boardUnlocked(14), unlocked15: boardUnlocked(15), unlocked16: boardUnlocked(16), unlocked17: boardUnlocked(17), guyVy: s.guy.body.velocity.y, lowGrav: s.lowGravZones ? { on: !!C.lowGravZonesOn, guyIn: s.guyLowGravOn, balloonIn: s.balloonLowGravOn, guyEntries: s.lowGravGuyEntries || 0, balloonEntries: s.lowGravBalloonEntries || 0, list: s.lowGravZones.map((z) => [z.x, z.w, z.bottom, z.h]) } : null, bumpers: s.bumpers ? { on: !!C.bumpersOn, hits: s.bumperHits || 0, balloonHits: s.bumperBalloonHits || 0, guyHits: s.bumperGuyHits || 0, list: s.bumpers.map((bm) => [bm.x, bm.y, bm.r, bm.hits, bm.hitAt > 0 ? Math.max(0, Math.round(C.bumperPulseMs - (s.time.now - bm.hitAt))) : 0]) } : null, portals: s.portals ? { on: !!C.portalsOn, warps: s.portalWarps || 0, guyWarps: s.portalGuyWarps || 0, balloonWarps: s.portalBalloonWarps || 0, toasts: s.portalToasts || 0, guyCooldownMs: Math.max(0, Math.round((s.guyPortalUntil || 0) - s.time.now)), balloonCooldownMs: Math.max(0, Math.round((s.balloonPortalUntil || 0) - s.time.now)), list: s.portals.map((pt) => [pt.x, pt.y, pt.r, pt.pair, pt.mate, pt.uses]) } : null, boostRings: s.boostRings ? { on: !!C.ringsOn, triggers: s.ringTriggers || 0, balloonTriggers: s.ringBalloonTriggers || 0, guyTriggers: s.ringGuyTriggers || 0, bonusCoins: s.ringBonusTotal || 0, guyBoostMs: Math.max(0, Math.round((s.guyRingBoostUntil || 0) - s.time.now)), balloonBoostMs: Math.max(0, Math.round((s.balloonRingBoostUntil || 0) - s.time.now)), list: s.boostRings.map((rg) => [rg.x, rg.y, rg.r, rg.dir, rg.uses, Math.max(0, Math.round(rg.cooldownUntil - s.time.now))]) } : null, cleared: !!s.cleared, clearMs: s.clearMs || null, clears: s.clears || 0, bestClearMs: s.bestClearMs || 0, win: (() => { const w = document.getElementById('win'); return w && w.style.display !== 'none' ? w.innerText : null; })() }; },
 };
