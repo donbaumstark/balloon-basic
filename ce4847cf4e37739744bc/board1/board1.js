@@ -2858,7 +2858,7 @@ class Board1 extends Phaser.Scene {
     this.tvg = this.add.graphics().setDepth(3);   // 5.11.34: volcanic thermal vents and warm-air shimmer ribbons
     this.thermalVents = THERMAL_VENTS.map((m, i) => ({ idx: i, x: m.x, y: m.y }));
     this.thermalVentT = 0; this.thermalVentOn = -1;   // 5.11.34
-    this.crg = this.add.graphics().setDepth(3);   // 5.11.35: aerial coral current rings
+    this.currg = this.add.graphics().setDepth(3);   // 5.11.35: aerial coral current rings
     this.currentRings = CURRENT_RINGS.map((m, i) => ({ idx: i, x: m.x, y: m.y, cooldownUntil: -1e9, firedAt: -1e9 }));
     this.currentRingBoosts = 0;   // 5.11.35
     this.balloonShield = 0; this.shieldGraceUntil = 0; this.shieldPickups = 0; this.shieldSaves = 0; this.shieldSparkles = [];
@@ -5779,7 +5779,7 @@ class Board1 extends Phaser.Scene {
     } catch (e) { /* sound is optional */ }
   }
   stepCurrentRings(dt, now) {
-    const g = this.crg; if (!g) return; g.clear();
+    const g = this.currg; if (!g) return; g.clear();
     if (!this.currentRings || !this.currentRings.length) return;
     for (const rg of this.currentRings) this.drawCurrentRing(g, rg, now);
   }
