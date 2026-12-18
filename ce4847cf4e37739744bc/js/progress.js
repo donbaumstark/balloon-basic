@@ -1,5 +1,5 @@
 // Per-level wall-break saves and board progress (5.0).
-import { STORAGE_WALLS, STORAGE_PROGRESS } from './config.js?v=20261201v5clf';
+import { STORAGE_WALLS, STORAGE_PROGRESS } from './config.js?v=20261201v5clg';
 
 function read(key) {
   try {
