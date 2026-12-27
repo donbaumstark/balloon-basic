@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Balloon — $0.99</title>
+  <meta name="description" content="Play Balloon. Pay what you want: $0.99, free, or any amount.">
+  <meta name="theme-color" content="#0f1210">
+  <link rel="icon" href="../ce4847cf4e37739744bc/icons/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../ce4847cf4e37739744bc/icons/apple-touch-icon.png">
+  <style>
+    :root {
+      --bg: #0f1210;
+      --card: #171b18;
+      --line: #3a3e3a;
+      --ink: #eceae4;
+      --muted: #b7b3a8;
+      --gold: #c9a227;
+      --gold-ink: #14110a;
+      --gold-soft: #1c1810;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+    body {
+      min-height: 100dvh;
+      min-height: 100vh;
+      background:
+        radial-gradient(1200px 500px at 50% -10%, #243028 0%, transparent 55%),
+        var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    }
+    .card {
+      width: min(420px, 100%);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 22px 18px 18px;
+      box-shadow: 0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);
+      text-align: center;
+    }
+    .icon {
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      display: block;
+      margin: 0 auto 12px;
+      box-shadow: 0 8px 20px rgba(0,0,0,.35);
+    }
+    h1 {
+      margin: 0;
+      font-size: 34px;
+      letter-spacing: .02em;
+      line-height: 1.05;
+    }
+    .tag {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .price {
+      margin: 14px 0 16px;
+      font-size: 64px;
+      font-weight: 800;
+      letter-spacing: -.03em;
+      color: var(--gold);
+      line-height: 1;
+    }
+    .price small {
+      font-size: 28px;
+      font-weight: 700;
+      vertical-align: super;
+      margin-right: 2px;
+    }
+    button, .play {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      border: 0;
+      border-radius: 14px;
+      min-height: 52px;
+      padding: 12px 14px;
+      font: 750 18px/1.2 ui-sans-serif, system-ui, sans-serif;
+      cursor: pointer;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .primary { background: var(--gold); color: var(--gold-ink); box-shadow: inset 0 -3px 0 #8d7018; }
+    .primary:active { transform: translateY(1px); }
+    .choice {
+      background: #222722;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      margin-top: 10px;
+      justify-content: space-between;
+      text-align: left;
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+    .choice .amt { font-weight: 800; font-size: 20px; }
+    .choice .sub { color: var(--muted); font-size: 14px; font-weight: 600; }
+    .choice.default {
+      background: var(--gold-soft);
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(201,162,39,.35);
+      color: #f6e7b0;
+    }
+    .choice.default .sub { color: #e2c56a; }
+    .back {
+      margin-top: 12px;
+      background: transparent;
+      color: var(--muted);
+      min-height: 40px;
+      font-size: 15px;
+      font-weight: 650;
+    }
+    h2 { margin: 4px 0 2px; font-size: 22px; }
+    .lead { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
+    .chips { display: flex; gap: 8px; margin: 12px 0 10px; }
+    .chip {
+      flex: 1;
+      min-height: 46px;
+      background: #222722;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      font-size: 17px;
+    }
+    .chip[aria-pressed="true"] {
+      border-color: var(--gold);
+      background: var(--gold-soft);
+      color: #f6e7b0;
+    }
+    label.field {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #101310;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 0 12px;
+      min-height: 52px;
+      margin-bottom: 10px;
+    }
+    label.field span { color: var(--gold); font-weight: 800; font-size: 22px; }
+    label.field input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--ink);
+      font: 700 22px ui-sans-serif, system-ui, sans-serif;
+      height: 48px;
+    }
+    .err { color: #f0b4a8; font-size: 14px; margin: 0 0 8px; min-height: 0; }
+    .notice {
+      margin: 12px 0;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--gold-soft);
+      border: 1px solid #6d5a1e;
+      color: #f3e6b4;
+      font-size: 15px;
+      line-height: 1.35;
+      text-align: left;
+    }
+    .play { background: var(--gold); color: var(--gold-ink); box-shadow: inset 0 -3px 0 #8d7018; margin-top: 4px; }
+    [hidden] { display: none !important; }
+    @media (max-height: 700px) {
+      .icon { width: 68px; height: 68px; margin-bottom: 8px; }
+      h1 { font-size: 30px; }
+      .price { font-size: 54px; margin: 10px 0 12px; }
+      .card { padding: 16px 16px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card" id="card">
+    <img class="icon" src="../ce4847cf4e37739744bc/icons/icon-192.png" width="84" height="84" alt="Balloon">
+    <h1>Balloon</h1>
+    <p class="tag">Float, pop, and play.</p>
+
+    <section id="step-start">
+      <p class="price" aria-label="Price 0.99 dollars"><small>$</small>0.99</p>
+      <button type="button" class="primary" id="get">Get Balloon — $0.99</button>
+    </section>
+
+    <section id="step-choices" hidden>
+      <h2>Choose what to pay</h2>
+      <p class="lead">$0.99 is the usual price. Free and any other amount are welcome too.</p>
+      <button type="button" class="choice default" id="pay-099" aria-pressed="true">
+        <span class="amt">$0.99</span>
+        <span class="sub">Default</span>
+      </button>
+      <button type="button" class="choice" id="pay-free">
+        <span class="amt">$0 — Free</span>
+        <span class="sub">Play now</span>
+      </button>
+      <button type="button" class="choice" id="pay-other">
+        <span class="amt">Other</span>
+        <span class="sub">Pay what you think is right</span>
+      </button>
+      <button type="button" class="back" id="back-start">Back</button>
+    </section>
+
+    <section id="step-other" hidden>
+      <h2>Other amount</h2>
+      <p class="lead">Pick an amount, or type your own.</p>
+      <div class="chips" role="group" aria-label="Quick amounts">
+        <button type="button" class="chip" data-amt="5" aria-pressed="false">$5</button>
+        <button type="button" class="chip" data-amt="10" aria-pressed="false">$10</button>
+        <button type="button" class="chip" data-amt="100" aria-pressed="false">$100</button>
+      </div>
+      <label class="field">
+        <span>$</span>
+        <input id="custom" inputmode="decimal" autocomplete="off" placeholder="Custom amount" aria-label="Custom dollar amount">
+      </label>
+      <p class="err" id="other-err" hidden></p>
+      <button type="button" class="primary" id="other-continue">Continue</button>
+      <button type="button" class="back" id="back-choices">Back</button>
+    </section>
+
+    <section id="step-done" hidden>
+      <h2 id="done-title">Thanks</h2>
+      <p class="notice" id="done-notice"></p>
+      <a class="play" id="play" href="../ce4847cf4e37739744bc/">Play Balloon Now</a>
+      <button type="button" class="back" id="back-done">Back</button>
+    </section>
+  </main>
+
+  <script>
+    // Swap in a real checkout in one place. provider: null | "stripe" | "paypal" | "venmo"
+    // stripeUrl: a Stripe Payment Link. Put {amount} in it only if that link accepts an amount.
+    // paypalMe: PayPal.me name or full paypal.me URL. venmoHandle: Venmo username, with or without @.
+    const PAYMENT_CONFIG = { provider: null, stripeUrl: "", paypalMe: "", venmoHandle: "" };
+
+    const GAME_URL = "../ce4847cf4e37739744bc/";
+    const steps = ["step-start", "step-choices", "step-other", "step-done"];
+    let doneFrom = "step-choices";
+
+    function show(id) {
+      for (const s of steps) document.getElementById(s).hidden = s !== id;
+    }
+
+    function money(n) {
+      return Number(n).toFixed(2);
+    }
+
+    function checkoutUrl(amount) {
+      const cfg = PAYMENT_CONFIG;
+      const amt = money(amount);
+      if (!cfg || !cfg.provider) return null;
+      if (cfg.provider === "stripe") {
+        const raw = (cfg.stripeUrl || "").trim();
+        if (!/^https:\/\//i.test(raw)) return null;
+        return raw.includes("{amount}") ? raw.split("{amount}").join(encodeURIComponent(amt)) : raw;
+      }
+      if (cfg.provider === "paypal") {
+        let h = (cfg.paypalMe || "").trim();
+        if (!h) return null;
+        h = h.replace(/^https?:\/\/(www\.)?paypal\.me\//i, "").replace(/\/.*$/, "");
+        if (!h) return null;
+        return "https://www.paypal.com/paypalme/" + encodeURIComponent(h) + "/" + encodeURIComponent(amt);
+      }
+      if (cfg.provider === "venmo") {
+        let h = (cfg.venmoHandle || "").trim().replace(/^@/, "");
+        if (!h) return null;
+        return "https://venmo.com/" + encodeURIComponent(h) + "?txn=pay&amount=" + encodeURIComponent(amt);
+      }
+      return null;
+    }
+
+    function offerPay(amount, from) {
+      doneFrom = from;
+      const url = checkoutUrl(amount);
+      const notice = document.getElementById("done-notice");
+      const title = document.getElementById("done-title");
+      if (!url) {
+        title.textContent = "You're in";
+        notice.textContent = "Donations open as soon as checkout is connected — enjoy the full game free for now!";
+        show("step-done");
+        return;
+      }
+      title.textContent = "Thanks for supporting Balloon";
+      notice.textContent = "Checkout for $" + money(amount) + " opened in a new tab. The full game is ready whenever you are.";
+      window.open(url, "_blank", "noopener,noreferrer");
+      show("step-done");
+    }
+
+    document.getElementById("get").addEventListener("click", () => show("step-choices"));
+    document.getElementById("back-start").addEventListener("click", () => show("step-start"));
+    document.getElementById("pay-099").addEventListener("click", () => offerPay(0.99, "step-choices"));
+    document.getElementById("pay-free").addEventListener("click", () => { location.href = GAME_URL; });
+    document.getElementById("pay-other").addEventListener("click", () => {
+      document.getElementById("other-err").hidden = true;
+      show("step-other");
+    });
+    document.getElementById("back-choices").addEventListener("click", () => show("step-choices"));
+    document.getElementById("back-done").addEventListener("click", () => show(doneFrom));
+
+    const custom = document.getElementById("custom");
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        custom.value = chip.dataset.amt;
+        document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
+        document.getElementById("other-err").hidden = true;
+      });
+    });
+    custom.addEventListener("input", () => {
+      document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", c.dataset.amt === custom.value.trim() ? "true" : "false"));
+    });
+
+    document.getElementById("other-continue").addEventListener("click", () => {
+      const raw = custom.value.trim().replace(/^\$/, "");
+      const n = Number(raw);
+      const err = document.getElementById("other-err");
+      if (!raw || !Number.isFinite(n) || n <= 0 || n > 10000) {
+        err.hidden = false;
+        err.textContent = "Enter an amount greater than $0.";
+        custom.focus();
+        return;
+      }
+      err.hidden = true;
+      offerPay(Math.round(n * 100) / 100, "step-other");
+    });
+  </script>
+</body>
+</html>
